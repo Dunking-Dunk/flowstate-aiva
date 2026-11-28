@@ -114,7 +114,9 @@ export type BusEvent =
   | { type: "order.created"; orderId: string; total: number }
   | { type: "payment.success"; orderId: string }
   | { type: "bill.sent"; channel: "whatsapp" | "email"; simulated: true }
-  | { type: "session.closed"; reason: "completed" | "timeout" | "restart" | "staff" };
+  | { type: "session.closed"; reason: "completed" | "timeout" | "restart" | "staff" }
+  /** A keyed module (the LLM, a voice provider) failed and the keyless path answered instead. */
+  | { type: "module.degraded"; module: string; reason: string };
 
 /** Every event on the bus carries this envelope (added by the bus, not the sender). */
 export type BusEnvelope = BusEvent & {
