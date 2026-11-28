@@ -2,136 +2,190 @@
   "greet": {
     "en": "Namaste. What size TV and what budget?",
     "hi": "नमस्ते। कितने इंच का टीवी और बजट कितना है?",
-    "hinglish": "Namaste. Kitne inch ka TV aur budget kitna hai?"
+    "hinglish": "Namaste. Kitne inch ka TV aur budget kitna hai?",
+    "ta": "வணக்கம். எத்தனை இன்ச் டிவி, பட்ஜெட் எவ்வளவு?",
+    "thanglish": "Vanakkam. Ethanai inch TV, budget evlo?"
   },
   "ask_size": {
     "en": "What screen size, in inches?",
     "hi": "कितने इंच की स्क्रीन?",
-    "hinglish": "Kitne inch ki screen?"
+    "hinglish": "Kitne inch ki screen?",
+    "ta": "எத்தனை இன்ச் ஸ்கிரீன் வேண்டும்?",
+    "thanglish": "Ethanai inch screen venum?"
   },
   "ask_budget": {
     "en": "What is your budget?",
     "hi": "आपका बजट कितना है?",
-    "hinglish": "Aapka budget kitna hai?"
+    "hinglish": "Aapka budget kitna hai?",
+    "ta": "உங்கள் பட்ஜெட் எவ்வளவு?",
+    "thanglish": "Ungal budget evlo?"
   },
   "ask_use_case": {
     "en": "What will you mostly watch?",
     "hi": "आप ज़्यादातर क्या देखेंगे?",
-    "hinglish": "Aap zyada tar kya dekhenge?"
+    "hinglish": "Aap zyada tar kya dekhenge?",
+    "ta": "பெரும்பாலும் என்ன பார்ப்பீர்கள்?",
+    "thanglish": "Perumbalum enna paapeenga?"
   },
   "results": {
     "en": "Here are {count} TVs that fit. Say “compare the first two” or tap one.",
     "hi": "ये {count} टीवी सही हैं। “पहले दो compare करो” बोलें या एक छूएँ।",
-    "hinglish": "Ye {count} TV fit hain. “Pehle do compare karo” boliye ya ek tap kariye."
+    "hinglish": "Ye {count} TV fit hain. “Pehle do compare karo” boliye ya ek tap kariye.",
+    "ta": "இதோ பொருந்தும் {count} டிவிகள். “முதல் இரண்டை ஒப்பிடு” என்று சொல்லுங்கள் அல்லது ஒன்றைத் தட்டுங்கள்.",
+    "thanglish": "Idho porundhum {count} TV. “Mudhal rendai compare pannu” nu sollunga illa onnu tap pannunga."
   },
   "no_results": {
     "en": "Sorry, no TV fits that budget and size. Please change one, or call staff.",
     "hi": "माफ़ कीजिए, इस बजट और साइज़ में कोई टीवी नहीं है। एक बदलें या स्टाफ़ को बुलाएँ।",
-    "hinglish": "Sorry, is budget aur size mein koi TV nahi hai. Ek badlein ya staff ko bulaiye."
+    "hinglish": "Sorry, is budget aur size mein koi TV nahi hai. Ek badlein ya staff ko bulaiye.",
+    "ta": "மன்னிக்கவும், இந்த பட்ஜெட்டிலும் அளவிலும் டிவி இல்லை. ஒன்றை மாற்றுங்கள் அல்லது ஊழியரை அழையுங்கள்.",
+    "thanglish": "Sorry, indha budget size-la TV illa. Onnu maathunga illa staff-a koopdunga."
   },
   "compare": {
     "en": "The {smoother} is smoother at {hzmax} Hz. The {cheaper} saves you ₹{save}.",
     "hi": "{smoother} {hzmax} Hz पर ज़्यादा स्मूद है। {cheaper} से ₹{save} बचते हैं।",
-    "hinglish": "{smoother} {hzmax} Hz pe zyada smooth hai. {cheaper} se ₹{save} bachte hain."
+    "hinglish": "{smoother} {hzmax} Hz pe zyada smooth hai. {cheaper} se ₹{save} bachte hain.",
+    "ta": "{smoother} {hzmax} Hz-ல் அதிக ஸ்மூத். {cheaper} வாங்கினால் ₹{save} மிச்சம்.",
+    "thanglish": "{smoother} {hzmax} Hz-la romba smooth. {cheaper} vaangina ₹{save} micham."
   },
   "compare_same": {
     "en": "Both run at {hzmax} Hz. The {cheaper} saves you ₹{save}.",
     "hi": "दोनों {hzmax} Hz पर चलते हैं। {cheaper} से ₹{save} बचते हैं।",
-    "hinglish": "Dono {hzmax} Hz pe chalte hain. {cheaper} se ₹{save} bachte hain."
+    "hinglish": "Dono {hzmax} Hz pe chalte hain. {cheaper} se ₹{save} bachte hain.",
+    "ta": "இரண்டும் {hzmax} Hz-ல் ஓடுகின்றன. {cheaper} வாங்கினால் ₹{save} மிச்சம்.",
+    "thanglish": "Rendum {hzmax} Hz-la odum. {cheaper} vaangina ₹{save} micham."
   },
   "price": {
     "en": "The {item} is ₹{price}.",
     "hi": "{item} ₹{price} का है।",
-    "hinglish": "{item} ₹{price} ka hai."
+    "hinglish": "{item} ₹{price} ka hai.",
+    "ta": "{item} ₹{price} ஆகும்.",
+    "thanglish": "{item} ₹{price} aagum."
   },
   "upsell": {
     "en": "{offer} for ₹{price} more. Yes or no?",
     "hi": "{offer}, ₹{price} ज़्यादा में। हाँ या नहीं?",
-    "hinglish": "{offer}, ₹{price} extra mein. Haan ya nahi?"
+    "hinglish": "{offer}, ₹{price} extra mein. Haan ya nahi?",
+    "ta": "{offer}, இன்னும் ₹{price} மட்டும். ஆம் அல்லது இல்லை?",
+    "thanglish": "{offer}, innum ₹{price} mattum. Aama, illa?"
   },
   "confirm": {
     "en": "{item}, total ₹{total}. Shall I go ahead?",
     "hi": "{item}, कुल ₹{total}। आगे बढ़ें?",
-    "hinglish": "{item}, total ₹{total}. Aage badhein?"
+    "hinglish": "{item}, total ₹{total}. Aage badhein?",
+    "ta": "{item}, மொத்தம் ₹{total}. தொடரலாமா?",
+    "thanglish": "{item}, mottham ₹{total}. Thodaralaama?"
   },
   "need_yes": {
     "en": "Please say a clear yes to continue, or tap Yes.",
     "hi": "आगे बढ़ने के लिए साफ़ हाँ बोलें या हाँ छूएँ।",
-    "hinglish": "Aage badhne ke liye saaf haan boliye ya Yes tap kariye."
+    "hinglish": "Aage badhne ke liye saaf haan boliye ya Yes tap kariye.",
+    "ta": "தொடர தெளிவாக ஆம் என்று சொல்லுங்கள் அல்லது Yes தட்டுங்கள்.",
+    "thanglish": "Thodara clear-a aama nu sollunga, illa Yes-a tap pannunga."
   },
   "pay": {
     "en": "Scan to pay ₹{total}. This is a demo, so no money is taken.",
     "hi": "₹{total} के लिए स्कैन करें। यह डेमो है, पैसे नहीं कटेंगे।",
-    "hinglish": "₹{total} ke liye scan kariye. Ye demo hai, paise nahi katenge."
+    "hinglish": "₹{total} ke liye scan kariye. Ye demo hai, paise nahi katenge.",
+    "ta": "₹{total} செலுத்த ஸ்கேன் செய்யுங்கள். இது டெமோ, பணம் எடுக்கப்படாது.",
+    "thanglish": "₹{total} pay panna scan pannunga. Idhu demo, panam edukka maatom."
   },
   "bill": {
     "en": "Done! Want the receipt on WhatsApp, if you like?",
     "hi": "हो गया! रसीद WhatsApp पर चाहिए, अगर आप चाहें?",
-    "hinglish": "Ho gaya! Receipt WhatsApp pe chahiye, agar aap chahein?"
+    "hinglish": "Ho gaya! Receipt WhatsApp pe chahiye, agar aap chahein?",
+    "ta": "முடிந்தது! ரசீது WhatsApp-ல் வேண்டுமா?",
+    "thanglish": "Mudinjuchu! Receipt WhatsApp-la venuma?"
   },
   "bill_sent": {
     "en": "Receipt sent to the number ending {last2}. Enjoy your new TV!",
     "hi": "{last2} पर खत्म होने वाले नंबर पर रसीद भेज दी। नया टीवी मुबारक!",
-    "hinglish": "{last2} wale number pe receipt bhej di. Naya TV mubarak!"
+    "hinglish": "{last2} wale number pe receipt bhej di. Naya TV mubarak!",
+    "ta": "{last2} என்று முடியும் எண்ணுக்கு ரசீது அனுப்பினோம். புதிய டிவிக்கு வாழ்த்துகள்!",
+    "thanglish": "{last2} nu mudiyura number-ku receipt anuppitom. Pudhu TV-ku vaazhthukkal!"
   },
   "end": {
     "en": "Thank you! Have a good day.",
     "hi": "धन्यवाद! आपका दिन शुभ हो।",
-    "hinglish": "Thank you! Aapka din accha ho."
+    "hinglish": "Thank you! Aapka din accha ho.",
+    "ta": "நன்றி! நல்ல நாளாக அமையட்டும்.",
+    "thanglish": "Nandri! Nalla naala amaiyattum."
   },
   "staff": {
     "en": "A staff member is on the way. Please wait here.",
     "hi": "स्टाफ़ आ रहे हैं। कृपया यहीं रुकें।",
-    "hinglish": "Staff aa rahe hain. Please yahin rukiye."
+    "hinglish": "Staff aa rahe hain. Please yahin rukiye.",
+    "ta": "ஊழியர் வருகிறார். தயவுசெய்து இங்கேயே இருங்கள்.",
+    "thanglish": "Staff varaanga. Please inga irukkunga."
   },
   "reprompt": {
     "en": "Are you still there? Tap the mic or a card.",
     "hi": "क्या आप अभी भी हैं? माइक या कार्ड छूएँ।",
-    "hinglish": "Kya aap abhi bhi hain? Mic ya card tap kariye."
+    "hinglish": "Kya aap abhi bhi hain? Mic ya card tap kariye.",
+    "ta": "இன்னும் இருக்கிறீர்களா? மைக் அல்லது கார்டைத் தட்டுங்கள்.",
+    "thanglish": "Innum irukeengala? Mic illa card-a tap pannunga."
   },
   "sorry": {
     "en": "Sorry, I didn't catch that. Could you say it again?",
     "hi": "माफ़ कीजिए, समझ नहीं आया। फिर से बोलेंगे?",
-    "hinglish": "Sorry, samajh nahi aaya. Phir se bolenge?"
+    "hinglish": "Sorry, samajh nahi aaya. Phir se bolenge?",
+    "ta": "மன்னிக்கவும், புரியவில்லை. மீண்டும் சொல்லுங்களேன்?",
+    "thanglish": "Sorry, puriyala. Marupadi sollunga?"
   },
   "options": {
     "en": "Sorry, I didn't catch that. Please tap one below.",
     "hi": "माफ़ कीजिए, समझ नहीं आया। नीचे से एक छूएँ।",
-    "hinglish": "Sorry, samajh nahi aaya. Neeche se ek tap kariye."
+    "hinglish": "Sorry, samajh nahi aaya. Neeche se ek tap kariye.",
+    "ta": "மன்னிக்கவும், புரியவில்லை. கீழே ஒன்றைத் தட்டுங்கள்.",
+    "thanglish": "Sorry, puriyala. Keezha onnu tap pannunga."
   },
   "did_you_mean": {
     "en": "Did you mean {label}? Tap one below.",
     "hi": "क्या आपका मतलब {label} था? नीचे से छूएँ।",
-    "hinglish": "Kya aapka matlab {label} tha? Neeche se tap kariye."
+    "hinglish": "Kya aapka matlab {label} tha? Neeche se tap kariye.",
+    "ta": "{label} என்று சொன்னீர்களா? கீழே தட்டுங்கள்.",
+    "thanglish": "{label} nu sonneengala? Keezha tap pannunga."
   },
   "card_sub": {
     "en": "{size} inch {panel} · {hz} Hz · demo price",
     "hi": "{size} इंच {panel} · {hz} Hz · डेमो कीमत",
-    "hinglish": "{size} inch {panel} · {hz} Hz · demo price"
+    "hinglish": "{size} inch {panel} · {hz} Hz · demo price",
+    "ta": "{size} இன்ச் {panel} · {hz} Hz · டெமோ விலை",
+    "thanglish": "{size} inch {panel} · {hz} Hz · demo vilai"
   },
   "badge_best": {
     "en": "Best match",
     "hi": "सबसे बढ़िया",
-    "hinglish": "Best match"
+    "hinglish": "Best match",
+    "ta": "சிறந்த பொருத்தம்",
+    "thanglish": "Best match"
   },
   "badge_sports": {
     "en": "Good for sports",
     "hi": "खेल के लिए अच्छा",
-    "hinglish": "Sports ke liye accha"
+    "hinglish": "Sports ke liye accha",
+    "ta": "விளையாட்டுக்கு ஏற்றது",
+    "thanglish": "Sports-ku nalladhu"
   },
   "confirm_critical": {
     "en": "{label}: {value}. Is that right?",
     "hi": "{label}: {value}। क्या यह सही है?",
-    "hinglish": "{label}: {value}. Kya ye sahi hai?"
+    "hinglish": "{label}: {value}. Kya ye sahi hai?",
+    "ta": "{label}: {value}. சரியா?",
+    "thanglish": "{label}: {value}. Sariya?"
   },
   "yes_value": {
     "en": "Yes, {value}",
     "hi": "हाँ, {value}",
-    "hinglish": "Haan, {value}"
+    "hinglish": "Haan, {value}",
+    "ta": "ஆம், {value}",
+    "thanglish": "Aama, {value}"
   },
   "no_label": {
     "en": "No",
     "hi": "नहीं",
-    "hinglish": "Nahi"
+    "hinglish": "Nahi",
+    "ta": "இல்லை",
+    "thanglish": "Illa"
   }
 }

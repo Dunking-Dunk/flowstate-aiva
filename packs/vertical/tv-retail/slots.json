@@ -7,8 +7,8 @@
       "allowed": [32, 43, 50, 55, 65, 75],
       "options": [43, 50, 55],
       "chip": {
-        "label": { "en": "Size", "hi": "साइज़", "hinglish": "Size" },
-        "format": { "en": "{value} inch", "hi": "{value} इंच", "hinglish": "{value} inch" }
+        "label": { "en": "Size", "hi": "साइज़", "hinglish": "Size", "ta": "அளவு", "thanglish": "Size" },
+        "format": { "en": "{value} inch", "hi": "{value} इंच", "hinglish": "{value} inch", "ta": "{value} இன்ச்", "thanglish": "{value} inch" }
       }
     },
     "budget": {
@@ -16,18 +16,18 @@
       "min": 1000,
       "options": [30000, 50000, 75000],
       "chip": {
-        "label": { "en": "Budget", "hi": "बजट", "hinglish": "Budget" },
-        "format": { "en": "up to ₹{value}", "hi": "₹{value} तक", "hinglish": "₹{value} tak" }
+        "label": { "en": "Budget", "hi": "बजट", "hinglish": "Budget", "ta": "பட்ஜெட்", "thanglish": "Budget" },
+        "format": { "en": "up to ₹{value}", "hi": "₹{value} तक", "hinglish": "₹{value} tak", "ta": "₹{value} வரை", "thanglish": "₹{value} varai" }
       }
     },
     "use_case": {
       "type": "choice",
-      "chip": { "label": { "en": "For", "hi": "के लिए", "hinglish": "Kiske liye" } },
+      "chip": { "label": { "en": "For", "hi": "के लिए", "hinglish": "Kiske liye", "ta": "எதற்கு", "thanglish": "Edhukku" } },
       "values": [
-        { "id": "cricket", "label": "Cricket", "names": { "hi": "क्रिकेट" }, "aliases": ["match", "matches", "sports", "sport", "ipl", "क्रिकेट", "खेल"] },
-        { "id": "movies", "label": "Movies", "names": { "hi": "फिल्में", "hinglish": "Movies" }, "aliases": ["movie", "film", "films", "cinema", "netflix", "ott", "फिल्म", "सिनेमा"] },
-        { "id": "gaming", "label": "Gaming", "names": { "hi": "गेमिंग" }, "aliases": ["game", "games", "ps5", "playstation", "xbox", "गेम", "गेमिंग"] },
-        { "id": "general", "label": "General", "names": { "hi": "आम इस्तेमाल", "hinglish": "Daily use" }, "aliases": ["news", "serial", "serials", "daily", "family", "normal", "समाचार", "सीरियल"] }
+        { "id": "cricket", "label": "Cricket", "names": { "hi": "क्रिकेट", "ta": "கிரிக்கெட்" }, "aliases": ["match", "matches", "sports", "sport", "ipl", "क्रिकेट", "खेल", "கிரிக்கெட்", "மேட்ச்", "விளையாட்டு", "விளையாட்டுக்கு", "ஐபிஎல்", "cricket match", "vilayattu"] },
+        { "id": "movies", "label": "Movies", "names": { "hi": "फिल्में", "hinglish": "Movies", "ta": "படங்கள்", "thanglish": "Padam" }, "aliases": ["movie", "film", "films", "cinema", "netflix", "ott", "फिल्म", "सिनेमा", "படம்", "படங்கள்", "படம் பார்க்க", "சினிமா", "திரைப்படம்", "நெட்ஃபிளிக்ஸ்", "padam", "padangal"] },
+        { "id": "gaming", "label": "Gaming", "names": { "hi": "गेमिंग", "ta": "கேமிங்" }, "aliases": ["game", "games", "ps5", "playstation", "xbox", "गेम", "गेमिंग", "கேம்", "கேமிங்", "கேம் விளையாட", "பிளேஸ்டேஷன்"] },
+        { "id": "general", "label": "General", "names": { "hi": "आम इस्तेमाल", "hinglish": "Daily use", "ta": "தினசரி", "thanglish": "Daily use" }, "aliases": ["news", "serial", "serials", "daily", "family", "normal", "समाचार", "सीरियल", "செய்தி", "செய்திகள்", "சீரியல்", "தினசரி", "வீட்டுக்கு", "சாதாரணமா", "seithi", "serial paaka"] }
       ]
     }
   }

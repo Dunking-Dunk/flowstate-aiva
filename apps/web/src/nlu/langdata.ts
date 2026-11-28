@@ -23,8 +23,8 @@ const ROOT: Record<LangCode, string> = {
   en: "en",
   hi: "hi",
   hinglish: "hinglish",
-  ta: "en",
-  thanglish: "en",
+  ta: "ta",
+  thanglish: "thanglish",
 };
 
 function union(into: Record<string, string[]>, from: Record<string, string[]> | undefined) {

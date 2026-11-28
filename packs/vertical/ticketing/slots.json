@@ -3,14 +3,14 @@
   "slots": {
     "destination": {
       "type": "entity",
-      "chip": { "label": { "en": "To", "hi": "कहाँ", "hinglish": "Kahan" } },
+      "chip": { "label": { "en": "To", "hi": "कहाँ", "hinglish": "Kahan", "ta": "எங்கே", "thanglish": "Enga" } },
       "values": [
-        { "id": "central", "label": "Central", "names": { "hi": "सेंट्रल" }, "aliases": ["central station", "sentral", "centrel", "सेंट्रल"] },
-        { "id": "central-park", "label": "Central Park", "names": { "hi": "सेंट्रल पार्क" }, "aliases": ["sentral park", "सेंट्रल पार्क"] },
-        { "id": "sector-12", "label": "Sector 12", "names": { "hi": "सेक्टर 12" }, "aliases": ["sector twelve", "sector barah", "सेक्टर 12", "सेक्टर बारह"] },
-        { "id": "airport", "label": "Airport", "names": { "hi": "एयरपोर्ट" }, "aliases": ["eyarport", "airport station", "एयरपोर्ट", "हवाई अड्डा"] },
-        { "id": "old-fort", "label": "Old Fort", "names": { "hi": "पुराना किला" }, "aliases": ["purana qila", "purana kila", "पुराना किला"] },
-        { "id": "university", "label": "University", "names": { "hi": "यूनिवर्सिटी" }, "aliases": ["univarsity", "यूनिवर्सिटी", "विश्वविद्यालय"] }
+        { "id": "central", "label": "Central", "names": { "hi": "सेंट्रल", "ta": "சென்ட்ரல்" }, "aliases": ["central station", "sentral", "centrel", "सेंट्रल", "சென்ட்ரல்", "சென்ட்ரல் ஸ்டேஷன்", "சென்ட்ரல் ஸ்டேஷனுக்கு", "சென்ட்ரலுக்கு"] },
+        { "id": "central-park", "label": "Central Park", "names": { "hi": "सेंट्रल पार्क", "ta": "சென்ட்ரல் பார்க்" }, "aliases": ["sentral park", "सेंट्रल पार्क", "சென்ட்ரல் பார்க்", "சென்ட்ரல் பார்க்குக்கு"] },
+        { "id": "sector-12", "label": "Sector 12", "names": { "hi": "सेक्टर 12", "ta": "செக்டர் 12" }, "aliases": ["sector twelve", "sector barah", "sector pannirendu", "सेक्टर 12", "सेक्टर बारह", "செக்டர் 12", "செக்டர் பன்னிரண்டு", "செக்டர் பன்னிரெண்டு", "செக்டர் பன்னிரண்டுக்கு"] },
+        { "id": "airport", "label": "Airport", "names": { "hi": "एयरपोर्ट", "ta": "விமான நிலையம்" }, "aliases": ["eyarport", "airport station", "vimana nilayam", "एयरपोर्ट", "हवाई अड्डा", "விமான நிலையம்", "விமான நிலையத்துக்கு", "ஏர்போர்ட்", "ஏர்போர்ட்டுக்கு"] },
+        { "id": "old-fort", "label": "Old Fort", "names": { "hi": "पुराना किला", "ta": "பழைய கோட்டை" }, "aliases": ["purana qila", "purana kila", "pazhaya kottai", "pazhaya kotai", "पुराना किला", "பழைய கோட்டை", "பழைய கோட்டைக்கு", "ஓல்ட் போர்ட்", "ஓல்ட் ஃபோர்ட்"] },
+        { "id": "university", "label": "University", "names": { "hi": "यूनिवर्सिटी", "ta": "பல்கலைக்கழகம்" }, "aliases": ["univarsity", "palkalaikazhagam", "यूनिवर्सिटी", "विश्वविद्यालय", "பல்கலைக்கழகம்", "பல்கலைக்கழகத்துக்கு", "யுனிவர்சிட்டி", "யுனிவர்சிட்டிக்கு"] }
       ]
     },
     "passengers": {
@@ -19,17 +19,17 @@
       "max": 10,
       "options": [1, 2, 3, 4],
       "chip": {
-        "label": { "en": "Passengers", "hi": "यात्री", "hinglish": "Passengers" },
-        "format": { "en": "{value} adults", "hi": "{value} वयस्क", "hinglish": "{value} adults" },
-        "formatOne": { "en": "{value} adult", "hi": "{value} वयस्क", "hinglish": "{value} adult" }
+        "label": { "en": "Passengers", "hi": "यात्री", "hinglish": "Passengers", "ta": "பயணிகள்", "thanglish": "Passengers" },
+        "format": { "en": "{value} adults", "hi": "{value} वयस्क", "hinglish": "{value} adults", "ta": "{value} பேர்", "thanglish": "{value} per" },
+        "formatOne": { "en": "{value} adult", "hi": "{value} वयस्क", "hinglish": "{value} adult", "ta": "{value} நபர்", "thanglish": "{value} per" }
       }
     },
     "date_time": {
       "type": "choice",
-      "chip": { "label": { "en": "When", "hi": "कब", "hinglish": "Kab" } },
+      "chip": { "label": { "en": "When", "hi": "कब", "hinglish": "Kab", "ta": "எப்போது", "thanglish": "Eppo" } },
       "values": [
-        { "id": "today", "label": "Today", "names": { "hi": "आज", "hinglish": "Aaj" }, "aliases": ["aaj", "abhi", "now", "right now", "आज", "अभी"] },
-        { "id": "tomorrow", "label": "Tomorrow", "names": { "hi": "कल", "hinglish": "Kal" }, "aliases": ["kal", "कल"], "confidence": 0.6 }
+        { "id": "today", "label": "Today", "names": { "hi": "आज", "hinglish": "Aaj", "ta": "இன்று", "thanglish": "Indru" }, "aliases": ["aaj", "abhi", "now", "right now", "आज", "अभी", "இன்று", "இன்னைக்கு", "இப்போது", "இப்ப", "indru", "indrikku", "innaiku", "inniku", "ippo", "ippove"] },
+        { "id": "tomorrow", "label": "Tomorrow", "names": { "hi": "कल", "hinglish": "Kal", "ta": "நாளை", "thanglish": "Naalai" }, "aliases": ["kal", "कल", "நாளை", "நாளைக்கு", "நாளைய", "naalai", "naalaikku", "nalaiku", "naalaiku"], "confidence": 0.6 }
       ]
     }
   }
