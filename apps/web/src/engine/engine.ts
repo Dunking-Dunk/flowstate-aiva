@@ -14,6 +14,7 @@ import type {
   ViewModel,
 } from "@/core/types";
 import { nextState } from "@/flow";
+import { extractionToUpdates, type LlmNlu } from "@/modules/llm";
 import {
   applySlotUpdates,
   findPhrases,
@@ -53,6 +54,11 @@ export interface EngineOptions {
    * and confirmed again before paying. Default 0.9.
    */
   criticalConfidence?: number;
+  /**
+   * Optional language-model understanding (src/modules/llm). Null or missing means rules only, which is
+   * the keyless default. Build it with `createLlmFromEnv()` from LLM_PROVIDER, LLM_API_KEY and LLM_MODEL.
+   */
+  llm?: LlmNlu | null;
 }
 
 export interface Engine {
@@ -508,6 +514,33 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
         lang, slots: specs, dir: opts.packsDir, expecting: b.expecting, current: s.slots, sttConfidence: knownConfidence(input.sttConfidence),
       })
     : undefined;
+  // Language-model fallback (T1.8): only when the rules understood nothing, and never for taps, timers,
+  // live partials, a staff handoff or while a yes/no question is open. It extracts slots and a few intents;
+  // they are treated exactly like the rules' own, so the confidence and confirmation rules still apply.
+  // Any failure falls back to the rules' answer and is reported as `module.degraded`.
+  if (
+    u && opts.llm && !input.partial && !input.system && input.source !== "tap" && !b.staff && !b.pending &&
+    (["IDLE", ...PRE_PAY] as FlowState[]).includes(s.state) &&
+    u.updates.length === 0 && u.intents.intents.length === 0
+  ) {
+    const out = await opts.llm.understand({
+      text: input.text!, lang, state: s.state, slots: specs, expecting: b.expecting, current: s.slots, dir: opts.packsDir,
+    });
+    if (out.ok) {
+      const updates = extractionToUpdates(out.extraction, specs, s.slots);
+      const intent = out.extraction.intent;
+      u = {
+        ...u,
+        updates,
+        intents: intent
+          ? { ...u.intents, intents: [intent], primary: intent }
+          : { ...u.intents, primary: updates.length ? "inform" : u.intents.primary },
+      };
+    } else if (out.reason === "timeout" || out.reason === "error" || out.reason === "invalid") {
+      events.push({ type: "module.degraded", module: "nlu.llm", reason: out.reason });
+    }
+  }
+
   const tap = input.tap;
   const button = tap?.kind === "button" ? tap.value : "";
   const intents = u?.intents.intents ?? [];
