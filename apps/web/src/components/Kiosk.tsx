@@ -1,105 +1,380 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import type { LangCode, TurnResult } from "@/core/types";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { Expression } from "@/core/providers";
+import type { LangCode, TurnInput, TurnResult } from "@/core/types";
+import { BrowserSTT } from "@/modules/stt/browser";
+import { BrowserTTS } from "@/modules/tts/browser";
+import { FaceStage, type FaceActivity, type FaceSource } from "./kiosk/FaceStage";
+import { strings } from "./kiosk/i18n";
+import {
+  BillScreen,
+  BrowseScreen,
+  CompareScreen,
+  ConfirmScreen,
+  HandoffScreen,
+  LanguagePicker,
+  PayScreen,
+  RecoveryScreen,
+  samplesFor,
+  type Tap,
+} from "./kiosk/screens";
+import { TAP } from "./kiosk/taps";
+import { engineMode, sendTurn } from "./kiosk/transport";
+import { useFitToScreen } from "./kiosk/useFitToScreen";
+import { useIdleClock } from "./kiosk/useIdleClock";
 
 /**
- * PART 2 (Customer Experience) grows this into the full kiosk (see PLAN.md section 8).
- * Today it is a minimal shell proving the loop: typed box -> /api/turn -> subtitles.
+ * PART 2 (Customer Experience): the kiosk. Renders whatever the brain returns over
+ * /api/turn (or the stub with ?stub=1). Landscape tablets put the face in a left column;
+ * portrait kiosks put it in a band across the top. Tier 1 will pass a live video stream
+ * as `faceSource`; until then the drawn face fills the same frame.
  */
-const LANGS: { code: LangCode; label: string }[] = [
-  { code: "en", label: "English" },
-  { code: "hi", label: "हिन्दी" },
-  { code: "hinglish", label: "Hinglish" },
-];
 
 type Health = { ok: boolean; keys: { sarvam: boolean; llm: boolean; livekit: boolean } };
 
-export default function Kiosk() {
+const newSessionId = () => `s_${Math.random().toString(36).slice(2, 10)}`;
+
+export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?: FaceSource }) {
   const [lang, setLang] = useState<LangCode>("en");
-  const [text, setText] = useState("");
   const [result, setResult] = useState<TurnResult | null>(null);
+  const [heard, setHeard] = useState("");
+  const [partial, setPartial] = useState("");
+  const [listening, setListening] = useState(false);
+  const [speaking, setSpeaking] = useState(false);
+  const [thinking, setThinking] = useState(false);
+  const [micBlocked, setMicBlocked] = useState(false);
+  const [orderId, setOrderId] = useState<string>();
+  const [typed, setTyped] = useState("");
+  const [poke, setPoke] = useState(0);
   const [health, setHealth] = useState<Health | null>(null);
-  const sessionId = useRef(`s_${Math.random().toString(36).slice(2, 10)}`);
+  const [pack, setPack] = useState<"ticketing" | "tv-retail">("ticketing");
+  const sessionId = useRef(newSessionId());
+  const stt = useMemo(() => new BrowserSTT(), []);
+  const tts = useMemo(() => new BrowserTTS(), []);
+  const lastPartialSent = useRef(0);
+  const t = strings(lang);
+  const fit = useFitToScreen();
 
   useEffect(() => {
+    setPack(engineMode().pack);
+    tts.onSpeaking = setSpeaking;
+    stt.onEnd = () => setListening(false);
+    stt.onError = (f) => {
+      setListening(false);
+      if (f === "not-allowed" || f === "unsupported") setMicBlocked(true);
+    };
+    void stt.available().then((ok) => setMicBlocked(ok !== true));
     fetch("/api/health")
       .then((r) => r.json())
       .then(setHealth)
       .catch(() => setHealth(null));
-  }, []);
+  }, [stt, tts]);
 
-  async function send(input: string) {
-    const res = await fetch("/api/turn", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        sessionId: sessionId.current,
-        lang,
-        source: "typed",
-        text: input,
-      }),
+  const send = useCallback(
+    async (input: Omit<TurnInput, "sessionId" | "lang">) => {
+      const full: TurnInput = { sessionId: sessionId.current, lang, ...input };
+      if (!input.partial) setThinking(true);
+      try {
+        const r = await sendTurn(full);
+        setResult(r);
+        for (const e of r.events) if (e.type === "order.created") setOrderId(e.orderId);
+        if (!input.partial && r.reply.text) void tts.speak(r.reply.text, { lang });
+      } catch {
+        // Engine unreachable: keep the screen; the customer can retry or call staff.
+      } finally {
+        if (!input.partial) setThinking(false);
+      }
+    },
+    [lang, tts],
+  );
+
+  const resetSession = useCallback(() => {
+    stt.stop();
+    tts.stop();
+    sessionId.current = newSessionId();
+    setResult(null);
+    setHeard("");
+    setPartial("");
+    setOrderId(undefined);
+    setTyped("");
+  }, [stt, tts]);
+
+  const onTap: Tap = useCallback(
+    (kind, value) => {
+      if (kind === "button" && value === TAP.restart) {
+        void send({ source: "tap", tap: { kind, value } }).then(resetSession);
+        return;
+      }
+      void send({ source: "tap", tap: { kind, value } });
+    },
+    [send, resetSession],
+  );
+
+  const sayText = useCallback(
+    (text: string, source: "voice" | "typed", sttConfidence?: number) => {
+      if (!text.trim()) return;
+      setHeard(text.trim());
+      setPartial("");
+      void send({ source, text: text.trim(), sttConfidence });
+    },
+    [send],
+  );
+
+  const toggleMic = useCallback(() => {
+    if (listening) {
+      stt.stop();
+      return;
+    }
+    tts.stop(); // tapping while it talks interrupts it
+    setPartial("");
+    setListening(true);
+    stt.start({
+      lang,
+      onPartial: (text) => {
+        setPartial(text);
+        const now = Date.now();
+        if (now - lastPartialSent.current > 600) {
+          lastPartialSent.current = now;
+          void send({ source: "voice", text, partial: true });
+        }
+      },
+      onFinal: (r) => sayText(r.text, "voice", r.confidence),
     });
-    setResult(await res.json());
-    setText("");
+  }, [lang, listening, send, sayText, stt, tts]);
+
+  const view = result?.view;
+  const state = view?.state ?? "IDLE";
+  const onGreeting = !result || state === "IDLE";
+  const staff = view?.banner === "staff_requested";
+
+  // Thank-you screen returns to the greeting by itself.
+  useEffect(() => {
+    if (state !== "END") return;
+    const id = window.setTimeout(resetSession, 6000);
+    return () => window.clearTimeout(id);
+  }, [state, resetSession]);
+
+  const secondsLeft = useIdleClock({
+    active: !onGreeting && state !== "END" && !staff,
+    paused: listening || speaking || thinking,
+    activityKey: `${result?.reply.text}|${partial}|${typed}|${poke}`,
+    onIdle8s: () => void send({ source: "tap", system: "idle_8s" }),
+    onIdle30s: () => void send({ source: "tap", system: "idle_30s" }).then(resetSession),
+  });
+
+  const activity: FaceActivity = listening ? "listening" : speaking ? "speaking" : thinking ? "thinking" : "idle";
+  const expression: Expression = view?.options?.length
+    ? "sorry"
+    : state === "BILL" || state === "END"
+      ? "happy"
+      : listening
+        ? "listening"
+        : "neutral";
+  const caption = result?.reply.text ?? t.greetingTitle;
+  const modeLine = health
+    ? `Browser voice · Live face: ${health.keys.livekit ? "available" : "key not set"}`
+    : "Browser voice";
+
+  const header = (
+    <header className="flex h-[72px] shrink-0 items-center justify-between border-b border-gray-200 px-10 portrait:h-[104px] portrait:px-14">
+      <div className="flex items-center gap-3.5">
+        <span className="text-[22px] font-bold tracking-wider portrait:text-[28px]">AIVA</span>
+        <span className="text-base text-gray-500 portrait:text-xl">{pack === "ticketing" ? "Demo City Metro" : "Demo Electronics"}</span>
+        <span className="rounded-md border border-neutral-900 px-2 py-1 text-xs font-semibold uppercase tracking-wider portrait:text-sm">
+          {t.demoData}
+        </span>
+      </div>
+      <div className="flex items-center gap-4">
+        {!onGreeting && <LanguagePicker lang={lang} onLang={setLang} />}
+        <button
+          onClick={() => onTap("button", TAP.staff)}
+          className="flex h-12 items-center gap-2.5 rounded-full border-[1.5px] border-neutral-900 bg-white px-5 text-[17px] font-semibold portrait:h-[60px] portrait:text-xl"
+        >
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#171717" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+            <circle cx="12" cy="8" r="4" />
+            <path d="M4 21c0-4 4-6 8-6s8 2 8 6" />
+          </svg>
+          {t.callStaff}
+        </button>
+      </div>
+    </header>
+  );
+
+  const micButton = (
+    <button
+      onClick={toggleMic}
+      disabled={micBlocked}
+      aria-label={listening ? t.listening : t.tapToSpeak}
+      className={`flex shrink-0 items-center justify-center rounded-full bg-blue-600 disabled:bg-gray-300 ${
+        listening ? "ring-8 ring-blue-200" : ""
+      } h-[72px] w-[72px] portrait:h-28 portrait:w-28`}
+    >
+      {listening ? (
+        <span className="h-6 w-6 rounded bg-white" aria-hidden="true" />
+      ) : (
+        <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+          <rect x="9" y="3" width="6" height="11" rx="3" />
+          <path d="M5 11a7 7 0 0 0 14 0" />
+          <path d="M12 18v3" />
+        </svg>
+      )}
+    </button>
+  );
+
+  const typeBox = (
+    <form
+      className="flex flex-1 items-end gap-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        sayText(typed, "typed");
+        setTyped("");
+      }}
+    >
+      <label className="flex flex-1 flex-col gap-1">
+        <span className="text-[13px] text-gray-500 portrait:text-base">{micBlocked ? t.micBlocked : t.orType}</span>
+        <input
+          value={typed}
+          onChange={(e) => setTyped(e.target.value)}
+          placeholder={t.typeHere}
+          className="h-[52px] rounded-xl border-[1.5px] border-gray-300 px-4 text-lg portrait:h-16 portrait:text-[22px]"
+        />
+      </label>
+      <button className="h-[52px] rounded-xl bg-neutral-900 px-6 text-[17px] font-semibold text-white portrait:h-16 portrait:text-xl">{t.send}</button>
+    </form>
+  );
+
+  if (onGreeting) {
+    return (
+      <div style={fit} className="flex flex-col overflow-hidden bg-white text-neutral-900">
+        {header}
+        <div className="flex min-h-0 flex-1 gap-10 px-10 py-8 portrait:flex-col portrait:px-14">
+          <FaceStage
+            source={faceSource}
+            expression={expression}
+            activity={activity}
+            caption={caption}
+            heardLive={partial}
+            t={t}
+            className="shrink-0 landscape:w-[520px] portrait:min-h-0 portrait:flex-1"
+          />
+          <main className="flex flex-col justify-center gap-7 landscape:flex-1">
+            <div className="flex flex-col gap-2.5">
+              <h1 className="m-0 text-[44px] font-bold leading-tight tracking-tight portrait:text-6xl">{t.greetingTitle}</h1>
+              <p className="m-0 text-xl text-gray-500 portrait:text-3xl">{t.greetingSub}</p>
+            </div>
+            <LanguagePicker lang={lang} onLang={setLang} large />
+            <button
+              onClick={toggleMic}
+              disabled={micBlocked}
+              className="flex h-24 items-center justify-center gap-5 rounded-full bg-blue-600 text-[26px] font-semibold text-white disabled:bg-gray-300 portrait:h-40 portrait:text-[40px]"
+            >
+              <span className="flex h-16 w-16 items-center justify-center rounded-full bg-white portrait:h-24 portrait:w-24">
+                <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#2563EB" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                  <rect x="9" y="3" width="6" height="11" rx="3" />
+                  <path d="M5 11a7 7 0 0 0 14 0" />
+                  <path d="M12 18v3" />
+                </svg>
+              </span>
+              {listening ? t.listening : t.tapToSpeak}
+            </button>
+            <div className="flex flex-col gap-2.5">
+              <span className="text-[15px] text-gray-500 portrait:text-xl">{t.trySaying}</span>
+              <div className="flex flex-wrap gap-2.5">
+                {samplesFor(pack, lang).map((s) => (
+                  <button
+                    key={s}
+                    onClick={() => sayText(s, "typed")}
+                    className="h-11 rounded-full bg-gray-100 px-[18px] text-base portrait:h-16 portrait:px-6 portrait:text-2xl"
+                  >
+                    {s}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {typeBox}
+          </main>
+        </div>
+        <footer className="flex h-14 shrink-0 items-center justify-between border-t border-gray-200 px-10 text-sm text-gray-500 portrait:h-[88px] portrait:px-14 portrait:text-lg">
+          <span>{t.privacy}</span>
+          <span>{modeLine}</span>
+        </footer>
+      </div>
+    );
   }
 
+  const v = view!;
+  let screen: React.ReactNode;
+  if (staff) screen = <HandoffScreen view={v} t={t} lang={lang} lastHeard={heard} onTap={onTap} />;
+  else if (v.options?.length) screen = <RecoveryScreen view={v} t={t} heard={heard} onTap={onTap} />;
+  else if (state === "COMPARE") screen = <CompareScreen view={v} t={t} onTap={onTap} />;
+  else if (state === "UPSELL" || state === "CONFIRM") screen = <ConfirmScreen view={v} t={t} onTap={onTap} />;
+  else if (state === "PAY") screen = <PayScreen view={v} t={t} orderId={orderId} onTap={onTap} />;
+  else if (state === "BILL") screen = <BillScreen view={v} t={t} orderId={orderId} onTap={onTap} />;
+  else if (state === "END")
+    screen = (
+      <div className="flex flex-1 items-center justify-center">
+        <h1 className="m-0 text-6xl font-bold portrait:text-8xl">{t.thanks}</h1>
+      </div>
+    );
+  else screen = <BrowseScreen view={v} t={t} onTap={onTap} />;
+
   return (
-    <main className="mx-auto flex min-h-screen max-w-2xl flex-col gap-6 p-6">
-      <header>
-        <h1 className="text-3xl font-bold">Flowstate AIVA</h1>
-        <p className="text-slate-600">Voice-first counter assistant (kiosk shell)</p>
-      </header>
+    <div style={fit} className="flex flex-col overflow-hidden bg-white text-neutral-900">
+      {header}
+      <div className="flex min-h-0 flex-1 portrait:flex-col">
+        <aside className="flex shrink-0 flex-col gap-4 landscape:w-[420px] landscape:py-6 landscape:pl-10 landscape:pr-6 portrait:px-14 portrait:pt-8">
+          <FaceStage
+            source={faceSource}
+            expression={expression}
+            activity={activity}
+            caption={caption}
+            heardLive={partial}
+            t={t}
+            className="landscape:min-h-0 landscape:flex-1 portrait:h-[560px]"
+          />
+          {heard && (
+            <p className="m-0 text-lg leading-snug text-gray-600 portrait:text-[22px]">
+              <span className="font-semibold text-gray-500">{t.youSaid}:</span> “{heard}”
+            </p>
+          )}
+        </aside>
+        <main className="flex min-h-0 flex-1 flex-col overflow-y-auto px-10 py-6 landscape:pl-4 portrait:px-14 portrait:py-8">
+          {screen}
+        </main>
+      </div>
 
-      <section aria-label="Language" className="flex flex-wrap gap-2">
-        {LANGS.map((l) => (
+      {(v.banner === "reprompt" || secondsLeft !== null) && (
+        <div
+          role="status"
+          className={`mx-10 mb-3 flex items-center justify-between rounded-2xl px-5 py-4 text-lg font-medium portrait:mx-14 portrait:text-2xl ${
+            secondsLeft !== null ? "bg-neutral-900 text-white" : "bg-blue-50 text-blue-700"
+          }`}
+        >
+          <span>{secondsLeft !== null ? t.resetIn(secondsLeft) : t.stillThere}</span>
+          {secondsLeft !== null && (
+            <button
+              onClick={() => setPoke((n) => n + 1)}
+              className="h-12 rounded-full bg-white px-5 text-base font-semibold text-neutral-900"
+            >
+              {t.imHere}
+            </button>
+          )}
+        </div>
+      )}
+
+      {!staff && state !== "END" && (
+        <footer className="flex h-[104px] shrink-0 items-center gap-5 border-t border-gray-200 px-10 portrait:h-[208px] portrait:px-14">
+          {micButton}
+          {typeBox}
           <button
-            key={l.code}
-            onClick={() => setLang(l.code)}
-            className={`min-h-12 rounded-xl px-5 text-lg font-medium ${
-              lang === l.code ? "bg-blue-600 text-white" : "bg-white ring-1 ring-slate-300"
-            }`}
+            onClick={() => onTap("button", TAP.restart)}
+            className="h-[52px] px-3 text-[17px] font-medium underline portrait:h-16 portrait:text-xl"
           >
-            {l.label}
+            {t.startOver}
           </button>
-        ))}
-      </section>
-
-      <section className="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-slate-200" aria-live="polite">
-        <p className="text-sm uppercase tracking-wide text-slate-500">Assistant</p>
-        <p className="mt-1 text-xl">
-          {result?.reply.text ?? "Hello! Tell me where you want to go, or type below."}
-        </p>
-        <p className="mt-2 text-sm text-slate-500">State: {result?.view.state ?? "IDLE"}</p>
-      </section>
-
-      <form
-        className="flex gap-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (text.trim()) void send(text);
-        }}
-      >
-        <input
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          placeholder="Type here (works without a microphone)"
-          className="min-h-12 flex-1 rounded-xl px-4 text-lg ring-1 ring-slate-300"
-        />
-        <button className="min-h-12 rounded-xl bg-blue-600 px-6 text-lg font-medium text-white">
-          Send
-        </button>
-      </form>
-
-      <footer className="text-sm text-slate-500">
-        Optional keys:{" "}
-        {health
-          ? `Sarvam ${health.keys.sarvam ? "set" : "key not set"} · LLM ${
-              health.keys.llm ? "set" : "key not set"
-            } · LiveKit ${health.keys.livekit ? "set" : "key not set"}`
-          : "checking…"}
-        . The app works without any of them.
-      </footer>
-    </main>
+        </footer>
+      )}
+    </div>
   );
 }

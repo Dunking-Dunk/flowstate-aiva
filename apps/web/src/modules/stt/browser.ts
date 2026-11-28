@@ -1,0 +1,96 @@
+import type { LangCode } from "@/core/types";
+import type { Availability, STTProvider, SttResult } from "@/core/providers";
+
+/** Chrome's Web Speech recognition. Keyless default (Tier 0). */
+
+// Minimal typings: the DOM lib does not ship SpeechRecognition.
+interface RecognitionAlternative { transcript: string; confidence: number }
+interface RecognitionResult { isFinal: boolean; 0: RecognitionAlternative }
+interface RecognitionEvent { resultIndex: number; results: ArrayLike<RecognitionResult> }
+interface Recognition {
+  lang: string;
+  interimResults: boolean;
+  continuous: boolean;
+  onresult: ((e: RecognitionEvent) => void) | null;
+  onerror: ((e: { error: string }) => void) | null;
+  onend: (() => void) | null;
+  start(): void;
+  stop(): void;
+  abort(): void;
+}
+type RecognitionCtor = new () => Recognition;
+
+/** Which recognition locale each language uses. Hinglish: en-IN keeps Latin script (verify in 0.4b). */
+export const STT_LOCALE: Record<LangCode, string> = {
+  en: "en-IN",
+  hi: "hi-IN",
+  hinglish: "en-IN",
+  ta: "ta-IN",
+  thanglish: "en-IN",
+};
+
+function ctor(): RecognitionCtor | null {
+  if (typeof window === "undefined") return null;
+  const w = window as unknown as { SpeechRecognition?: RecognitionCtor; webkitSpeechRecognition?: RecognitionCtor };
+  return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
+}
+
+export type SttFailure = "not-allowed" | "unsupported" | "network" | "no-speech" | "other";
+
+export class BrowserSTT implements STTProvider {
+  id = "stt.browser";
+  private rec: Recognition | null = null;
+  /** Called when recognition ends for any reason (final result, silence, error). */
+  onEnd: (() => void) | null = null;
+  onError: ((f: SttFailure) => void) | null = null;
+
+  async available(): Promise<Availability> {
+    return ctor() !== null;
+  }
+
+  start(opts: { lang: LangCode; onPartial(text: string): void; onFinal(r: SttResult): void }): void {
+    const Ctor = ctor();
+    if (!Ctor) {
+      this.onError?.("unsupported");
+      return;
+    }
+    this.stop();
+    const rec = new Ctor();
+    rec.lang = STT_LOCALE[opts.lang];
+    rec.interimResults = true;
+    rec.continuous = false; // tap to talk: one utterance per tap
+    rec.onresult = (e) => {
+      let interim = "";
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        const r = e.results[i];
+        if (r.isFinal) {
+          const c = r[0].confidence;
+          // Chrome sometimes reports 0 for a good result; treat that as "unknown".
+          opts.onFinal({ text: r[0].transcript.trim(), confidence: c > 0 ? c : undefined });
+        } else {
+          interim += r[0].transcript;
+        }
+      }
+      if (interim) opts.onPartial(interim.trim());
+    };
+    rec.onerror = (e) => {
+      const map: Record<string, SttFailure> = {
+        "not-allowed": "not-allowed",
+        "service-not-allowed": "not-allowed",
+        network: "network",
+        "no-speech": "no-speech",
+      };
+      this.onError?.(map[e.error] ?? "other");
+    };
+    rec.onend = () => {
+      this.rec = null;
+      this.onEnd?.();
+    };
+    this.rec = rec;
+    rec.start();
+  }
+
+  stop(): void {
+    this.rec?.stop();
+  }
+}
