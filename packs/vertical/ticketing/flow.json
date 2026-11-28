@@ -7,18 +7,22 @@
     "date_time": { "required": true, "default": "today" },
     "passengers": { "required": true, "critical": true }
   },
+  "catalog": {
+    "kind": "fare",
+    "filters": {},
+    "quantityFrom": "passengers"
+  },
   "states": {
     "IDLE": { "on": { "START": "DISCOVER" } },
     "DISCOVER": { "on": { "SLOTS_FULL": "BROWSE" } },
-    "BROWSE": { "on": { "CHOSEN": "UPSELL" } },
-    "UPSELL": { "on": { "DECIDED": "CONFIRM" } },
-    "CONFIRM": { "on": { "AFFIRM": "PAY", "DENY": "BROWSE" } },
-    "PAY": { "on": { "PAID": "BILL" } },
+    "BROWSE": { "on": { "CHOSEN": "UPSELL", "NEED_SLOTS": "DISCOVER" } },
+    "UPSELL": { "on": { "DECIDED": "CONFIRM", "NEED_SLOTS": "DISCOVER", "REBROWSE": "BROWSE" } },
+    "CONFIRM": { "on": { "AFFIRM": "PAY", "DENY": "BROWSE", "NEED_SLOTS": "DISCOVER", "REBROWSE": "BROWSE" } },
+    "PAY": { "on": { "PAID": "BILL", "BACK": "CONFIRM" } },
     "BILL": { "on": { "DONE": "END" } },
     "END": { "type": "final" }
   },
   "global": {
-    "STAFF": "handoff",
     "RESTART": "IDLE",
     "TIMEOUT_30S": "END"
   }

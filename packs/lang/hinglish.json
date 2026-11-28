@@ -1,0 +1,16 @@
+{
+  "code": "hinglish",
+  "extends": ["en", "hi"],
+  "note": "Hinglish = English and Hindi together, in Latin script (Chrome en-IN keeps Latin script). Everything in en and hi applies; add Hinglish-only spellings seen in real transcripts here.",
+  "numbers": {
+    "small": {},
+    "fractions": {},
+    "multipliers": {},
+    "ambiguous": []
+  },
+  "words": {},
+  "intents": {},
+  "aliases": {
+    "ti vi": "tv", "tivi": "tv", "televisan": "tv"
+  }
+}

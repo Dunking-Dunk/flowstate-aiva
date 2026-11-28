@@ -1,0 +1,34 @@
+{
+  "pack": "tv-retail",
+  "slots": {
+    "size": {
+      "type": "number",
+      "unit": "inch",
+      "allowed": [32, 43, 50, 55, 65, 75],
+      "options": [43, 50, 55],
+      "chip": {
+        "label": { "en": "Size", "hi": "साइज़", "hinglish": "Size" },
+        "format": { "en": "{value} inch", "hi": "{value} इंच", "hinglish": "{value} inch" }
+      }
+    },
+    "budget": {
+      "type": "money",
+      "min": 1000,
+      "options": [30000, 50000, 75000],
+      "chip": {
+        "label": { "en": "Budget", "hi": "बजट", "hinglish": "Budget" },
+        "format": { "en": "up to ₹{value}", "hi": "₹{value} तक", "hinglish": "₹{value} tak" }
+      }
+    },
+    "use_case": {
+      "type": "choice",
+      "chip": { "label": { "en": "For", "hi": "के लिए", "hinglish": "Kiske liye" } },
+      "values": [
+        { "id": "cricket", "label": "Cricket", "names": { "hi": "क्रिकेट" }, "aliases": ["match", "matches", "sports", "sport", "ipl", "क्रिकेट", "खेल"] },
+        { "id": "movies", "label": "Movies", "names": { "hi": "फिल्में", "hinglish": "Movies" }, "aliases": ["movie", "film", "films", "cinema", "netflix", "ott", "फिल्म", "सिनेमा"] },
+        { "id": "gaming", "label": "Gaming", "names": { "hi": "गेमिंग" }, "aliases": ["game", "games", "ps5", "playstation", "xbox", "गेम", "गेमिंग"] },
+        { "id": "general", "label": "General", "names": { "hi": "आम इस्तेमाल", "hinglish": "Daily use" }, "aliases": ["news", "serial", "serials", "daily", "family", "normal", "समाचार", "सीरियल"] }
+      ]
+    }
+  }
+}
