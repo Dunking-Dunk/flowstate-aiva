@@ -56,6 +56,8 @@ export interface TurnInput {
   sttConfidence?: number; // may be missing or unreliable in some browsers
   tap?: { kind: "option" | "chip" | "button"; value: string };
   partial?: boolean; // true for speech.partial (drives live BROWSE search)
+  /** Idle-timer events sent by the screen (Part 2); the brain decides the reply (Part 1). */
+  system?: "idle_8s" | "idle_30s";
 }
 
 export interface Card {

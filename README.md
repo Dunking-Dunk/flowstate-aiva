@@ -51,16 +51,19 @@ apps/web/                The Next.js app: all web code and its config
   tests/                 Vitest tests
 ```
 
-## Three parts, one contract
+## Independent parts, one contract
 
-| Part | Owner | Folders |
-|---|---|---|
-| 1. Conversation Brain | Hursun | `apps/web/src/{nlu,flow,engine}`, `packs/lang`, `apps/web/src/modules/{llm,emotion}`, `services/agent` |
-| 2. Customer Experience | Shivang Kher | `apps/web/src/components`, `apps/web/src/app/page.tsx`, `apps/web/src/modules/{avatar,tts,stt}` |
-| 3. Platform and Business | Sowrerajan N | repo root files, `apps/web/src/core`, `apps/web/src/app/api`, `apps/web/src/modules/{catalog,payment,billing,notify,analytics,admin}`, `packs/vertical`, `scripts` |
+| Part | Owner | Folders it owns | Works alone with |
+|---|---|---|---|
+| 1. Conversation Brain | Hursun | `apps/web/src/{nlu,flow,engine}`, `apps/web/src/modules/{llm,emotion}`, `packs/lang`, per-pack `flow.json` `persona.json` `upsell.json` | in-memory mocks of every port |
+| 2. Customer Experience | Shivang Kher | `apps/web/src/components`, `apps/web/src/app/page.tsx`, `apps/web/src/modules/{avatar,tts,stt}`, `apps/web/src/app/api/{stt,tts}`, per-pack `visual.json` | stub mode with canned `TurnResult` fixtures |
+| 3. Platform and Business | Sowrerajan N | repo root files, `apps/web/src/core`, `apps/web/src/app/api/{turn,health,config}`, `apps/web/src/modules/{catalog,payment,billing,notify,analytics,admin}`, per-pack `catalog.json`, `scripts` | the stub engine and seeded events |
+| 4. Realtime voice (optional, unassigned) | tbd | `services/agent`, `apps/web/src/app/api/livekit-token`, `apps/web/src/components/realtime` | the stub engine over HTTP |
 
-The contract between them is [apps/web/src/core/types.ts](apps/web/src/core/types.ts) (`TurnInput`, `TurnResult`, `BusEvent`).
-**Changing it needs a message to the other two before merging.**
+Parts meet only at four frozen seams: `TurnInput`/`TurnResult`, the ports in `core/ports.ts`, the event bus, and the provider interfaces. See PLAN.md section 9.2.
+
+The wire contract is [apps/web/src/core/types.ts](apps/web/src/core/types.ts) (`TurnInput`, `TurnResult`, `BusEvent`) and the ports are in [apps/web/src/core/ports.ts](apps/web/src/core/ports.ts).
+**Changing any contract file needs a message to the other owners before merging.** Edit only your own folders; changes elsewhere are a pull request the owner reviews.
 
 ## Working rules
 

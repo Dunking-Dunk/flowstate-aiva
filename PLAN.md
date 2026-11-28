@@ -135,7 +135,7 @@ Global transitions from any state: `STAFF` (human handoff), `RESTART`, `RECOVERY
 | Typed and tap input | Works | Works | Works, bypasses the agent | n/a |
 
 ## 4.3 Shared contract (`apps/web/src/core/types.ts`)
-`TurnInput` (session, lang, source, text, confidence, tap, partial), `TurnResult` (reply of 2 sentences or fewer, `ViewModel`, events), `BusEvent`, `Session`, `SlotValue`, `ViewModel` (state, up to 3 cards, chips, cart, total, options, compare, banner, payment QR). **Changing it needs a message to the other two before merging.**
+`TurnInput` (session, lang, source, text, confidence, tap, partial), `TurnResult` (reply of 2 sentences or fewer, `ViewModel`, events), `BusEvent`, `Session`, `SlotValue`, `ViewModel` (state, up to 3 cards, chips, cart, total, options, compare, banner, payment QR). `TurnInput.system` (`idle_8s`, `idle_30s`) carries the idle-timer events from the screen to the brain. **Ports** (`apps/web/src/core/ports.ts`): `CatalogPort`, `PaymentPort`, `NotifyPort`, `SessionStore`, what the brain needs from the platform; the brain receives them by injection and never imports platform code. **Changing any contract file needs a message to the other owners before merging.**
 
 ## 4.4 Provider interfaces (`src/core/providers.ts`), each with a keyless default
 `STTProvider`, `TTSProvider`, `LLMProvider` (understanding only), `AvatarModule`, `PaymentModule` (demo only), `NotificationModule` (simulated). Each reports `available()` as `true`, `false` or `"key_not_set"`.
@@ -186,7 +186,7 @@ scripts/            clean-clone-test.ps1
 data/               events.jsonl, config.override.json (git-ignored)
 apps/web/           the Next.js app
   Dockerfile  package.json  next.config.mjs  tailwind.config.ts  tsconfig.json
-  src/app/          kiosk (/), admin (/admin), api (/api/turn, /api/health, /api/stt, /api/tts, /api/tools/*, /api/livekit-token, /api/config)
+  src/app/          kiosk (/), admin (/admin), api (/api/turn, /api/health, /api/stt, /api/tts, /api/livekit-token, /api/config)
   src/components/   kiosk UI (Part 2)
   src/engine/ src/nlu/ src/flow/   brain (Part 1)
   src/core/         types, providers, module manifest, event bus, paths, config
@@ -269,22 +269,30 @@ Every screen follows the selected language and works on a tablet in landscape an
 | 0.1 | Repo init, Next.js, Tailwind, TS, lockfile | 3 | 1 | Done (pushed) |
 | 0.2 | Dockerfile, compose, `.env.example`, `.gitignore` | 3 | 1 | **Clean-clone `docker compose up` shows the real kiosk, no `.env`** |
 | 0.3 | Shared types, events, provider interfaces | all | 1 | Done in scaffold; reviewed by all three |
-| 0.4 | First-hour tests (section 10.6) saved as fixtures | 1 and 2 | 1 | Fixtures committed |
-| 1.1 | Event bus, module registry, config loader and Zod schema, session store, JSONL logger | 3 | 3 | Bad config fails loudly |
+| 0.4a | Brain first-hour tests: speak 10 phrases per language, save transcripts as fixtures | 1 | 1 | Fixtures committed |
+| 0.4b | Voice first-hour tests: installed voices, mic permission, `hi-IN` vs `en-IN` for Hinglish | 2 | 1 | Findings noted in the README |
+| 1.0 | In-memory mocks of every port (catalog, payment, notify, session store) and a typed-sentence test harness | 1 | 2 | Engine runs and is tested with no Part 3 code |
+| 2.0 | Stub mode (`ENGINE_MODE=stub`) with one canned `TurnResult` fixture per flow state | 2 | 1 | The whole UI renders with no engine |
+| 1.1 | Event bus, module registry, config loader and Zod schema, real `SessionStore`, JSONL logger | 3 | 3 | Bad config fails loudly |
+| 1.1b | Seed-events script that writes a sample `events.jsonl` | 3 | 1 | Admin can be built with no engine |
 | 1.2 | Normaliser and lexicon (en, hi, hinglish) | 1 | 3 | All cases in 5.4 pass |
 | 1.3 | Aliases, intents, slot filler, corrections | 1 | 3 | "55 nahi, 50 inch" updates the slot |
 | 1.4 | Flow builder from `flow.json` (XState), guards, max 3 questions | 1 | 3 | Flow tests walk IDLE -> END |
 | 1.5 | Confidence, recovery, critical-slot confirmation | 1 | 2 | 2 misses give options |
-| 1.6 | Timers (8 s, 30 s) | 1 | 1 | Fake-timer tests |
+| 1.6 | Idle handling: respond to the `idle_8s` and `idle_30s` system inputs (reprompt, reset) | 1 | 1 | Engine tests with system inputs |
 | 1.7 | Catalog module, CSV import, search/compare/cart tools | 3 | 3 | Output only from the catalog |
-| 2.1 | `ticketing` pack data, persona, upsell, aliases | 3 | 2 | Typed ticket purchase works |
-| 2.2 | `tv-retail` pack (15 TVs, compare, upsell) | 3 | 2 | Typed TV purchase works |
+| 2.1a | `ticketing` catalog data (stations, fares) behind the catalog port | 3 | 1 | Catalog tools return fares |
+| 2.1b | `ticketing` flow, persona, upsell rules, aliases | 1 | 2 | Typed ticket purchase works (against the mock catalog until integration) |
+| 2.2a | `tv-retail` catalog data (15 TVs) | 3 | 1 | Search and compare return TVs |
+| 2.2b | `tv-retail` flow, persona, upsell rules, aliases | 1 | 2 | Typed TV purchase works |
 | 2.3 | Kiosk screens (greeting, browse, cards, chips, cart) | 2 | 5 | Matches 5.6 |
 | 2.4 | Compare, misheard, confirm, staff handoff screens | 2 | 3 | Safety paths demoable |
 | 2.5 | Drawn avatar and moods | 2 | 2 | Mouth follows speaking state |
 | 2.6 | Browser STT/TTS wrappers, mic-denied fallback | 2 | 3 | Voice works in Chrome; typed fallback works |
-| 2.7 | Demo pay QR, receipt, simulated send | 3 | 3 | Flow ends in a printable receipt |
-| 2.8 | Admin: Overview, Funnel, Sessions | 3 | 3 | Reads `events.jsonl` |
+| 2.6b | Idle clock: 8 s and 30 s timers, countdown banner, sends `idle_8s` and `idle_30s` system turns | 2 | 1 | Reprompt and reset visible on screen |
+| 2.7 | Payment, receipt data and notification modules (demo QR, receipt, simulated send) | 3 | 3 | Ports return a demo QR and a receipt |
+| 2.7b | Pay and Bill screens (QR view, receipt view, phone entry) | 2 | 2 | Screens render from the view model |
+| 2.8 | Admin: Overview, Funnel, Sessions (built against seeded events) | 3 | 3 | Reads `events.jsonl` |
 | 2.9 | Language packs: hi and hinglish strings, templates | 1 | 3 | Screens follow the language |
 | 3.1 | First full run, typed and voice, both packs | all | 2 | Acceptance tests (5.10) pass |
 | 3.2 | Config switch between packs | 3 | 1 | One value flips the pack |
@@ -368,13 +376,14 @@ Same drawn avatar. The mouth is now driven by real audio amplitude from the Bulb
 | ID | Task | Part | h | Done when |
 |---|---|---|---|---|
 | 4.1 | `/api/tts`, `SarvamTTS`, lip-sync from audio level | 2 | 3 | Audio plays; no key gives browser voice |
-| 4.2 | `/api/stt`, `SarvamSTT`, recorder (verify current model and formats) | 1 and 2 | 3 | Hinglish test sentence transcribed; fallback intact |
+| 4.2 | `/api/stt`, `SarvamSTT`, browser recorder (verify current model and formats) | 2 | 3 | Hinglish test sentence transcribed; fallback intact |
 | 4.3 | `LlmNLU` (rules first, schema output, price post-check, PII-safe) | 1 | 2 | Never emits prices; falls back without a key |
 | 4.4 | Tamil and Thanglish pack (**only with a reviewer**) | 1 | 3 | Reviewer signs off |
 | 4.6 | Real-user test: 2 to 3 people finish unaided; collect one quote | all | 2 | Notes saved; fixes made |
 | 4.7 | Admin providers panel and config editor with overrides | 3 | 4 | Edits persist in `config.override.json`; bad values rejected |
 | 4.8 | Unanswered-utterances list | 3 | 1 | Low-confidence phrases listed |
-| 4.9 | Runtime fallback (about 3 s) and `module.degraded` event | 1 and 2 | 2 | Bad key never shows an error screen |
+| 4.9a | Voice runtime fallback (about 3 s) to browser speech | 2 | 1 | A bad Sarvam key never shows an error screen |
+| 4.9b | LLM timeout and fallback to rules; emit `module.degraded` | 1 | 1 | A bad LLM key never changes the flow |
 
 ## 6.9 Acceptance tests (Tier 1)
 Run the Tier 0 acceptance test in each mode: **M1** Sarvam only, **M2** LLM only, **M3** both, **M5** a bad or expired key (feature falls back, a notice shows, no error screen). Also confirm that prices come only from the catalog when the LLM is on.
@@ -391,7 +400,7 @@ Full-duplex, low-latency speech-to-speech through a LiveKit room, optionally wit
 2. **Token endpoint** `/api/livekit-token` in our Next.js app: signs a short-lived join token with `LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET` (`livekit-server-sdk`). Returns "key not set" with no keys.
 3. **Agent worker** `services/agent` (Python, LiveKit Agents): registers with the server, is dispatched to a room when a customer joins, runs the voice pipeline. Plugins: Silero VAD, a turn detector, Sarvam STT and TTS **(verify a Sarvam plugin exists and supports Hinglish and streaming; if not, write a thin plugin around the REST API, or keep the Tier 1 routes and let LiveKit carry only audio)**.
 4. **Browser client:** `livekit-client` and `@livekit/components-react` to join, publish the mic, play the agent audio, show transcripts.
-5. **Our engine over HTTP (one brain):** the agent calls `/api/turn` for each final transcript and speaks the returned reply; catalog calls go to `/api/tools/*`. No flow or price logic is rewritten in Python **(verify the current LiveKit Agents hook for replacing the LLM step, such as overriding the LLM node or using a function tool)**.
+5. **Our engine over HTTP (one brain):** the agent calls `/api/turn` for each final transcript and speaks the returned reply; the brain does all catalog work, so the agent needs no tool endpoints. No flow or price logic is rewritten in Python **(verify the current LiveKit Agents hook for replacing the LLM step, such as overriding the LLM node or using a function tool)**.
 6. **Optional avatar worker:** a vendor avatar plugin joins the room and publishes synced video **(verify vendors, pricing, latency; candidates include Simli, HeyGen, Tavus, Anam)**.
 
 ```
@@ -400,7 +409,7 @@ Browser (Chrome)             LiveKit server                 Agent worker (our co
  mic (publish on tap)         audio tracks, data channel        VAD -> Sarvam STT -> [our brain] -> Sarvam TTS
  plays agent audio                                               | HTTP
  transcript + view <--data/text stream-- view model             v
-        | HTTP (typed/tap)                  Next.js app: /api/turn  /api/tools/*  /api/livekit-token
+        | HTTP (typed/tap)                  Next.js app: /api/turn  /api/livekit-token
         +------------------------------------------------------^
 Optional: avatar worker joins the same room with video
 ```
@@ -425,21 +434,22 @@ Optional vendor avatar plugin behind `AvatarModule`. The drawn avatar remains th
 - **Metrics (Should):** round-trip latency (end of speech to first audio), room join failures, fallbacks to Tier 1 or 0.
 
 ## 7.8 Work items (Tier 2)
+Owner "4" is the optional Part 4 (unassigned; Dharnish1134 if the team agrees). Without a Part 4, Tier 2 is picked up after Tier 1 or dropped.
+
 | ID | Task | Part | h | Done when |
 |---|---|---|---|---|
-| T2.0 | **Spike (2 h cap):** hello agent, Sarvam plugin check, Hinglish round trip, latency | 2 | 2 | Works, or documented and dropped |
-| T2.1 | `/api/livekit-token` | 3 | 1 | Token issued; "key not set" without keys |
-| T2.2 | `/api/tools/*` (search, compare, cart) over the catalog | 3 | 2 | Same code path as the engine |
-| T2.3 | `services/agent`: worker, Dockerfile, requirements, config | 1 (lead) and 2 | 4 | Joins a room and speaks |
-| T2.4 | Bridge: final transcript -> `/api/turn` -> reply to TTS | 1 | 2 | Reply text spoken |
-| T2.5 | Publish the view model to the room (data channel or text stream **(verify)**) | 1 | 2 | Cards and cart update |
-| T2.6 | Room UI: join, mic gating, audio, transcript, view updates | 2 | 4 | Works in Chrome on a tablet |
-| T2.7 | Voice transport selector with fallback | 2 | 2 | Room failure drops to Tier 1 or 0 |
-| T2.8 | Compose service `agent` under profile `voice` | 3 | 1 | Plain `docker compose up` unaffected |
-| T2.9 | Avatar plugin integration (optional) | 2 | 3 | Falls back to drawn avatar |
+| T2.0 | **Spike (2 h cap):** hello agent, Sarvam plugin check, Hinglish round trip, latency | 4 | 2 | Works, or documented and dropped |
+| T2.1 | `/api/livekit-token` | 4 | 1 | Token issued; "key not set" without keys |
+| T2.3 | `services/agent`: worker, Dockerfile, requirements, config | 4 | 4 | Joins a room and speaks |
+| T2.4 | Bridge: final transcript -> `/api/turn` -> reply to TTS | 4 | 2 | Reply text spoken |
+| T2.5 | Forward the `TurnResult` view model to the room (data channel or text stream **(verify)**) | 4 | 2 | Cards and cart update |
+| T2.6 | `RealtimeTransport` component: join, mic gating, audio, transcript, view updates | 4 | 4 | Works in Chrome on a tablet; standalone test route |
+| T2.7 | Voice transport selector (LiveKit, Sarvam routes, browser) with fallback | 2 | 2 | Room failure drops to Tier 1 or 0 |
+| T2.8 | Compose service `agent` under profile `voice` (pull request to the root compose file, reviewed by Part 3) | 4 | 1 | Plain `docker compose up` unaffected |
+| T2.9 | Avatar plugin integration (optional; worker side and video track in the component) | 4 | 3 | Falls back to the drawn avatar |
 | T2.10 | Admin agent status panel | 3 | 2 | Shows state and last error |
-| T2.11 | Decide and set up an agent host for a live link (needs a long-running container host, not serverless) | 3 | 2 | Live link voice works |
-| 5.4 | Live link (Tier 0 or 1 on any Node host; Tier 2 needs the agent host) | 2 | 2 | HTTPS, keys server-side, rate limit, `ADMIN_PIN` set |
+| T2.11 | Agent host for a live link (long-running container host, not serverless) | 4 | 2 | Live link voice works |
+| 5.4 | Live link (Tier 0 or 1 on any Node host; Tier 2 needs the agent host) | 3 | 2 | HTTPS, keys server-side, rate limit, `ADMIN_PIN` set |
 
 ## 7.9 Acceptance tests (Tier 2)
 **M4:** LiveKit and Sarvam (and the LLM) with the agent running: the ticket purchase finishes by voice through the room, and typed input still works. Kill the agent mid-session: the kiosk drops to Tier 1 or 0 without an error screen.
@@ -497,31 +507,77 @@ Data: all metrics come from the event bus and `data/events.jsonl`; the dashboard
 | 30 Nov 1 to 6 pm | Video (keyed build), deck, README, final clean-clone test, **submit by 6 pm** |
 | 30 Nov 6 pm to 11:59 pm | Buffer only (bounce-back fixes) |
 
-## 9.2 Work split: three parts
-Each part has one owner, a deliverable that can be demoed alone, and a contract that plugs it into the others.
+## 9.2 Work split: independent parts
+
+**Principle:** each part can be built, run and tested **alone**, using the agreed contract and its own mocks. Nobody waits for anyone, and no task is shared between parts. The parts meet only at four seams, frozen at the end of the first evening (task 0.3):
+
+1. **Wire contract:** `TurnInput` and `TurnResult` (with `ViewModel` and events) between the screen and the brain. `TurnInput.system` (`idle_8s`, `idle_30s`) carries the timer events so each side can be tested alone.
+2. **Ports** (`apps/web/src/core/ports.ts`): `CatalogPort`, `PaymentPort`, `NotifyPort`, `SessionStore`, what the brain needs from the platform.
+3. **Event bus** and `BusEvent` types: what the platform's admin reads.
+4. **Provider interfaces** (`STTProvider`, `TTSProvider`, `AvatarModule`, `LLMProvider`): each one is implemented *and* used inside a single part (voice I/O and avatar in Part 2, the LLM in Part 1).
 
 ```
- PART 2: Customer Experience <-- TurnResult over /api/turn --> PART 1: Conversation Brain
-        \                                                          /
-         \------------ events, packs, tools, admin ---------------/
-                         PART 3: Platform and Business
+ PART 2: Customer Experience --- TurnInput / TurnResult over /api/turn ---> PART 1: Conversation Brain
+  (screens, voice I/O, avatar)                                               (understand, decide, reply)
+                                                                                    |  ports
+                     PART 3: Platform and Business  <------------------------------+
+        (catalog, payment, notify, session store, events, admin, Docker, shipping)
+
+ PART 4 (optional): Realtime voice, Tier 2 --- HTTP to /api/turn only ---> Part 1's brain
 ```
 
-**Part 1: Conversation Brain (owner: Hursun).** Understands what the customer said and decides what happens next.
-- Folders: `apps/web/src/{nlu,flow,engine}`, `packs/lang`, `apps/web/src/modules/{llm,emotion}`, `services/agent` (lead).
-- Tier 0: 1.2, 1.3, 1.4, 1.5, 1.6, 2.9. Tier 1: 4.2 (with Part 2), 4.3, 4.4, 4.9 (with Part 2). Tier 2: T2.3 (lead), T2.4, T2.5.
-- Deliverable: `handleTurn(input) -> TurnResult`; demoable alone by typing a sentence and seeing slots, state, reply and events.
+**Rules that keep the parts independent**
+- **File ownership:** edit only your own folders. A change in someone else's folder is a pull request that the owner reviews.
+- **No imports across parts' internals.** The screen talks to the brain only through `/api/turn`; the brain reaches the platform only through ports.
+- **Every part ships its own mock or fixture** so the others can start on day one (see "Starts with" below).
+- **The contract files** (`types.ts`, `ports.ts`, `providers.ts`) change only by message to the other owners, then a pull request.
+- **Integration happens once**, at 29 Nov 1 pm: each part swaps its mock for the real thing. Until then everyone works against mocks.
 
-**Part 2: Customer Experience (owner: Shivang Kher).** Everything the customer sees and hears.
-- Folders: `apps/web/src/components`, `apps/web/src/app/page.tsx`, `apps/web/src/modules/{avatar,tts,stt}`.
-- Tier 0: 2.3, 2.4, 2.5, 2.6. Tier 1: 4.1, 4.2 (recorder), 4.9. Tier 2: T2.0 (spike), T2.6, T2.7, T2.9, 5.4, video 5.1.
-- Rule: build against a stub `/api/turn` with canned results; never wait for the engine.
+| Part | Starts with (no waiting) | Needs from others before integration |
+|---|---|---|
+| 1 Brain | In-memory mocks of every port, a typed-sentence test harness | Nothing |
+| 2 Experience | Stub mode (`ENGINE_MODE=stub`) with canned `TurnResult` fixtures per state | Nothing |
+| 3 Platform | The scaffold's stub `handleTurn`, a seed script that writes sample `events.jsonl` | Nothing |
+| 4 Realtime (optional) | The stub engine over HTTP | Nothing |
 
-**Part 3: Platform and Business (owner: Sowrerajan N).** Running it, the data, the money, and shipping.
-- Folders: repo root, `apps/web/src/core`, `apps/web/src/app/api`, `apps/web/src/modules/{catalog,payment,billing,notify,analytics,admin}`, `packs/vertical`, `scripts`.
-- Tier 0: 0.2, 1.1, 1.7, 2.1, 2.2, 2.7, 2.8, 3.2, 3.3, 3.4. Tier 1: 4.7, 4.8. Tier 2: T2.1, T2.2, T2.8, T2.10, T2.11. Also: field interviews, deck 5.2, README 5.3, final test and submit 5.5, switching the repo to public.
+### Part 1: Conversation Brain (owner: Hursun)
+Understands what the customer said and decides what happens next.
+- **Owns:** `apps/web/src/{nlu,flow,engine}`, `apps/web/src/modules/{llm,emotion}`, `packs/lang/`, and per pack the behavior files `flow.json`, `persona.json`, `upsell.json` and aliases (`packs/vertical/<id>/`).
+- **Consumes:** the ports (catalog, payment, notify, session store) and the event bus, injected, never imported from Part 3.
+- **Ships for others:** `engine/testing/` in-memory mocks for every port, contract tests that check engine output against the `TurnResult` schema.
+- **Works alone because:** the engine runs and is tested against its own mocks and a tiny fixture catalog.
+- **Tasks:** Tier 0: 0.4a, 1.0, 1.2, 1.3, 1.4, 1.5, 1.6, 2.1b, 2.2b, 2.9. Tier 1: 4.3, 4.4, 4.9b.
+- **Done when:** typing a sentence in the harness shows the right slots, state, reply and events; a typed purchase finishes in both packs; two misses give tappable options.
 
-**All three:** 0.3 contract review, 0.4 first-hour tests, 3.1 first full run, 4.6 real-user test, 5.5 submit. **Dharnish1134** has no part yet.
+### Part 2: Customer Experience (owner: Shivang Kher)
+Everything the customer sees and hears, including all voice input and output.
+- **Owns:** `apps/web/src/components`, `apps/web/src/app/page.tsx`, `apps/web/src/modules/{avatar,tts,stt}`, `apps/web/src/app/api/{stt,tts}`, `packs/vertical/<id>/visual.json`, `apps/web/fixtures/turns/`.
+- **Consumes:** only `/api/turn` (`TurnResult`) and `/api/health` for the mode banner.
+- **Ships for others:** one canned `TurnResult` fixture per flow state, and a stub mode so anyone can see every screen without the engine.
+- **Works alone because:** stub mode renders the whole flow from fixtures.
+- **Tasks:** Tier 0: 0.4b, 2.0, 2.3, 2.4, 2.5, 2.6, 2.6b, 2.7b. Tier 1: 4.1, 4.2, 4.9a, video 5.1. Tier 2: T2.7.
+- **Done when:** every screen follows the selected language; the typed path completes a purchase with no mic; subtitles always show; the idle clock sends `idle_8s` and `idle_30s`.
+
+### Part 3: Platform and Business (owner: Sowrerajan N)
+Running it, the data, the money, and shipping.
+- **Owns:** repo root files, `apps/web/src/core`, `apps/web/src/app/api/{turn,health,config}`, `apps/web/src/modules/{catalog,payment,billing,notify,analytics,admin}`, `apps/web/src/app/admin`, `packs/vertical/<id>/catalog.json` and its schema, `scripts/`, `data/`, README, deck.
+- **Consumes:** only the `handleTurn(input)` signature; the scaffold stub already works.
+- **Ships for others:** real implementations of the ports, the composition root in `/api/turn`, the provider resolver and `/api/health`, the seed-events script.
+- **Works alone because:** the stub engine plus seeded events are enough to build and test the admin, the catalog, payment and the Docker gate.
+- **Tasks:** Tier 0: 0.2, 1.1, 1.1b, 1.7, 2.1a, 2.2a, 2.7, 2.8, 3.2, 3.3, 3.4. Tier 1: 4.7, 4.8. Tier 2: T2.10. Also 5.2 deck, 5.3 README, 5.4 live link, 5.5 submit, field interviews, switching the repo to public.
+- **Done when:** a fresh clone with no `.env` shows the kiosk on `localhost:3000`; the admin reads real or seeded events; one config value flips the pack.
+
+### Part 4 (optional): Realtime voice, Tier 2 (owner: not assigned)
+Stretch only. Candidate: Dharnish1134, if the team agrees. If nobody takes it, the first person free after Tier 1 can pick it up, or it is dropped (see the cut order).
+- **Owns:** `services/agent/`, `apps/web/src/app/api/livekit-token/`, `apps/web/src/components/realtime/`, `apps/web/src/modules/livekit/`.
+- **Consumes:** `/api/turn` over HTTP only (the brain does all catalog work, so no tool endpoints are needed), plus LiveKit and Sarvam keys.
+- **Ships for others:** a `RealtimeTransport` component with `connect()` / `disconnect()` and status events that Part 2's transport selector uses, and the `agent` Compose profile entry.
+- **Works alone because:** the agent can talk to the stub engine, and a standalone test route renders the component.
+- **Tasks:** T2.0, T2.1, T2.3, T2.4, T2.5, T2.6, T2.8, T2.9, T2.11.
+- **Done when:** the ticket purchase finishes by voice through the room; killing the agent mid-session falls back to Tier 1 or Tier 0 without an error screen.
+
+### Shared moments (not shared tasks)
+Contract freeze (0.3), the single integration at 29 Nov 1 pm (3.1), the real-user test (4.6), and the final clean-clone test and submit (5.5).
 
 ## 9.3 Sync points
 | When | Check |
@@ -547,7 +603,7 @@ Each part has one owner, a deliverable that can be demoed alone, and a contract 
 ## 9.5 Working agreements
 - Small commits; `main` always passes the Docker gate. If a change breaks the clean-clone test, fix or revert first.
 - Never commit keys or a real `.env`. Keys live server-side only.
-- Changing `apps/web/src/core/types.ts` needs a message to the other two.
+- Changing a contract file (`types.ts`, `ports.ts`, `providers.ts`) needs a message to the other owners. Edit only your own folders; changes elsewhere are a pull request the owner reviews.
 - Each person reviews one other part daily. If a part finishes early, help the next lane (Part 1 helps Part 2 with Sarvam audio; Part 2 helps Part 3 with README and video; Part 3 helps Part 1 with fixtures and tests).
 - Stuck more than 45 minutes: say so and cut by the order above.
 
@@ -641,7 +697,7 @@ Record one usable quote for the video and deck.
 - [ ] Choose the avatar plugin vendor only if the Tier 2 spike goes ahead.
 - [ ] Decide where the Tier 2 agent worker is hosted for a live link (long-running container host).
 - [ ] Decide whether to host a live link at all, and where (HTTPS).
-- [ ] Assign Dharnish1134 a part or tasks.
+- [ ] Decide whether Dharnish1134 takes the optional Part 4 (realtime voice, Tier 2).
 - [ ] Confirm whether a fourth collaborator is allowed given the registered team of three.
 
 ## 11.3 Team approval
