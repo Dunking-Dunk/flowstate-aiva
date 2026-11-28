@@ -1,0 +1,124 @@
+import { createEngine, loadPack } from "@/engine";
+import { appendRecord, attachJsonlLogger } from "@/modules/analytics/logger";
+import { loadCatalog } from "@/modules/catalog/catalog";
+import { SimulatedNotify } from "@/modules/notify/simulated";
+import { DemoPayment } from "@/modules/payment/demo";
+import { createRegistry } from "./builtins";
+import { loadConfig, type AppConfig } from "./config";
+import { bus } from "./events";
+import { MemorySessionStore } from "./sessionStore";
+import type { FlowState, TurnInput, TurnResult } from "./types";
+
+/**
+ * Composition root (server only): builds the real ports and hands them to the brain.
+ * One session store, payment module and log subscriber per process, kept on globalThis
+ * because Next.js can load a module more than once.
+ */
+interface Platform {
+  sessions: MemorySessionStore;
+  payment: DemoPayment;
+  notify: SimulatedNotify;
+  lastState: Map<string, FlowState>;
+  /** Whether the JSONL log is switched on; the bus itself always delivers. */
+  logging: boolean;
+  /** The turn in progress for each session, so one session's turns never overlap. */
+  queue: Map<string, Promise<unknown>>;
+}
+
+const holder = globalThis as typeof globalThis & { __aivaPlatform?: Platform };
+
+export function getPlatform(): Platform {
+  if (!holder.__aivaPlatform) {
+    holder.__aivaPlatform = {
+      sessions: new MemorySessionStore(),
+      payment: new DemoPayment(),
+      notify: new SimulatedNotify(),
+      lastState: new Map(),
+      logging: true,
+      queue: new Map(),
+    };
+    attachJsonlLogger(bus, undefined, () => holder.__aivaPlatform!.logging);
+  }
+  return holder.__aivaPlatform;
+}
+
+/** Loads and checks the whole configuration; throws ConfigError when it is wrong. */
+export function checkConfig(onOverrideIgnored?: (reason: string) => void): AppConfig {
+  const registry = createRegistry();
+  return loadConfig(undefined, undefined, (config) => void registry.resolve(config), onOverrideIgnored);
+}
+
+/** For the health check: also proves the active pack's data loads, so turns can succeed. */
+export function checkReady(): AppConfig {
+  const config = checkConfig();
+  loadPack(config.activePack);
+  loadCatalog(config.activePack);
+  return config;
+}
+
+const STAFF_WAIT_MS = 2 * 60 * 60 * 1000;
+
+function inOrder<T>(sessionId: string, work: () => Promise<T>): Promise<T> {
+  const { queue } = getPlatform();
+  const next = (queue.get(sessionId) ?? Promise.resolve()).then(work, work);
+  const settled = next.then(
+    () => {},
+    () => {},
+  );
+  queue.set(sessionId, settled);
+  void settled.then(() => {
+    if (queue.get(sessionId) === settled) queue.delete(sessionId);
+  });
+  return next;
+}
+
+/** One customer turn: run the brain with the real ports, then publish what happened. */
+export function runTurn(input: TurnInput): Promise<TurnResult> {
+  return inOrder(input.sessionId, async () => {
+    const config = checkConfig();
+    const { sessions, payment, notify } = getPlatform();
+    // A running session keeps its pack; a new config applies from the next customer.
+    const pack = (await sessions.get(input.sessionId))?.pack ?? config.activePack;
+    const engine = createEngine({
+      ports: { catalog: loadCatalog(pack), payment, notify, sessions },
+      defaultPack: pack,
+      confidenceThreshold: config.thresholds.sttConfidence,
+    });
+    const result = await engine.handleTurn(input);
+    // The store never reads the engine's state; the screen's banner says staff were called.
+    if (result.view.banner === "staff_requested") {
+      if (result.view.state === "IDLE") {
+        // Workaround: called from the greeting, the kiosk stays on the greeting and the engine
+        // would answer every later shopper with the staff line. Log the call, then start clean.
+        await sessions.delete(input.sessionId);
+        if (!result.events.some((e) => e.type === "session.closed")) {
+          result.events.push({ type: "session.closed", reason: "staff" });
+        }
+      } else {
+        sessions.hold(input.sessionId, STAFF_WAIT_MS);
+      }
+    }
+    recordTurn(input, result, config, pack);
+    return result;
+  });
+}
+
+/** Publishes a turn's events and records any new flow state for the funnel. */
+function recordTurn(input: TurnInput, result: TurnResult, config: AppConfig, pack: string): void {
+  const platform = getPlatform();
+  const { lastState } = platform;
+  const logging = config.modules["analytics.jsonl"]?.enabled !== false;
+  platform.logging = logging;
+  const ctx = { sessionId: result.sessionId, pack, lang: input.lang };
+  const close = result.events.find((e) => e.type === "session.closed");
+  const abandoned = close?.type === "session.closed" && (close.reason === "timeout" || close.reason === "restart");
+
+  if (logging && !input.partial && !abandoned && lastState.get(ctx.sessionId) !== result.view.state) {
+    lastState.set(ctx.sessionId, result.view.state);
+    appendRecord({ type: "turn.state", ...ctx, ts: Date.now(), state: result.view.state });
+    // Abandoned sessions never close; drop the oldest so the map cannot grow forever.
+    if (lastState.size > 1000) lastState.delete(lastState.keys().next().value!);
+  }
+  for (const event of result.events) bus.emit(event, ctx);
+  if (close) lastState.delete(ctx.sessionId);
+}

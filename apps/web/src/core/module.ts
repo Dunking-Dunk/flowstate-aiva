@@ -11,6 +11,7 @@ export const ModuleManifest = z.object({
     "stt",
     "tts",
     "llm",
+    "nlu",
     "avatar",
     "catalog",
     "visual",
@@ -19,6 +20,7 @@ export const ModuleManifest = z.object({
     "billing",
     "notification",
     "analytics",
+    "agent",
   ]),
   dependsOn: z.array(z.string()).default([]),
 });

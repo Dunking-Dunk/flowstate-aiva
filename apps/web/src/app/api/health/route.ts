@@ -1,15 +1,27 @@
 import { NextResponse } from "next/server";
+import { hasAll, resolveModes } from "@/core/modes";
+import { checkReady } from "@/core/platform";
 
 export const dynamic = "force-dynamic";
 
-/** Used by the Docker healthcheck and by the kiosk to show which keys are set. Never returns key values. */
+/**
+ * Used by the Docker healthcheck, and by the screens to show which mode is active (PLAN 4.7).
+ * Never returns key values.
+ */
 export async function GET() {
-  return NextResponse.json({
-    ok: true,
-    keys: {
-      sarvam: Boolean(process.env.SARVAM_API_KEY),
-      llm: Boolean(process.env.LLM_API_KEY),
-      livekit: Boolean(process.env.LIVEKIT_API_KEY && process.env.LIVEKIT_URL),
-    },
-  });
+  try {
+    const config = checkReady();
+    const { tier, capabilities, notices } = resolveModes(process.env, config);
+    const keys = {
+      sarvam: hasAll(process.env, "sarvam"),
+      llm: hasAll(process.env, "llm"),
+      // The kiosk reads this as "live face available", so it is true only when it can run.
+      livekit: capabilities.agent.status === "ok",
+    };
+    return NextResponse.json({ ok: true, activePack: config.activePack, tier, capabilities, notices, keys });
+  } catch (err) {
+    console.error(err);
+    const keys = { sarvam: false, llm: false, livekit: false };
+    return NextResponse.json({ ok: false, error: "config_invalid", keys }, { status: 500 });
+  }
 }
