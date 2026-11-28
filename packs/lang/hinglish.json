@@ -1,0 +1,11 @@
+{
+  "code": "hinglish",
+  "extends": ["en", "hi"],
+  "note": "Hinglish = English and Hindi number words together, in Latin script (Chrome en-IN keeps Latin script). Add Hinglish-only spellings seen in real transcripts here.",
+  "numbers": {
+    "small": {},
+    "fractions": {},
+    "multipliers": {},
+    "ambiguous": []
+  }
+}

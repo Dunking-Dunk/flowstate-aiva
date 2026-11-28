@@ -1,0 +1,40 @@
+[
+  { "source": "seed", "lang": "en", "text": "I want a 55 inch TV under fifty thousand", "numbers": [{ "value": 55 }, { "value": 50000 }] },
+  { "source": "seed", "lang": "hi", "text": "मुझे 55 इंच का टीवी चाहिए, बजट पचास हज़ार", "numbers": [{ "value": 55 }, { "value": 50000 }] },
+  { "source": "seed", "lang": "hinglish", "text": "55 inch ka TV chahiye, budget pachas hazaar", "numbers": [{ "value": 55 }, { "value": 50000 }] },
+  { "source": "seed", "lang": "thanglish", "text": "55 inch TV venum, budget fifty thousand kulla", "numbers": [{ "value": 55 }, { "value": 50000 }] },
+  {
+    "source": "seed", "lang": "ta", "text": "55 இன்ச் டிவி வேணும், பட்ஜெட் ஐம்பதாயிரம்",
+    "numbers": [{ "value": 55 }],
+    "note": "Known gap: Tamil number words such as ஐம்பதாயிரம் are not in the lexicon yet. Needs a Tamil reviewer (PLAN task T1.11)."
+  },
+
+  { "source": "seed", "lang": "hinglish", "text": "pachpan inch", "numbers": [{ "value": 55 }] },
+  { "source": "seed", "lang": "hi", "text": "पचास हज़ार", "numbers": [{ "value": 50000 }] },
+  { "source": "seed", "lang": "hi", "text": "पचास हजार", "numbers": [{ "value": 50000 }], "note": "same without the nukta" },
+  { "source": "seed", "lang": "hinglish", "text": "dhai sau", "numbers": [{ "value": 250 }] },
+  { "source": "seed", "lang": "hinglish", "text": "55 nahi, 50 inch", "numbers": [{ "value": 55 }, { "value": 50 }], "note": "a correction; the slot filler (1.3) decides which one wins" },
+  { "source": "seed", "lang": "hinglish", "text": "do lakh pachas hazaar", "numbers": [{ "value": 250000 }] },
+  { "source": "seed", "lang": "hinglish", "text": "ek sau pachas", "numbers": [{ "value": 150 }] },
+  { "source": "seed", "lang": "hinglish", "text": "sawa sau", "numbers": [{ "value": 125 }] },
+  { "source": "seed", "lang": "hinglish", "text": "dedh hazaar", "numbers": [{ "value": 1500 }] },
+  { "source": "seed", "lang": "hinglish", "text": "Do ticket chahiye, Central tak", "numbers": [{ "value": 2, "ambiguous": true }], "note": "\"do\" is also an English word, so it is reported as ambiguous" },
+  { "source": "seed", "lang": "hinglish", "text": "do paanch", "numbers": [{ "value": 2, "ambiguous": true }, { "value": 5 }], "note": "two separate numbers, not 7" },
+  { "source": "seed", "lang": "hinglish", "text": "mere saath teen log", "numbers": [{ "value": 60, "ambiguous": true }, { "value": 3 }], "note": "\"saath\" means \"with\" far more often than 60" },
+  { "source": "seed", "lang": "hinglish", "text": "two tickets five minutes", "numbers": [{ "value": 2 }, { "value": 5 }] },
+
+  { "source": "seed", "lang": "en", "text": "two hundred fifty", "numbers": [{ "value": 250 }] },
+  { "source": "seed", "lang": "en", "text": "fifty five", "numbers": [{ "value": 55 }] },
+  { "source": "seed", "lang": "en", "text": "twenty five thirty", "numbers": [{ "value": 25 }, { "value": 30 }] },
+  { "source": "seed", "lang": "en", "text": "fifty thousand two hundred", "numbers": [{ "value": 50200 }] },
+  { "source": "seed", "lang": "en", "text": "one lakh", "numbers": [{ "value": 100000 }] },
+  { "source": "seed", "lang": "en", "text": "1.5 lakh", "numbers": [{ "value": 150000 }] },
+  { "source": "seed", "lang": "en", "text": "50k", "numbers": [{ "value": 50000 }] },
+  { "source": "seed", "lang": "en", "text": "budget 50,000 or 1,50,000", "numbers": [{ "value": 50000 }, { "value": 150000 }] },
+  { "source": "seed", "lang": "en", "text": "tickets to Central", "numbers": [] },
+  { "source": "seed", "lang": "en", "text": "what do you want", "numbers": [], "note": "English \"do\" is not a number" },
+
+  { "source": "seed", "lang": "hi", "text": "५५ इंच और २ टिकट", "numbers": [{ "value": 55 }, { "value": 2 }], "note": "Devanagari digits" },
+  { "source": "seed", "lang": "hi", "text": "पाँच टिकट", "numbers": [{ "value": 5 }] },
+  { "source": "seed", "lang": "hi", "text": "पांच टिकट", "numbers": [{ "value": 5 }], "note": "anusvara spelling of the same word" }
+]
