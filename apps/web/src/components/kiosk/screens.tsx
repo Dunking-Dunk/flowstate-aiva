@@ -1,0 +1,514 @@
+"use client";
+
+import { useState } from "react";
+import type { CartLine, LangCode, ViewModel } from "@/core/types";
+import { languageName, type Strings } from "./i18n";
+import { TAP, phoneTap } from "./taps";
+
+/**
+ * Kiosk screens (tasks 2.3, 2.4, 2.7b). They only render the ViewModel and send taps;
+ * prices, fares and what happens next come from the brain.
+ */
+
+export type Tap = (kind: "option" | "chip" | "button", value: string) => void;
+
+const inr = (n: number) => `₹${n.toLocaleString("en-IN")}`;
+
+const primary =
+  "rounded-2xl bg-blue-600 font-semibold text-white hover:bg-blue-700 active:bg-blue-800 disabled:opacity-50";
+const secondary = "rounded-2xl border-[1.5px] border-neutral-900 bg-white font-semibold text-neutral-900 hover:bg-gray-50";
+const quiet = "rounded-2xl bg-gray-100 font-semibold text-neutral-900 hover:bg-gray-200";
+const eyebrow = "text-sm font-semibold uppercase tracking-wider text-gray-500";
+
+const SAMPLES: Record<"ticketing" | "tv-retail", Record<"en" | "hi" | "hinglish", string[]>> = {
+  ticketing: {
+    en: ["Two tickets to Central", "One ticket to Airport"],
+    hi: ["सेंट्रल के लिए दो टिकट", "एयरपोर्ट का एक टिकट"],
+    hinglish: ["Do ticket chahiye, Central tak", "Ek ticket Airport ka"],
+  },
+  "tv-retail": {
+    en: ["I want a 55 inch TV under 50k", "50 inch TV for cricket"],
+    hi: ["55 इंच का टीवी, बजट 50 हज़ार", "क्रिकेट के लिए 50 इंच"],
+    hinglish: ["55 inch ka TV chahiye, budget pachas hazaar", "Cricket ke liye 50 inch TV"],
+  },
+};
+
+export function samplesFor(pack: "ticketing" | "tv-retail", lang: LangCode): string[] {
+  const l = lang === "hi" || lang === "hinglish" ? lang : "en";
+  return SAMPLES[pack][l];
+}
+
+export function LanguagePicker({
+  lang,
+  onLang,
+  large,
+}: {
+  lang: LangCode;
+  onLang: (l: LangCode) => void;
+  large?: boolean;
+}) {
+  const langs: { code: LangCode; label: string }[] = [
+    { code: "en", label: "English" },
+    { code: "hi", label: "हिन्दी" },
+    { code: "hinglish", label: "Hinglish" },
+  ];
+  if (large) {
+    return (
+      <div className="grid grid-cols-3 gap-3" role="group" aria-label="Language">
+        {langs.map((l) => (
+          <button
+            key={l.code}
+            onClick={() => onLang(l.code)}
+            aria-pressed={lang === l.code}
+            className={`h-16 rounded-2xl text-xl font-semibold portrait:h-24 portrait:text-3xl ${
+              lang === l.code ? "bg-blue-600 text-white" : "border-[1.5px] border-gray-300 bg-white text-neutral-900"
+            }`}
+          >
+            {l.label}
+          </button>
+        ))}
+      </div>
+    );
+  }
+  return (
+    <div className="flex gap-1 rounded-full bg-gray-100 p-1" role="group" aria-label="Language">
+      {langs.map((l) => (
+        <button
+          key={l.code}
+          onClick={() => onLang(l.code)}
+          aria-pressed={lang === l.code}
+          className={`h-10 rounded-full px-4 text-[15px] font-semibold portrait:h-12 portrait:text-lg ${
+            lang === l.code ? "bg-neutral-900 text-white" : "text-neutral-900"
+          }`}
+        >
+          {l.code === "en" ? "EN" : l.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function Chips({ view, t, onTap }: { view: ViewModel; t: Strings; onTap: Tap }) {
+  if (!view.chips.length) return null;
+  return (
+    <div className="flex flex-col gap-3">
+      <span className={eyebrow}>{t.details}</span>
+      <div className="flex flex-wrap gap-2.5">
+        {view.chips.map((c) => (
+          <button
+            key={c.slot}
+            onClick={() => onTap("chip", c.slot)}
+            className="flex h-12 items-center gap-2.5 rounded-xl border-[1.5px] border-gray-300 bg-white px-4 text-[17px] portrait:h-16 portrait:text-xl"
+          >
+            <span className="text-gray-500">{c.label}</span>
+            <strong className="font-semibold">{c.value}</strong>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#6B7280" strokeWidth="2" aria-hidden="true">
+              <path d="M4 20h4L19 9l-4-4L4 16z" />
+            </svg>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function BrowseScreen({ view, t, onTap }: { view: ViewModel; t: Strings; onTap: Tap }) {
+  return (
+    <div className="flex flex-col gap-6">
+      <Chips view={view} t={t} onTap={onTap} />
+      {view.cards.length > 0 && (
+        <div className="flex flex-col gap-3">
+          {view.cards.map((c, i) => (
+            <button
+              key={c.id}
+              onClick={() => onTap("option", c.id)}
+              className={`flex min-h-[112px] items-center justify-between rounded-2xl bg-white px-6 py-4 text-left portrait:min-h-[132px] portrait:px-8 ${
+                i === 0 ? "border-2 border-blue-600" : "border-[1.5px] border-gray-300"
+              }`}
+            >
+              <span className="flex flex-col gap-1">
+                {c.badges?.[0] && (
+                  <span className={`text-[13px] font-semibold uppercase tracking-wider ${i === 0 ? "text-blue-600" : "text-gray-500"}`}>
+                    {c.badges[0]}
+                  </span>
+                )}
+                <span className="text-2xl font-semibold portrait:text-3xl">{c.title}</span>
+                {c.subtitle && <span className="text-[15px] text-gray-500 portrait:text-lg">{c.subtitle}</span>}
+              </span>
+              {c.price !== undefined && <span className="text-3xl font-bold portrait:text-5xl">{inr(c.price)}</span>}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function RecoveryScreen({ view, t, heard, onTap }: { view: ViewModel; t: Strings; heard: string; onTap: Tap }) {
+  return (
+    <div className="flex flex-1 flex-col gap-6">
+      <div className="flex flex-col gap-1">
+        <h2 className="m-0 text-3xl font-bold portrait:text-5xl">{t.didYouMean}</h2>
+        {heard && (
+          <p className="m-0 text-lg text-gray-500 portrait:text-2xl">
+            {t.iHeard}: “{heard}”
+          </p>
+        )}
+      </div>
+      <div className="grid grid-cols-2 gap-3 portrait:grid-cols-1">
+        {(view.options ?? []).map((o, i) => (
+          <button
+            key={o.id}
+            onClick={() => onTap("option", o.id)}
+            className={`flex h-[88px] items-center rounded-2xl bg-white px-6 text-2xl font-semibold portrait:h-[120px] portrait:text-4xl ${
+              i === 0 ? "border-2 border-blue-600" : "border-[1.5px] border-gray-300"
+            }`}
+          >
+            {o.label}
+          </button>
+        ))}
+      </div>
+      <div className="mt-auto flex items-center justify-between rounded-2xl bg-gray-100 px-6 py-5">
+        <span className="text-lg portrait:text-2xl">{t.noneOfThese}</span>
+        <button onClick={() => onTap("button", TAP.staff)} className="h-14 rounded-full bg-neutral-900 px-6 text-lg font-semibold text-white">
+          {t.callStaff}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function CartSummary({ cart, totalValue, t }: { cart: CartLine[]; totalValue: number; t: Strings }) {
+  return (
+    <section className="flex flex-col gap-4 rounded-2xl border-[1.5px] border-gray-300 p-6">
+      <h2 className={`m-0 ${eyebrow}`}>{t.order}</h2>
+      {cart.map((l) => (
+        <div key={l.id} className="flex justify-between text-xl portrait:text-2xl">
+          <span>
+            {l.label}
+            {l.qty > 1 ? ` × ${l.qty}` : ""}
+          </span>
+          <span>{inr(l.unitPrice * l.qty)}</span>
+        </div>
+      ))}
+      <div className="flex items-baseline justify-between border-t border-gray-200 pt-4">
+        <span className="text-xl font-semibold">{t.total}</span>
+        <span className="text-4xl font-bold portrait:text-6xl">{inr(totalValue)}</span>
+      </div>
+    </section>
+  );
+}
+
+export function ConfirmScreen({ view, t, onTap }: { view: ViewModel; t: Strings; onTap: Tap }) {
+  const offer = view.state === "UPSELL" ? view.cards[0] : undefined;
+  return (
+    <div className="flex flex-1 flex-col gap-5">
+      <Chips view={view} t={t} onTap={onTap} />
+      <div className="grid grid-cols-2 gap-5 portrait:grid-cols-1">
+        <CartSummary cart={view.cart} totalValue={view.total} t={t} />
+        {offer && (
+          <section className="flex flex-col gap-3 rounded-2xl bg-gray-100 p-6">
+            <h2 className={`m-0 ${eyebrow}`}>{t.oneAddOn}</h2>
+            <span className="text-2xl font-semibold portrait:text-3xl">{offer.title}</span>
+            {offer.subtitle && <span className="text-[17px] leading-snug text-gray-500 portrait:text-xl">{offer.subtitle}</span>}
+            <div className="mt-auto flex gap-2.5">
+              <button onClick={() => onTap("button", TAP.addonYes)} className={`${secondary} h-14 flex-1 text-lg`}>
+                {t.add} +{inr(offer.price ?? 0)}
+              </button>
+              <button onClick={() => onTap("button", TAP.addonNo)} className="h-14 flex-1 rounded-2xl border-[1.5px] border-gray-300 text-lg font-semibold">
+                {t.noThanks}
+              </button>
+            </div>
+          </section>
+        )}
+      </div>
+      {view.state === "CONFIRM" && (
+        <>
+          <div className="mt-auto flex gap-3 portrait:flex-col">
+            <button onClick={() => onTap("button", TAP.yes)} className={`${primary} h-20 flex-[2] text-2xl portrait:h-28 portrait:text-4xl`}>
+              {t.yesPay} {inr(view.total)}
+            </button>
+            <button onClick={() => onTap("button", TAP.no)} className={`${secondary} h-20 flex-1 text-xl portrait:h-24 portrait:text-3xl`}>
+              {t.noChange}
+            </button>
+          </div>
+          <p className="m-0 text-[15px] text-gray-500 portrait:text-center portrait:text-xl">{t.clearYes}</p>
+        </>
+      )}
+    </div>
+  );
+}
+
+export function CompareScreen({ view, t, onTap }: { view: ViewModel; t: Strings; onTap: Tap }) {
+  const cmp = view.compare;
+  if (!cmp) return <BrowseScreen view={view} t={t} onTap={onTap} />;
+  return (
+    <div className="flex flex-1 flex-col gap-5">
+      <Chips view={view} t={t} onTap={onTap} />
+      <table className="w-full border-collapse text-lg portrait:text-2xl">
+        <thead>
+          <tr>
+            <th scope="col" className="w-1/3" />
+            {cmp.columns.map((c) => (
+              <th key={c} scope="col" className="px-4 pb-3 text-left text-2xl font-bold portrait:text-3xl">
+                {c}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {cmp.rows.map((r) => (
+            <tr key={r.label} className="border-t border-gray-200">
+              <th scope="row" className="py-3.5 text-left font-medium text-gray-500">
+                {r.label}
+              </th>
+              {r.values.map((v, i) => (
+                <td key={i} className="px-4 py-3.5">
+                  {v}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {cmp.reason && <p className="m-0 text-lg text-gray-600 portrait:text-2xl">{cmp.reason}</p>}
+      <div className="mt-auto flex gap-3 portrait:flex-wrap">
+        {view.cards.map((c, i) => (
+          <button
+            key={c.id}
+            onClick={() => onTap("option", c.id)}
+            className={`${i === 0 ? primary : secondary} h-16 flex-1 text-xl portrait:h-24 portrait:text-2xl`}
+          >
+            {t.choose} {c.title}
+          </button>
+        ))}
+        <button onClick={() => onTap("button", TAP.staff)} className={`${quiet} h-16 px-5 text-lg portrait:h-20 portrait:w-full`}>
+          {t.holdCallStaff}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** Not a real QR: a fixed pattern labelled DEMO, so nobody can try to pay it. */
+function DemoQr({ size }: { size: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 29 29" role="img" aria-label="Demo QR placeholder, cannot be paid">
+      <rect width="29" height="29" fill="#FFFFFF" />
+      <path fill="#171717" d="M1 1h7v7H1zM2 2v5h5V2zM3 3h3v3H3zM21 1h7v7h-7zM22 2v5h5V2zM23 3h3v3h-3zM1 21h7v7H1zM2 22v5h5v-5zM3 23h3v3H3z" />
+      <path
+        fill="#171717"
+        d="M10 1h1v2h-1zM12 2h2v1h-2zM15 1h1v3h-1zM17 2h2v2h-2zM10 5h2v2h-2zM13 5h1v3h-1zM16 6h3v1h-3zM10 9h3v1h-3zM14 9h1v2h-1zM17 9h2v1h-2zM20 9h1v3h-1zM23 10h3v1h-3zM1 10h2v1H1zM4 10h1v2H4zM6 11h2v1H6zM2 13h3v1H2zM7 13h2v2H7zM11 12h2v2h-2zM15 12h3v1h-3zM22 13h2v2h-2zM26 12h2v1h-2zM1 16h1v2H1zM4 16h3v1H4zM9 16h2v1H9zM13 15h1v3h-1zM16 16h2v2h-2zM20 15h1v1h-1zM24 16h3v1h-3zM10 19h3v1h-3zM15 19h1v2h-1zM18 19h3v1h-3zM23 19h1v3h-1zM26 19h2v2h-2zM10 22h1v3h-1zM12 23h3v1h-3zM17 22h2v2h-2zM21 23h1v1h-1zM25 23h3v1h-3zM11 26h2v2h-2zM15 26h3v1h-3zM20 26h2v2h-2zM24 26h1v2h-1zM27 26h1v1h-1z"
+      />
+    </svg>
+  );
+}
+
+export function PayScreen({ view, t, orderId, onTap }: { view: ViewModel; t: Strings; orderId?: string; onTap: Tap }) {
+  // view.paymentQr is a DEMO reference from the brain. We never encode it as a real QR:
+  // the fixed pattern below can't be scanned, so nobody can try to pay it.
+  const demoRef = view.paymentQr;
+  if (!demoRef) {
+    return (
+      <div className="flex flex-1 items-center justify-center text-2xl text-gray-500 portrait:text-4xl">{t.payNotReady}</div>
+    );
+  }
+  return (
+    <div className="flex flex-1 flex-col items-center gap-6">
+      <div className="flex h-11 items-center gap-2.5 rounded-full bg-neutral-900 px-5 text-base font-semibold text-white portrait:h-14 portrait:text-xl">
+        {t.demoNoMoney}
+      </div>
+      <div className="flex flex-col items-center gap-3 rounded-3xl border-[1.5px] border-gray-300 p-6 portrait:p-10">
+        <div className="portrait:hidden">
+          <DemoQr size={240} />
+        </div>
+        <div className="hidden portrait:block">
+          <DemoQr size={420} />
+        </div>
+        <span className="text-3xl font-bold portrait:text-6xl">{inr(view.total)}</span>
+        <span className="max-w-[280px] break-all text-center font-mono text-xs text-gray-500 portrait:max-w-[420px] portrait:text-base">
+          {orderId ? `${orderId} · ` : ""}
+          {demoRef}
+        </span>
+      </div>
+      <div className="mt-auto flex gap-3 portrait:w-full portrait:flex-col">
+        <button onClick={() => onTap("button", TAP.paySuccess)} className={`${primary} h-16 px-9 text-xl portrait:h-28 portrait:text-3xl`}>
+          {t.simulatePay}
+        </button>
+        <button onClick={() => onTap("button", TAP.back)} className={`${secondary} h-16 px-7 text-xl portrait:h-24 portrait:text-3xl`}>
+          {t.back}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export function BillScreen({ view, t, orderId, onTap }: { view: ViewModel; t: Strings; orderId?: string; onTap: Tap }) {
+  const [digits, setDigits] = useState("");
+  const masked = digits.length <= 4 ? digits : digits.slice(0, 2) + "•".repeat(digits.length - 4) + digits.slice(-2);
+  const press = (d: string) => setDigits((v) => (v.length < 10 ? v + d : v));
+  return (
+    <div className="grid flex-1 grid-cols-2 gap-5 portrait:grid-cols-1">
+      <section className="flex flex-col gap-3 rounded-2xl border-[1.5px] border-gray-300 p-6 text-[17px] portrait:text-2xl">
+        <div className="flex items-baseline justify-between">
+          <h2 className="m-0 text-2xl font-bold">{t.receipt}</h2>
+          {orderId && <span className="text-sm text-gray-500 portrait:text-lg">{orderId}</span>}
+        </div>
+        <span className="text-sm text-gray-500 portrait:text-lg">{t.sampleReceipt}</span>
+        {view.cart.map((l) => (
+          <div key={l.id} className="flex justify-between border-t border-gray-200 pt-3">
+            <span>{l.label}</span>
+            <span>{inr(l.unitPrice * l.qty)}</span>
+          </div>
+        ))}
+        <div className="flex justify-between text-gray-500">
+          <span>{t.gstin}</span>
+          <span>00AAAAA0000A0Z0</span>
+        </div>
+        <div className="flex justify-between border-t border-gray-200 pt-3 text-2xl font-bold">
+          <span>{t.totalPaid}</span>
+          <span>{inr(view.total)}</span>
+        </div>
+        <button onClick={() => window.print()} className={`${secondary} mt-auto h-14 text-lg`}>
+          {t.print}
+        </button>
+      </section>
+
+      <section className="flex flex-col gap-3 rounded-2xl bg-gray-100 p-6">
+        <label className="flex flex-col gap-1.5">
+          <span className="text-[15px] font-semibold text-gray-600 portrait:text-xl">{t.phoneOptional}</span>
+          <input
+            readOnly
+            value={masked}
+            aria-label={t.phoneOptional}
+            className="h-14 rounded-xl border-2 border-blue-600 bg-white px-4 text-2xl font-semibold tracking-widest portrait:h-20 portrait:text-4xl"
+          />
+        </label>
+        <div className="grid grid-cols-3 gap-2">
+          {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((d) => (
+            <button key={d} onClick={() => press(d)} className="h-[52px] rounded-xl bg-white text-2xl font-semibold portrait:h-20 portrait:text-3xl">
+              {d}
+            </button>
+          ))}
+          <button onClick={() => setDigits("")} className="h-[52px] rounded-xl text-base font-semibold portrait:h-20 portrait:text-xl">
+            {t.clear}
+          </button>
+          <button onClick={() => press("0")} className="h-[52px] rounded-xl bg-white text-2xl font-semibold portrait:h-20 portrait:text-3xl">
+            0
+          </button>
+          <button
+            onClick={() => setDigits((v) => v.slice(0, -1))}
+            aria-label={t.deleteDigit}
+            className="flex h-[52px] items-center justify-center rounded-xl portrait:h-20"
+          >
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#171717" strokeWidth="2" aria-hidden="true">
+              <path d="M21 5H9l-6 7 6 7h12z" />
+              <path d="M13 9l5 6M18 9l-5 6" />
+            </svg>
+          </button>
+        </div>
+        <div className="flex gap-2">
+          <button
+            disabled={digits.length !== 10}
+            onClick={() => onTap("button", phoneTap(digits))}
+            className={`${primary} h-14 flex-[2] text-lg portrait:h-20 portrait:text-2xl`}
+          >
+            {t.sendReceipt}
+          </button>
+          <button onClick={() => onTap("button", TAP.skipBill)} className={`${secondary} h-14 flex-1 text-lg portrait:h-20 portrait:text-2xl`}>
+            {t.skip}
+          </button>
+        </div>
+        <span className="text-sm text-gray-500 portrait:text-lg">{t.sendingSimulated}</span>
+      </section>
+    </div>
+  );
+}
+
+export function HandoffScreen({
+  view,
+  t,
+  lang,
+  lastHeard,
+  onTap,
+}: {
+  view: ViewModel;
+  t: Strings;
+  lang: LangCode;
+  lastHeard: string;
+  onTap: Tap;
+}) {
+  return (
+    <div className="flex flex-1 gap-12 landscape:items-center portrait:flex-col">
+      <div className="flex flex-1 flex-col gap-5">
+        <h1 className="m-0 text-5xl font-bold leading-tight tracking-tight portrait:text-7xl">{t.staffComing}</h1>
+        <p className="m-0 text-xl leading-relaxed text-gray-600 portrait:text-3xl">{t.staffWait}</p>
+        <div className="flex gap-3 portrait:flex-col">
+          <button onClick={() => onTap("button", TAP.staffCancel)} className={`${primary} h-16 px-7 text-xl portrait:h-28 portrait:text-3xl`}>
+            {t.continueAssistant}
+          </button>
+          <button onClick={() => onTap("button", TAP.restart)} className={`${secondary} h-16 px-6 text-xl portrait:h-24 portrait:text-3xl`}>
+            {t.startOver}
+          </button>
+        </div>
+      </div>
+      <section className="flex w-[420px] flex-col gap-3 rounded-3xl border-[1.5px] border-gray-300 p-7 text-lg portrait:w-full portrait:text-2xl">
+        <h2 className={`m-0 ${eyebrow}`}>{t.forStaff}</h2>
+        <div className="flex justify-between">
+          <span className="text-gray-500">{t.language}</span>
+          <span className="font-semibold">{languageName(lang)}</span>
+        </div>
+        {view.chips.map((c) => (
+          <div key={c.slot} className="flex justify-between">
+            <span className="text-gray-500">{c.label}</span>
+            <span className="font-semibold">{c.value}</span>
+          </div>
+        ))}
+        <div className="flex justify-between">
+          <span className="text-gray-500">{t.stepReached}</span>
+          <span className="font-semibold">{view.state}</span>
+        </div>
+        {lastHeard && (
+          <div className="flex flex-col gap-1.5 border-t border-gray-200 pt-3">
+            <span className="text-gray-500">{t.customerSaid}</span>
+            <span className="italic">“{lastHeard}”</span>
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}
+
+/** Print-only receipt (hidden on screen). The kiosk itself is hidden when printing. */
+export function PrintReceipt({ view, t, orderId }: { view: ViewModel; t: Strings; orderId?: string }) {
+  return (
+    <section className="hidden p-8 text-base text-black print:block">
+      <h1 className="m-0 text-2xl font-bold">{t.receipt}</h1>
+      <p className="m-0 mt-1 text-sm">
+        {orderId ? `${orderId} · ` : ""}
+        {t.sampleReceipt}
+      </p>
+      <table className="mt-4 w-full max-w-md border-collapse">
+        <tbody>
+          {view.cart.map((l) => (
+            <tr key={l.id} className="border-t border-black">
+              <td className="py-2">
+                {l.label}
+                {l.qty > 1 ? ` × ${l.qty}` : ""}
+              </td>
+              <td className="py-2 text-right">{inr(l.unitPrice * l.qty)}</td>
+            </tr>
+          ))}
+          <tr className="border-t border-black">
+            <td className="py-2">{t.gstin}</td>
+            <td className="py-2 text-right">00AAAAA0000A0Z0</td>
+          </tr>
+          <tr className="border-t-2 border-black font-bold">
+            <td className="py-2">{t.totalPaid}</td>
+            <td className="py-2 text-right">{inr(view.total)}</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+  );
+}
