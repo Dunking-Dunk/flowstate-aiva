@@ -93,4 +93,11 @@ export class BrowserSTT implements STTProvider {
   stop(): void {
     this.rec?.stop();
   }
+
+  /** Stop and throw away anything heard so far (stop() may still deliver a final result). */
+  abort(): void {
+    if (!this.rec) return;
+    this.rec.onresult = null;
+    this.rec.abort();
+  }
 }

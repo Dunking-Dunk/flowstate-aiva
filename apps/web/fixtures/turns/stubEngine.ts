@@ -3,6 +3,7 @@ import type {
   Card,
   CartLine,
   Chip,
+  CompareTable,
   FlowState,
   LangCode,
   Option,
@@ -34,6 +35,7 @@ interface StubSession {
   chosen?: Card;
   upsellShown: boolean;
   orderId?: string;
+  compare?: { cards: Card[]; table: CompareTable };
   staff: boolean;
   lastReply: string;
 }
@@ -247,7 +249,16 @@ const total = (cart: CartLine[]) => cart.reduce((sum, l) => sum + l.unitPrice * 
 function view(s: StubSession, extra: Partial<ViewModel> = {}): ViewModel {
   return {
     state: s.state,
-    cards: s.state === "BROWSE" || s.state === "COMPARE" ? cards(s) : [],
+    // Rebuilt from the session on every reply, so a reprompt or partial keeps the add-on and table.
+    cards:
+      s.state === "BROWSE"
+        ? cards(s)
+        : s.state === "UPSELL"
+          ? [addon(s)]
+          : s.state === "COMPARE"
+            ? (s.compare?.cards ?? cards(s))
+            : [],
+    compare: s.state === "COMPARE" ? s.compare?.table : undefined,
     chips: chips(s),
     cart: s.cart,
     total: total(s.cart),
@@ -334,9 +345,9 @@ export function stubHandleTurn(input: TurnInput, pack: Pack = "ticketing"): Turn
           s.state = "COMPARE";
           const ta = TVS.find((t) => t.id === a.id)!;
           const tb = TVS.find((t) => t.id === b.id)!;
-          return out(say(lang, "compare", { a: ta.title, b: tb.title, save: inr(ta.price - tb.price) }), {
+          s.compare = {
             cards: [a, b],
-            compare: {
+            table: {
               columns: [ta.title, tb.title],
               rows: [
                 { label: "Price (demo)", values: [`₹${inr(ta.price)}`, `₹${inr(tb.price)}`] },
@@ -345,7 +356,8 @@ export function stubHandleTurn(input: TurnInput, pack: Pack = "ticketing"): Turn
               ],
               reason: `${ta.title} is better for cricket; ${tb.title} is cheaper.`,
             },
-          });
+          };
+          return out(say(lang, "compare", { a: ta.title, b: tb.title, save: inr(ta.price - tb.price) }));
         }
       }
       const list = cards(s);

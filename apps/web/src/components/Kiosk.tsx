@@ -47,12 +47,15 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
   const [orderId, setOrderId] = useState<string>();
   const [typed, setTyped] = useState("");
   const [poke, setPoke] = useState(0);
+  const [customerActs, setCustomerActs] = useState(0);
   const [health, setHealth] = useState<Health | null>(null);
   const [pack, setPack] = useState<"ticketing" | "tv-retail">("ticketing");
   const sessionId = useRef(newSessionId());
   const stt = useMemo(() => new BrowserSTT(), []);
   const tts = useMemo(() => new BrowserTTS(), []);
   const lastPartialSent = useRef(0);
+  const turnSeq = useRef(0);
+  const appliedSeq = useRef(0);
   const t = strings(lang);
   const fit = useFitToScreen();
 
@@ -74,9 +77,13 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
   const send = useCallback(
     async (input: Omit<TurnInput, "sessionId" | "lang">) => {
       const full: TurnInput = { sessionId: sessionId.current, lang, ...input };
+      const seq = ++turnSeq.current;
       if (!input.partial) setThinking(true);
       try {
         const r = await sendTurn(full);
+        // Drop replies that arrive after a newer one, or after the session was reset.
+        if (full.sessionId !== sessionId.current || seq < appliedSeq.current) return;
+        appliedSeq.current = seq;
         setResult(r);
         for (const e of r.events) if (e.type === "order.created") setOrderId(e.orderId);
         if (!input.partial && r.reply.text) void tts.speak(r.reply.text, { lang });
@@ -90,7 +97,8 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
   );
 
   const resetSession = useCallback(() => {
-    stt.stop();
+    stt.abort(); // discard words already heard so they can't reach the next session
+    setListening(false);
     tts.stop();
     sessionId.current = newSessionId();
     setResult(null);
@@ -102,6 +110,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
 
   const onTap: Tap = useCallback(
     (kind, value) => {
+      setCustomerActs((n) => n + 1);
       if (kind === "button" && value === TAP.restart) {
         void send({ source: "tap", tap: { kind, value } }).then(resetSession);
         return;
@@ -114,6 +123,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
   const sayText = useCallback(
     (text: string, source: "voice" | "typed", sttConfidence?: number) => {
       if (!text.trim()) return;
+      setCustomerActs((n) => n + 1);
       setHeard(text.trim());
       setPartial("");
       void send({ source, text: text.trim(), sttConfidence });
@@ -158,7 +168,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
   const secondsLeft = useIdleClock({
     active: !onGreeting && state !== "END" && !staff,
     paused: listening || speaking || thinking,
-    activityKey: `${result?.reply.text}|${partial}|${typed}|${poke}`,
+    activityKey: `${customerActs}|${partial}|${typed}|${poke}`,
     onIdle8s: () => void send({ source: "tap", system: "idle_8s" }),
     onIdle30s: () => void send({ source: "tap", system: "idle_30s" }).then(resetSession),
   });

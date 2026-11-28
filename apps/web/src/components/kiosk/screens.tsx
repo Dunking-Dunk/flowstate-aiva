@@ -334,7 +334,7 @@ export function PayScreen({ view, t, orderId, onTap }: { view: ViewModel; t: Str
 
 export function BillScreen({ view, t, orderId, onTap }: { view: ViewModel; t: Strings; orderId?: string; onTap: Tap }) {
   const [digits, setDigits] = useState("");
-  const masked = digits.length ? digits.slice(0, 2) + "•".repeat(Math.max(digits.length - 4, 0)) + digits.slice(-2) : "";
+  const masked = digits.length <= 4 ? digits : digits.slice(0, 2) + "•".repeat(digits.length - 4) + digits.slice(-2);
   const press = (d: string) => setDigits((v) => (v.length < 10 ? v + d : v));
   return (
     <div className="grid flex-1 grid-cols-2 gap-5 portrait:grid-cols-1">

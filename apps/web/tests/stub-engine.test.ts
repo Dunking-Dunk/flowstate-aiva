@@ -75,6 +75,28 @@ describe("stub engine: typed ticket purchase", () => {
   });
 });
 
+describe("stub engine: replies keep the current screen's content", () => {
+  it("keeps the add-on offer through a reprompt", () => {
+    const turn = session();
+    turn({ source: "typed", text: "two tickets to Airport" });
+    turn({ source: "tap", tap: { kind: "option", value: "single" } });
+    const r = turn({ source: "tap", system: "idle_8s" });
+    expect(r.view.state).toBe("UPSELL");
+    expect(r.view.cards[0]?.id).toBe("addon_return");
+  });
+
+  it("keeps the compare table through staff handoff and back", () => {
+    const turn = session("tv-retail");
+    turn({ source: "typed", text: "50 inch TV, budget 50k" });
+    turn({ source: "typed", text: "compare the first two" });
+    turn(button("staff"));
+    const r = turn(button("staff_cancel"));
+    expect(r.view.state).toBe("COMPARE");
+    expect(r.view.compare?.columns).toHaveLength(2);
+    expect(r.view.cards).toHaveLength(2);
+  });
+});
+
 describe("stub engine: TV purchase", () => {
   it("filters, compares and buys", () => {
     const turn = session("tv-retail");
