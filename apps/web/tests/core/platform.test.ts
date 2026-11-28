@@ -6,7 +6,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { EventBus } from "@/core/events";
 import { MemorySessionStore } from "@/core/sessionStore";
 import type { Session } from "@/core/types";
-import { attachJsonlLogger, readRecords } from "@/modules/analytics/logger";
+import { appendRecord, attachJsonlLogger, readRecords } from "@/modules/analytics/logger";
 import { maskRecord, type LogRecord } from "@/modules/analytics/records";
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aiva-data-"));
@@ -88,6 +88,15 @@ describe("event log", () => {
     expect(new Set(records.map((r) => r.sessionId)).size).toBe(20);
     expect(records.some((r) => r.type === "order.created")).toBe(true);
     expect(run).toThrow();
+  });
+});
+
+describe("damaged log", () => {
+  it("starts a new line after a half-written one", () => {
+    const file = path.join(dir, "half.jsonl");
+    fs.writeFileSync(file, '{"half');
+    appendRecord({ type: "handoff.requested", ...ctx, ts: 1 } as LogRecord, file);
+    expect(readRecords(file)).toHaveLength(1);
   });
 });
 

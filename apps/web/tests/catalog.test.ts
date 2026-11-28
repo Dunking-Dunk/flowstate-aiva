@@ -73,6 +73,16 @@ describe("stock", () => {
   });
 });
 
+describe("limit", () => {
+  it("keeps the cheapest match even when it is last in the file", async () => {
+    const items = Array.from({ length: 12 }, (_, i) => ({
+      id: `t${i}`, label: `T${i}`, price: i === 11 ? 100 : 1000 + i, attrs: { kind: "tv" },
+    }));
+    const catalog = new FileCatalog({ pack: "tv-retail", demo: true, note: "x", currency: "INR", items });
+    expect(await ids(catalog.search({ limit: 10 }))).toContain("t11");
+  });
+});
+
 describe("cart", () => {
   it("adds, merges, removes and totals using catalog prices", async () => {
     const fare = (await tickets.get("single"))!;
@@ -116,6 +126,14 @@ describe("catalog files and CSV import", () => {
     const file = { pack: "tv-retail", demo: true, note: "x", currency: "INR", items: [item] };
     expect(CatalogFileSchema.safeParse(file).success).toBe(false);
     expect(CatalogFileSchema.safeParse({ ...file, items: [{ ...item, attrs: { kind: "addon" } }] }).success).toBe(true);
+  });
+
+  it("keeps an inch mark as text, and refuses a row of the wrong width", () => {
+    const out = path.join(dir, "inch.json");
+    run('id,label,price\na55,Aura 55",46000\nn55,Nova 55",49500\n', out);
+    const items = JSON.parse(fs.readFileSync(out, "utf8")).items;
+    expect(items.map((i: { id: string; price: number }) => [i.id, i.price])).toEqual([["a55", 46000], ["n55", 49500]]);
+    expect(() => run("id,label,price\nx,y,1,extra\n", path.join(dir, "wide.json"))).toThrow();
   });
 
   it("imports quoted cells and typed attributes into a loadable catalog", async () => {

@@ -75,6 +75,16 @@ describe("whole purchases through /api/turn", () => {
     expect(log().filter((e) => e.sessionId === "t2" && e.type === "order.created")).toHaveLength(1);
   });
 
+  it("does not jam the kiosk when staff are called from the greeting", async () => {
+    const first = await turn("greet", { button: TAP.staff });
+    expect(first.view.banner).toBe("staff_requested");
+    const next = await turn("greet", "Two tickets to Central");
+    expect(next.view.banner).toBeUndefined();
+    expect(next.view.state).toBe("BROWSE");
+    const reasons = log().filter((e) => e.sessionId === "greet" && e.type === "session.closed").map((e) => e.reason);
+    expect(reasons).toEqual(["staff"]);
+  });
+
   it("calls staff from any step", async () => {
     await turn("s1", "Two tickets to Central");
     const r = await turn("s1", { button: TAP.staff });

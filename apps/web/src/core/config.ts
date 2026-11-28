@@ -69,6 +69,8 @@ export function loadConfig(
   overridePath: string = path.join(DATA_DIR, "config.override.json"),
   /** Extra checks (the module registry) that an override must also pass. Throws when wrong. */
   validate: (config: AppConfig) => void = () => {},
+  /** Told why, when the override file exists but is not used. */
+  onIgnored: (reason: string) => void = () => {},
 ): AppConfig {
   let base: unknown;
   try {
@@ -86,6 +88,7 @@ export function loadConfig(
   } catch (err) {
     // A broken override must not take the kiosk down: keep the committed config.
     console.error(`Ignoring override: ${(err as Error).message}`);
+    onIgnored((err as Error).message);
     return config;
   }
 }

@@ -43,9 +43,9 @@ export function getPlatform(): Platform {
 }
 
 /** Loads and checks the whole configuration; throws ConfigError when it is wrong. */
-export function checkConfig(): AppConfig {
+export function checkConfig(onOverrideIgnored?: (reason: string) => void): AppConfig {
   const registry = createRegistry();
-  return loadConfig(undefined, undefined, (config) => void registry.resolve(config));
+  return loadConfig(undefined, undefined, (config) => void registry.resolve(config), onOverrideIgnored);
 }
 
 /** For the health check: also proves the active pack's data loads, so turns can succeed. */
@@ -86,7 +86,18 @@ export function runTurn(input: TurnInput): Promise<TurnResult> {
     });
     const result = await engine.handleTurn(input);
     // The store never reads the engine's state; the screen's banner says staff were called.
-    if (result.view.banner === "staff_requested") sessions.hold(input.sessionId, STAFF_WAIT_MS);
+    if (result.view.banner === "staff_requested") {
+      if (result.view.state === "IDLE") {
+        // Workaround: called from the greeting, the kiosk stays on the greeting and the engine
+        // would answer every later shopper with the staff line. Log the call, then start clean.
+        await sessions.delete(input.sessionId);
+        if (!result.events.some((e) => e.type === "session.closed")) {
+          result.events.push({ type: "session.closed", reason: "staff" });
+        }
+      } else {
+        sessions.hold(input.sessionId, STAFF_WAIT_MS);
+      }
+    }
     recordTurn(input, result, config, pack);
     return result;
   });

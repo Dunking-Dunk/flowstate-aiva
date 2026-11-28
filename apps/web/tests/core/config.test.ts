@@ -43,6 +43,16 @@ describe("config", () => {
   });
 });
 
+describe("ignored override", () => {
+  it("says why, so the dashboard can warn", () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    let reason = "";
+    loadConfig(repoConfig, tempFile('{"activePack":"tv_retail"}'), undefined, (r) => (reason = r));
+    expect(reason).toMatch(/activePack/);
+    log.mockRestore();
+  });
+});
+
 describe("override with bad modules", () => {
   it("falls back to the committed config", () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});

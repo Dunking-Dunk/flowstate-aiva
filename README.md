@@ -127,6 +127,8 @@ Load your own catalog from a CSV with columns `id,label,price` plus any attribut
 node scripts/import-catalog.mjs tv-retail items.csv --force
 ```
 
+The catalog is built into the Docker image, so run `docker compose up --build` after importing.
+
 ## Layout
 
 ```

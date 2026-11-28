@@ -71,7 +71,8 @@ export class FileCatalog implements CatalogPort {
     );
 
     const score = typeof use_case === "string" ? SCORES[use_case] : undefined;
-    const ranked = score ? [...matches].sort((a, b) => score(b) - score(a) || a.price - b.price) : matches;
+    // Without a use to rank by, cheapest first, so the limit never cuts the cheapest match.
+    const ranked = [...matches].sort((a, b) => (score ? score(b) - score(a) : 0) || a.price - b.price);
     const top = ranked.slice(0, limit);
 
     if (score && top.length > 1) {

@@ -18,7 +18,9 @@ export default async function AdminPage({
   let config: AppConfig | undefined;
   let configError: string | undefined;
   try {
-    config = checkConfig();
+    config = checkConfig(() => {
+      configError = "data/config.override.json is not valid, so it is being ignored. See the server log.";
+    });
   } catch (err) {
     console.error(err);
     configError = "the settings file is not valid. See the server log.";

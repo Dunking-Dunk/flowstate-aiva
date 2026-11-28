@@ -71,7 +71,7 @@ describe("admin stats", () => {
   });
 
   it("does not call a session paid just because it reached the bill state without payment", () => {
-    const s = computeStats([rec("x", 1, { type: "turn.state", state: "END" })], { now: 100_000 });
+    const s = computeStats([rec("x", 1, { type: "turn.state", state: "END" })], { now: 200_000 });
     expect(s.funnel.at(-1)?.count).toBe(0);
     expect(s.recent[0].outcome).toBe("Left");
   });
@@ -86,10 +86,16 @@ describe("admin stats", () => {
         rec("k", 5, { type: "session.closed", reason: "restart" }),
         rec("k", 6, { type: "turn.state", state: "BROWSE" }),
       ],
-      { now: 100_000 },
+      { now: 200_000 },
     );
     expect(reused).toMatchObject({ sessions: 3, paid: 1, salesValue: 80 });
     expect(reused.recent.map((s) => s.outcome)).toEqual(["Left", "Started over", "Paid"]);
+  });
+
+  it("does not count a close with nothing before it, and keeps a quiet shopper in progress", () => {
+    expect(computeStats([rec("n", 1, { type: "session.closed", reason: "restart" })]).sessions).toBe(0);
+    const quiet = computeStats([rec("q", 1_000, { type: "turn.state", state: "BROWSE" })], { now: 61_000 });
+    expect(quiet.recent[0].outcome).toBe("In progress");
   });
 
   it("filters by pack and copes with an empty log", () => {

@@ -107,7 +107,7 @@ export function computeStats(
   records: LogRecord[],
   opts: { pack?: string; now?: number; activeMs?: number; recent?: number } = {},
 ): Stats {
-  const { pack, now = Date.now(), activeMs = 30_000, recent = 20 } = opts;
+  const { pack, now = Date.now(), activeMs = 120_000, recent = 20 } = opts;
   const all: Working[] = [];
   const byId = new Map<string, Working>(); // the latest shopper seen under each id
   const struggles = new Map<string, { tapOptions: number; corrected: number }>();
@@ -120,6 +120,8 @@ export function computeStats(
   for (const r of records) {
     if (pack && r.pack !== pack) continue;
     let s = byId.get(r.sessionId);
+    // A close with nothing before it (start over on an unused kiosk) is not a shopper.
+    if (!s && r.type === "session.closed") continue;
     // The kiosk can reuse an id for the next shopper; anything after a close is a new one.
     if (!s || (s.closed && r.type !== "session.closed")) {
       s = {

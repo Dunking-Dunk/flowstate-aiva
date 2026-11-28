@@ -34,7 +34,7 @@ function parseCsv(text) {
       if (c === '"' && text[i + 1] === '"') (cell += '"'), i++;
       else if (c === '"') quoted = false;
       else cell += c;
-    } else if (c === '"') quoted = true;
+    } else if (c === '"' && cell === "") quoted = true;
     else if (c === ",") (row.push(cell), (cell = ""));
     else if (c === "\n") (row.push(cell), rows.push(row), (row = []), (cell = ""));
     else if (c !== "\r") cell += c;
@@ -52,6 +52,10 @@ const columns = (header ?? []).map((h) => h.trim());
 for (const needed of ["id", "label", "price"]) {
   if (!columns.includes(needed)) fail(`The CSV needs a "${needed}" column.`);
 }
+
+rows.forEach((cells, n) => {
+  if (cells.length !== columns.length) fail(`Row ${n + 2} has ${cells.length} cells but the header has ${columns.length}.`);
+});
 
 const seen = new Set();
 const items = rows.map((cells, n) => {

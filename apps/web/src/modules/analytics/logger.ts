@@ -6,11 +6,24 @@ import { maskRecord, type LogRecord } from "./records";
 
 export const EVENTS_FILE = path.join(DATA_DIR, "events.jsonl");
 
+function endsMidLine(file: string): boolean {
+  if (!fs.existsSync(file)) return false;
+  const fd = fs.openSync(file, "r");
+  try {
+    const { size } = fs.fstatSync(fd);
+    const last = Buffer.alloc(1);
+    return size > 0 && fs.readSync(fd, last, 0, 1, size - 1) === 1 && last[0] !== 0x0a;
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
 /** Appends one JSON line. A logging failure is reported, never thrown at the customer. */
 export function appendRecord(record: LogRecord, file: string = EVENTS_FILE): void {
   try {
     fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.appendFileSync(file, JSON.stringify(maskRecord(record)) + "\n", "utf8");
+    const start = endsMidLine(file) ? "\n" : "";
+    fs.appendFileSync(file, start + JSON.stringify(maskRecord(record)) + "\n", "utf8");
   } catch (err) {
     console.error(`Could not write ${file}: ${(err as Error).message}`);
   }
