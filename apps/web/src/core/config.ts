@@ -1,0 +1,86 @@
+import fs from "node:fs";
+import path from "node:path";
+import { z } from "zod";
+import { DATA_DIR, TENANT_CONFIG } from "./paths";
+
+/**
+ * Tenant configuration (PLAN 4.6). Server-side only.
+ * tenant.config.json is merged with data/config.override.json (written by the admin, never
+ * committed). Strict objects, so a misspelt key fails loudly instead of being ignored.
+ */
+export const LangSchema = z.enum(["en", "hi", "hinglish", "ta", "thanglish"]);
+
+export const ConfigSchema = z.strictObject({
+  tenant: z.string().min(1),
+  activePack: z.enum(["ticketing", "tv-retail"]),
+  languages: z.array(LangSchema).min(1),
+  turnMode: z.enum(["manual", "stt"]).default("manual"),
+  thresholds: z
+    .strictObject({
+      sttConfidence: z.number().min(0).max(1),
+      repromptMs: z.number().int().positive(),
+      resetMs: z.number().int().positive(),
+      maxQuestions: z.number().int().min(1).max(10),
+    })
+    .refine((t) => t.resetMs > t.repromptMs, {
+      message: "resetMs must be greater than repromptMs",
+      path: ["resetMs"],
+    }),
+  // Loose: each module may carry its own settings, checked by its configSchema.
+  modules: z.record(z.string(), z.looseObject({ enabled: z.union([z.boolean(), z.literal("auto")]) })),
+});
+export type AppConfig = z.infer<typeof ConfigSchema>;
+
+export class ConfigError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ConfigError";
+  }
+}
+
+const isObject = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+
+/** Objects merge key by key; arrays and plain values are replaced. */
+export function deepMerge(base: unknown, over: unknown): unknown {
+  if (!isObject(base) || !isObject(over)) return over === undefined ? base : over;
+  const out: Record<string, unknown> = { ...base };
+  for (const [key, value] of Object.entries(over)) {
+    if (key === "__proto__") continue;
+    out[key] = deepMerge(base[key], value);
+  }
+  return out;
+}
+
+function readJson(file: string): unknown {
+  // Some Windows editors add a byte order mark, which JSON.parse rejects.
+  return JSON.parse(fs.readFileSync(file, "utf8").replace(/^﻿/, ""));
+}
+
+export function parseConfig(raw: unknown, source: string): AppConfig {
+  const result = ConfigSchema.safeParse(raw);
+  if (!result.success) throw new ConfigError(`Invalid config (${source}):\n${z.prettifyError(result.error)}`);
+  return result.data;
+}
+
+/** Read on every call, so changes apply to the next session without a restart. */
+export function loadConfig(
+  configPath: string = TENANT_CONFIG,
+  overridePath: string = path.join(DATA_DIR, "config.override.json"),
+): AppConfig {
+  let base: unknown;
+  try {
+    base = readJson(configPath);
+  } catch (err) {
+    throw new ConfigError(`Cannot read ${configPath}: ${(err as Error).message}`);
+  }
+  const config = parseConfig(base, configPath);
+  if (!fs.existsSync(overridePath)) return config;
+  try {
+    return parseConfig(deepMerge(base, readJson(overridePath)), overridePath);
+  } catch (err) {
+    // A broken override must not take the kiosk down: keep the committed config.
+    console.error(`Ignoring override: ${(err as Error).message}`);
+    return config;
+  }
+}
