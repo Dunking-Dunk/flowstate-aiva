@@ -23,6 +23,10 @@ const records: LogRecord[] = [
   rec("b", 10, { type: "turn.state", state: "PAY" }, "ticketing", "hi"),
   rec("b", 11, { type: "order.created", orderId: "B1", total: 40 }, "ticketing", "hi"),
   rec("b", 12, { type: "session.closed", reason: "timeout" }, "ticketing", "hi"),
+  rec("a", 6, { type: "slot.filled", slot: "destination", value: "central" }),
+  rec("a", 7, { type: "slot.corrected", slot: "destination", from: "central", to: "old-fort" }),
+  rec("b", 9, { type: "slot.filled", slot: "destination", value: "old-fort" }, "ticketing", "hi"),
+  rec("c", 19, { type: "slot.filled", slot: "budget", value: 50000 }, "tv-retail", "hinglish"),
   // c: needed options, then called staff
   rec("c", 20, { type: "turn.state", state: "DISCOVER" }, "tv-retail", "hinglish"),
   rec("c", 21, { type: "recovery.options_shown", slot: "budget" }, "tv-retail", "hinglish"),
@@ -35,8 +39,20 @@ describe("admin stats", () => {
   const stats = computeStats(records, { now: 100_000 });
 
   it("counts sessions, orders, payments, staff calls and tap options", () => {
-    expect(stats).toMatchObject({ sessions: 4, orders: 2, conversion: 0.5, paid: 1, handoffs: 1, neededTapOptions: 1 });
+    expect(stats).toMatchObject({ sessions: 4, orders: 2, conversion: 0.5, paid: 1, handoffs: 1, noStaff: 3, notEnglish: 2 });
+    expect(stats.salesValue).toBe(80); // b ordered but never paid
     expect(stats.languages[0]).toEqual({ lang: "en", count: 2 });
+  });
+
+  it("tallies what was finally asked for, and where it struggled", () => {
+    expect(stats.asked).toEqual([
+      { title: "Station", rows: [{ label: "Old Fort", count: 2 }] },
+      { title: "TV budget", rows: [{ label: "₹30,001 to ₹50,000", count: 1 }] },
+    ]);
+    expect(stats.struggled).toEqual([
+      { detail: "Budget", tapOptions: 1, corrected: 0 },
+      { detail: "Destination", tapOptions: 0, corrected: 1 },
+    ]);
   });
 
   it("counts every earlier step as reached, and finds the biggest drop", () => {
@@ -76,5 +92,8 @@ describe("admin stats", () => {
     const counts = seeded.funnel.map((f) => f.count);
     expect(counts).toEqual([...counts].sort((a, b) => b - a));
     expect(seeded.paid).toBeGreaterThan(0);
+    expect(seeded.salesValue).toBeGreaterThan(0);
+    expect(seeded.asked.map((a) => a.title)).toEqual(["Station", "TV size", "TV budget", "TV use"]);
+    expect(seeded.struggled.length).toBeGreaterThan(0);
   });
 });

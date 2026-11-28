@@ -31,13 +31,34 @@ export interface SessionSummary {
   outcome: Outcome;
 }
 
+export interface Tally {
+  label: string;
+  count: number;
+}
+
+/** One group of "what shoppers asked for": details the kiosk understood, never their words. */
+export interface Asked {
+  title: string;
+  rows: Tally[];
+}
+
+export interface Struggle {
+  detail: string;
+  tapOptions: number; // times tap options had to be shown
+  corrected: number; // times the shopper changed it
+}
+
 export interface Stats {
   sessions: number;
   orders: number;
   conversion: number | null; // orders / sessions, null with no sessions
   paid: number;
+  salesValue: number; // total of paid demo orders, in rupees
+  noStaff: number; // sessions that never called staff
+  notEnglish: number;
+  asked: Asked[];
+  struggled: Struggle[];
   handoffs: number;
-  neededTapOptions: number;
   funnel: { label: string; count: number }[];
   biggestDrop: { from: string; to: string; lost: number } | null;
   languages: { lang: LangCode; count: number }[];
@@ -47,11 +68,40 @@ export interface Stats {
 
 interface Working extends Omit<SessionSummary, "outcome"> {
   ordered: boolean;
+  total: number; // of the latest order
   paid: boolean;
   staff: boolean;
-  tapOptions: boolean;
+  slots: Map<string, unknown>; // the latest understood value of each detail
   closed?: "completed" | "timeout" | "restart" | "staff";
 }
+
+const ASKED: { slot: string; title: string; label: (value: unknown) => string }[] = [
+  { slot: "destination", title: "Station", label: (v) => titleCase(String(v)) },
+  { slot: "size", title: "TV size", label: (v) => `${v} inch` },
+  { slot: "budget", title: "TV budget", label: (v) => budgetBand(Number(v)) },
+  { slot: "use_case", title: "TV use", label: (v) => titleCase(String(v)) },
+];
+
+const DETAIL: Record<string, string> = {
+  destination: "Destination",
+  passengers: "Passengers",
+  date_time: "Travel day",
+  size: "TV size",
+  budget: "Budget",
+  use_case: "TV use",
+  choice: "Choosing an item",
+};
+
+/** "old-fort" -> "Old Fort" */
+const titleCase = (id: string) => id.replace(/[-_]/g, " ").replace(/\b\p{L}/gu, (c) => c.toUpperCase());
+
+function budgetBand(rupees: number): string {
+  if (rupees <= 30_000) return "Up to ₹30,000";
+  return rupees <= 50_000 ? "₹30,001 to ₹50,000" : "Above ₹50,000";
+}
+
+const byCount = (counts: Map<string, number>): Tally[] =>
+  [...counts].map(([label, count]) => ({ label, count })).sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
 
 export function computeStats(
   records: LogRecord[],
@@ -59,6 +109,12 @@ export function computeStats(
 ): Stats {
   const { pack, now = Date.now(), activeMs = 30_000, recent = 20 } = opts;
   const byId = new Map<string, Working>();
+  const struggles = new Map<string, { tapOptions: number; corrected: number }>();
+  const struggle = (slot: string) => {
+    const entry = struggles.get(slot) ?? { tapOptions: 0, corrected: 0 };
+    struggles.set(slot, entry);
+    return entry;
+  };
 
   for (const r of records) {
     if (pack && r.pack !== pack) continue;
@@ -66,7 +122,7 @@ export function computeStats(
     if (!s) {
       s = {
         id: r.sessionId, pack: r.pack, lang: r.lang, startedAt: r.ts, lastAt: r.ts, step: 0,
-        ordered: false, paid: false, staff: false, tapOptions: false,
+        ordered: false, total: 0, paid: false, staff: false, slots: new Map(),
       };
       byId.set(r.sessionId, s);
     }
@@ -85,6 +141,7 @@ export function computeStats(
         break;
       case "order.created":
         s.ordered = true;
+        s.total = r.total;
         reach(4);
         break;
       case "payment.success":
@@ -95,7 +152,14 @@ export function computeStats(
         s.staff = true;
         break;
       case "recovery.options_shown":
-        s.tapOptions = true;
+        struggle(r.slot).tapOptions++;
+        break;
+      case "slot.filled":
+        s.slots.set(r.slot, r.value);
+        break;
+      case "slot.corrected":
+        s.slots.set(r.slot, r.to);
+        struggle(r.slot).corrected++;
         break;
       case "session.closed":
         s.closed = r.reason;
@@ -124,14 +188,33 @@ export function computeStats(
     return !s.closed && now - s.lastAt < activeMs ? "In progress" : "Left";
   };
 
+  // One count per session and detail, using what the shopper finally asked for.
+  const asked: Asked[] = ASKED.map(({ slot, title, label }) => {
+    const counts = new Map<string, number>();
+    for (const s of all) {
+      if (!s.slots.has(slot)) continue;
+      const name = label(s.slots.get(slot));
+      counts.set(name, (counts.get(name) ?? 0) + 1);
+    }
+    return { title, rows: byCount(counts).slice(0, 5) };
+  }).filter((group) => group.rows.length > 0);
+
+  const struggled: Struggle[] = [...struggles]
+    .map(([slot, n]) => ({ detail: DETAIL[slot] ?? titleCase(slot), ...n }))
+    .sort((a, b) => b.tapOptions + b.corrected - (a.tapOptions + a.corrected) || a.detail.localeCompare(b.detail));
+
   const orders = count((s) => s.ordered);
   return {
     sessions: all.length,
     orders,
     conversion: all.length ? orders / all.length : null,
     paid: count((s) => s.paid),
+    salesValue: all.reduce((sum, s) => sum + (s.paid ? s.total : 0), 0),
+    noStaff: count((s) => !s.staff),
+    notEnglish: count((s) => s.lang !== "en"),
+    asked,
+    struggled,
     handoffs: count((s) => s.staff),
-    neededTapOptions: count((s) => s.tapOptions),
     funnel,
     biggestDrop,
     languages: [...languages].map(([lang, n]) => ({ lang, count: n })).sort((a, b) => b.count - a.count),

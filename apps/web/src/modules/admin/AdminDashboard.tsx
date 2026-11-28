@@ -1,10 +1,12 @@
+import type { ReactNode } from "react";
 import type { AppConfig } from "@/core/config";
 import type { LangCode } from "@/core/types";
-import { FUNNEL_STEPS, type Stats } from "./stats";
+import { FUNNEL_STEPS, type Outcome, type Stats } from "./stats";
 
 /**
- * Admin dashboard (task 2.8): overview, funnel and recent sessions. It only displays what
- * stats.ts computed; read-only, and the log it reads holds no phone numbers.
+ * Admin dashboard (task 2.8), in the kiosk's look: totals, drop-off, languages, what shoppers
+ * asked for, where it struggled, settings and recent sessions. It only displays what stats.ts
+ * computed. Read-only; the log it reads holds no phone numbers.
  */
 
 const LANGUAGE: Record<LangCode, string> = {
@@ -20,27 +22,77 @@ const PACKS = [
   { id: "ticketing", label: "Ticketing" },
   { id: "tv-retail", label: "TV retail" },
 ];
+const packName = (id: string) => PACKS.find((p) => p.id === id)?.label ?? id;
 
 // The server may run in UTC; the manager is in India.
 const time = new Intl.DateTimeFormat("en-IN", {
   timeZone: "Asia/Kolkata",
-  day: "2-digit",
+  day: "numeric",
   month: "short",
-  hour: "2-digit",
+  hour: "numeric",
   minute: "2-digit",
 });
 
-const card = "rounded-2xl border border-slate-200 bg-white p-5";
-const heading = "text-lg font-semibold text-slate-900";
-const muted = "text-sm text-slate-600";
+const inr = (n: number) => `₹${n.toLocaleString("en-IN")}`;
+const percent = (part: number, whole: number) => (whole ? `${Math.round((part / whole) * 100)}%` : "-");
 
-function Tile({ label, value, note }: { label: string; value: string; note?: string }) {
+const OUTCOME_STYLE: Record<Outcome, string> = {
+  Paid: "bg-blue-600 text-white",
+  "Staff called": "border border-[#111111]",
+  "Timed out": "bg-[#F4F5F7]",
+  "Started over": "bg-[#F4F5F7]",
+  "In progress": "bg-[#EBF1FE] text-blue-700",
+  Left: "bg-[#F4F5F7]",
+};
+
+const eyebrow = "text-[13px] font-semibold uppercase tracking-wider text-[#5B6270]";
+const quiet = "text-[#5B6270]";
+const cell = "border-b border-[#E4E6EB] py-3 pr-3";
+
+function Card({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
   return (
-    <div className={card}>
-      <p className={muted}>{label}</p>
-      <p className="mt-1 text-4xl font-semibold text-slate-900">{value}</p>
-      {note && <p className="mt-1 text-sm text-slate-500">{note}</p>}
+    <section className="min-w-0 rounded-[18px] border-[1.5px] border-[#D5D8DE] p-[22px]">
+      <h2 className={eyebrow}>{title}</h2>
+      {note && <p className={`mt-1 text-sm ${quiet}`}>{note}</p>}
+      <div className="mt-3 overflow-x-auto">{children}</div>
+    </section>
+  );
+}
+
+function Tile({ label, value, note, strong }: { label: string; value: string; note: string; strong?: boolean }) {
+  return (
+    <div className={`rounded-[18px] p-5 ${strong ? "border-2 border-blue-600" : "border-[1.5px] border-[#D5D8DE]"}`}>
+      <p className={quiet}>{label}</p>
+      <p className="mt-1 text-3xl font-bold md:text-[40px] md:leading-tight">{value}</p>
+      <p className={`mt-1 text-sm ${quiet}`}>{note}</p>
     </div>
+  );
+}
+
+function Table({ head, rows }: { head: string[]; rows: (string | number)[][] }) {
+  return (
+    <table className="w-full border-collapse text-left text-[15px]">
+      <thead>
+        <tr>
+          {head.map((h) => (
+            <th key={h} scope="col" className={`${cell} font-semibold ${quiet}`}>
+              {h}
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((row) => (
+          <tr key={row.join("|")}>
+            {row.map((value, i) => (
+              <td key={i} className={`${cell} tabular-nums`}>
+                {value}
+              </td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </table>
   );
 }
 
@@ -48,63 +100,110 @@ function Funnel({ stats }: { stats: Stats }) {
   const top = stats.funnel[0]?.count || 1;
   const drop = stats.biggestDrop;
   return (
-    <section className={card}>
-      <h2 className={heading}>How far shoppers got</h2>
-      <ol className="mt-4 flex flex-col gap-2">
+    <Card title="How far shoppers got">
+      <ol className="flex flex-col gap-3">
         {stats.funnel.map((step) => {
           const share = Math.round((step.count / top) * 100);
           return (
             <li key={step.label} className="flex items-center gap-3" title={`${step.label}: ${step.count} (${share}%)`}>
-              <span className="w-36 shrink-0 text-sm text-slate-700">{step.label}</span>
-              <span className="h-6 flex-1">
+              <span className="w-[130px] shrink-0">{step.label}</span>
+              <span className="h-[26px] flex-1">
                 <span className="block h-full rounded-r bg-blue-600" style={{ width: `${share}%` }} />
               </span>
-              <span className="w-24 shrink-0 text-right text-sm tabular-nums text-slate-900">
-                {step.count} <span className="text-slate-500">({share}%)</span>
+              <span className="w-[84px] shrink-0 text-right tabular-nums">
+                {step.count} ({share}%)
               </span>
             </li>
           );
         })}
       </ol>
-      <p className={`mt-4 ${muted}`}>
-        {drop
-          ? `Biggest drop: ${drop.from} to ${drop.to}, ${drop.lost} ${drop.lost === 1 ? "shopper" : "shoppers"}.`
-          : "No drop-off recorded."}
-      </p>
-    </section>
+      <div className="mt-4 rounded-[14px] bg-[#EBF1FE] px-[18px] py-3.5">
+        <p className="text-[13px] font-semibold uppercase tracking-wider text-blue-700">Biggest drop</p>
+        <p className="mt-1 text-lg font-medium">
+          {drop
+            ? `${drop.from} to ${drop.to}, ${drop.lost} ${drop.lost === 1 ? "shopper" : "shoppers"}.`
+            : "No drop-off recorded."}
+        </p>
+      </div>
+    </Card>
+  );
+}
+
+function Languages({ stats }: { stats: Stats }) {
+  const most = stats.languages[0]?.count || 1;
+  return (
+    <Card title="Languages">
+      <ul className="flex flex-col gap-4">
+        {stats.languages.map((l) => (
+          <li key={l.lang}>
+            <div className="flex justify-between">
+              <span>{LANGUAGE[l.lang] ?? l.lang}</span>
+              <strong className="tabular-nums">{l.count}</strong>
+            </div>
+            <div className="mt-1.5 h-2.5 rounded-r bg-blue-600" style={{ width: `${(l.count / most) * 100}%` }} />
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
+}
+
+function Settings({ config }: { config: AppConfig }) {
+  const rows: [string, string][] = [
+    ["Active pack", packName(config.activePack)],
+    ["Languages", config.languages.map((l) => LANGUAGE[l]).join(", ")],
+    ["Ask again after", `${config.thresholds.repromptMs / 1000} s of silence`],
+    ["Clear session after", `${config.thresholds.resetMs / 1000} s of silence`],
+    ["Event log", config.modules["analytics.jsonl"]?.enabled === false ? "Off" : "On"],
+  ];
+  return (
+    <Card title="Current settings" note="View only.">
+      <table className="w-full border-collapse text-left text-[15px]">
+        <tbody>
+          {rows.map(([name, value]) => (
+            <tr key={name}>
+              <th scope="row" className={`${cell} font-semibold ${quiet}`}>
+                {name}
+              </th>
+              <td className={cell}>{value}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </Card>
   );
 }
 
 function Sessions({ stats }: { stats: Stats }) {
   return (
-    <section className={card}>
-      <h2 className={heading}>Recent sessions</h2>
-      <div className="mt-3 overflow-x-auto">
-        <table className="w-full min-w-[560px] border-collapse text-left text-sm">
-          <thead>
-            <tr className="border-b border-slate-200 text-slate-600">
-              {["Last activity (IST)", "Session", "Pack", "Language", "Furthest step", "Outcome"].map((h) => (
-                <th key={h} scope="col" className="py-2 pr-3 font-medium">
-                  {h}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {stats.recent.map((s) => (
-              <tr key={s.id} className="border-b border-slate-100">
-                <td className="py-2 pr-3 tabular-nums">{time.format(s.lastAt)}</td>
-                <td className="py-2 pr-3 font-mono text-slate-600">{s.id.slice(0, 10)}</td>
-                <td className="py-2 pr-3">{s.pack}</td>
-                <td className="py-2 pr-3">{LANGUAGE[s.lang] ?? s.lang}</td>
-                <td className="py-2 pr-3">{FUNNEL_STEPS[s.step]}</td>
-                <td className="py-2 pr-3 font-medium">{s.outcome}</td>
-              </tr>
+    <Card title="Recent sessions">
+      <table className="w-full min-w-[560px] border-collapse text-left text-[15px]">
+        <thead>
+          <tr>
+            {["Last activity (IST)", "Pack", "Language", "Furthest step", "Outcome"].map((h) => (
+              <th key={h} scope="col" className={`${cell} font-semibold ${quiet}`}>
+                {h}
+              </th>
             ))}
-          </tbody>
-        </table>
-      </div>
-    </section>
+          </tr>
+        </thead>
+        <tbody>
+          {stats.recent.map((s) => (
+            <tr key={s.id}>
+              <td className={`${cell} tabular-nums`}>{time.format(s.lastAt)}</td>
+              <td className={cell}>{packName(s.pack)}</td>
+              <td className={cell}>{LANGUAGE[s.lang] ?? s.lang}</td>
+              <td className={cell}>{FUNNEL_STEPS[s.step]}</td>
+              <td className={cell}>
+                <span className={`inline-block rounded-md px-2.5 py-1 text-sm font-semibold ${OUTCOME_STYLE[s.outcome]}`}>
+                  {s.outcome}
+                </span>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </Card>
   );
 }
 
@@ -119,81 +218,110 @@ export default function AdminDashboard({
   configError?: string;
   pack?: string;
 }) {
-  const conversion = stats.conversion === null ? "-" : `${Math.round(stats.conversion * 100)}%`;
-  const modules = Object.entries(config?.modules ?? {});
   return (
-    <main className="mx-auto flex max-w-5xl flex-col gap-4 p-6">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold">Store manager</h1>
-        <nav aria-label="Filter by pack" className="flex gap-1 rounded-full bg-slate-100 p-1">
-          {PACKS.map((p) => (
-            <a
-              key={p.label}
-              href={p.id ? `/admin?pack=${p.id}` : "/admin"}
-              aria-current={pack === p.id ? "page" : undefined}
-              className={`rounded-full px-4 py-2 text-sm font-semibold ${
-                pack === p.id ? "bg-slate-900 text-white" : "text-slate-900"
-              }`}
-            >
-              {p.label}
-            </a>
-          ))}
-        </nav>
-      </header>
-      <p className={muted}>
-        Demo dashboard: no login, read-only. Reload the page for new data.
-        {stats.hasSampleData && <strong className="font-semibold"> Includes invented sample sessions.</strong>}
-      </p>
-      {configError && (
-        <p role="alert" className="rounded-xl border border-red-300 bg-red-50 p-4 text-sm text-red-900">
-          Configuration problem: {configError}
-        </p>
-      )}
-
-      {stats.sessions === 0 ? (
-        <p className={card}>
-          No sessions yet. Use the kiosk, or write sample data with <code>node scripts/seed-events.mjs</code>.
-        </p>
-      ) : (
-        <>
-          <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-            <Tile label="Sessions" value={String(stats.sessions)} />
-            <Tile label="Conversion" value={conversion} note={`${stats.orders} orders, ${stats.paid} paid`} />
-            <Tile label="Called staff" value={String(stats.handoffs)} />
-            <Tile label="Needed tap options" value={String(stats.neededTapOptions)} note="after unclear input" />
+    <div className="min-h-full bg-white text-[#111111]">
+      <header className="border-b border-[#E4E6EB]">
+        <div className="mx-auto flex min-h-[72px] max-w-[1280px] flex-wrap items-center justify-between gap-3 px-6 py-2.5 md:px-10">
+          <div className="flex items-center gap-3.5">
+            <span className="text-[22px] font-bold tracking-wide">AIVA</span>
+            <h1 className={`text-base ${quiet}`}>Store manager</h1>
+            <span className="rounded-md border border-[#111111] px-2 py-1 text-xs font-semibold uppercase tracking-wider">
+              {stats.hasSampleData ? "Sample data" : "Demo data"}
+            </span>
           </div>
-          <Funnel stats={stats} />
-          <section className={card}>
-            <h2 className={heading}>Languages used</h2>
-            <ul className="mt-3 flex flex-wrap gap-x-8 gap-y-2 text-sm">
-              {stats.languages.map((l) => (
-                <li key={l.lang}>
-                  {LANGUAGE[l.lang] ?? l.lang} <strong className="tabular-nums">{l.count}</strong>
-                </li>
-              ))}
-            </ul>
-          </section>
-          <Sessions stats={stats} />
-        </>
-      )}
-
-      {config && (
-        <section className={card}>
-          <h2 className={heading}>Active configuration (read-only)</h2>
-          <p className="mt-2 text-sm text-slate-700">
-            Pack <strong>{config.activePack}</strong>, languages{" "}
-            {config.languages.map((l) => LANGUAGE[l]).join(", ")}, ask again after{" "}
-            {config.thresholds.repromptMs / 1000} s, reset after {config.thresholds.resetMs / 1000} s.
-          </p>
-          <ul className="mt-2 flex flex-wrap gap-2 text-sm">
-            {modules.map(([id, m]) => (
-              <li key={id} className="rounded-full border border-slate-200 px-3 py-1">
-                {id}: <strong>{m.enabled === true ? "on" : m.enabled === false ? "off" : "auto"}</strong>
-              </li>
+          <nav aria-label="Filter by pack" className="flex gap-1 rounded-full bg-[#F4F5F7] p-1">
+            {PACKS.map((p) => (
+              <a
+                key={p.label}
+                href={p.id ? `/admin?pack=${p.id}` : "/admin"}
+                aria-current={pack === p.id ? "page" : undefined}
+                className={`flex h-11 items-center rounded-full px-[18px] text-[15px] font-semibold ${
+                  pack === p.id ? "bg-[#111111] text-white" : "text-[#111111]"
+                }`}
+              >
+                {p.label}
+              </a>
             ))}
-          </ul>
-        </section>
-      )}
-    </main>
+          </nav>
+        </div>
+      </header>
+
+      <main className="mx-auto flex max-w-[1280px] flex-col gap-5 px-6 pb-8 pt-6 md:px-10">
+        <p className={quiet}>
+          {stats.hasSampleData && "Includes invented sample sessions. "}
+          Read-only, no login. Reload for new data.
+        </p>
+        {configError && (
+          <p role="alert" className="rounded-[14px] border border-[#111111] bg-[#F4F5F7] p-4 font-medium">
+            Configuration problem: {configError}
+          </p>
+        )}
+
+        {stats.sessions === 0 ? (
+          <p className="rounded-[18px] border-[1.5px] border-[#D5D8DE] p-[22px]">
+            No sessions yet. Use the kiosk, or write sample data with <code>node scripts/seed-events.mjs</code>.
+          </p>
+        ) : (
+          <>
+            <div className="grid grid-cols-2 gap-4 md:grid-cols-3">
+              <Tile label="Sessions" value={String(stats.sessions)} note="shoppers who started" />
+              <Tile
+                label="Conversion"
+                value={percent(stats.orders, stats.sessions)}
+                note={`${stats.orders} orders, ${stats.paid} paid`}
+                strong
+              />
+              <Tile label="Sales value (demo)" value={inr(stats.salesValue)} note="paid orders only, no real money" />
+              <Tile
+                label="No staff needed"
+                value={percent(stats.noStaff, stats.sessions)}
+                note={`${stats.noStaff} of ${stats.sessions} never called staff`}
+              />
+              <Tile
+                label="Not in English"
+                value={percent(stats.notEnglish, stats.sessions)}
+                note={`${stats.notEnglish} used another language`}
+              />
+              <Tile label="Called staff" value={String(stats.handoffs)} note="button or voice" />
+            </div>
+
+            <div className="grid gap-4 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+              <Funnel stats={stats} />
+              <Languages stats={stats} />
+            </div>
+
+            <Card title="What shoppers asked for" note="Details the kiosk understood. Their words are not stored.">
+              {stats.asked.length ? (
+                <div className="grid items-start gap-6 sm:grid-cols-2 lg:grid-cols-4">
+                  {stats.asked.map((group) => (
+                    <Table key={group.title} head={[group.title, "Asked"]} rows={group.rows.map((r) => [r.label, r.count])} />
+                  ))}
+                </div>
+              ) : (
+                <p className={quiet}>Nothing recorded yet.</p>
+              )}
+            </Card>
+          </>
+        )}
+
+        <div className="grid gap-4 md:grid-cols-2">
+          {stats.sessions > 0 && (
+            <Card title="Where it struggled" note="Fix these first: add spellings or clearer questions.">
+              {stats.struggled.length ? (
+                <Table
+                  head={["Detail", "Needed tap options", "Corrected"]}
+                  rows={stats.struggled.map((s) => [s.detail, s.tapOptions, s.corrected])}
+                />
+              ) : (
+                <p className={quiet}>No trouble recorded.</p>
+              )}
+            </Card>
+          )}
+          {config && <Settings config={config} />}
+        </div>
+
+        {stats.sessions > 0 && <Sessions stats={stats} />}
+      </main>
+    </div>
   );
 }

@@ -33,6 +33,18 @@ const STEPS = ["DISCOVER", "BROWSE", "UPSELL", "CONFIRM", "PAY", "BILL", "END"];
 const CONTINUE = [0.9, 0.85, 0.8, 0.75, 0.9, 0.95]; // chance of reaching the next step
 const TOTALS = { ticketing: [40, 75, 120, 150, 240], "tv-retail": [28000, 42000, 46000, 49500] };
 
+const DETAILS = {
+  ticketing: {
+    destination: ["central", "central", "central", "airport", "airport", "old-fort", "university"],
+    passengers: [1, 1, 2, 2, 3],
+  },
+  "tv-retail": {
+    size: [55, 55, 55, 50, 50, 43],
+    budget: [28000, 45000, 50000, 50000, 70000],
+    use_case: ["cricket", "cricket", "movies", "gaming"],
+  },
+};
+
 const lines = [];
 const start = Date.now() - 8 * 60 * 60 * 1000;
 
@@ -50,7 +62,13 @@ for (let n = 1; n <= count; n++) {
   for (let i = 0; i <= reached; i++) {
     const state = STEPS[i];
     add({ type: "turn.state", state });
-    if (state === "DISCOVER" && random() < 0.2) add({ type: "recovery.options_shown", slot: "destination" });
+    if (state === "DISCOVER") {
+      const details = Object.entries(DETAILS[pack]);
+      for (const [slot, values] of details) add({ type: "slot.filled", slot, value: pick(values) });
+      const [slot, values] = pick(details);
+      if (random() < 0.2) add({ type: "recovery.options_shown", slot });
+      if (random() < 0.2) add({ type: "slot.corrected", slot, from: values[0], to: pick(values) });
+    }
     if (state === "UPSELL") add({ type: "cart.updated", total, lines: 1 });
     if (state === "PAY") add({ type: "order.created", orderId, total });
     if (state === "BILL") add({ type: "payment.success", orderId });
