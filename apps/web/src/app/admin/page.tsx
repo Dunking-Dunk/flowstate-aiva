@@ -1,6 +1,6 @@
 import type { AppConfig } from "@/core/config";
 import { resolveModes } from "@/core/modes";
-import { checkConfig } from "@/core/platform";
+import { checkConfig, getPlatform } from "@/core/platform";
 import AdminDashboard from "@/modules/admin/AdminDashboard";
 import { computeStats } from "@/modules/admin/stats";
 import { readRecords } from "@/modules/analytics/logger";
@@ -29,5 +29,7 @@ export default async function AdminPage({
 
   const stats = computeStats(readRecords(), { pack });
   const modes = config && resolveModes(process.env, config);
-  return <AdminDashboard stats={stats} modes={modes} config={config} configError={configError} pack={pack} />;
+  // Counts only (calls, tokens), never what a customer said.
+  const modelUsage = modes?.capabilities.nlu.status === "ok" ? getPlatform().llm.stats() : undefined;
+  return <AdminDashboard stats={stats} modes={modes} modelUsage={modelUsage} config={config} configError={configError} pack={pack} />;
 }

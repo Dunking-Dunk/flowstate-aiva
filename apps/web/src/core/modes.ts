@@ -32,7 +32,7 @@ export interface Runtime {
   avatarWired: boolean; // vendor avatar (Part 4)
 }
 
-export const RUNTIME: Runtime = { agentReachable: false, llmWired: false, avatarWired: false };
+export const RUNTIME: Runtime = { agentReachable: false, llmWired: true, avatarWired: false };
 
 type Env = Record<string, string | undefined>;
 type Toggle = boolean | "auto";

@@ -61,7 +61,8 @@ describe("mode matrix", () => {
     const modes = resolveModes(env, base);
     expect(modes.tier).toBe(0);
     expect(modes.capabilities.agent.status).toBe("unavailable");
-    expect(modes.capabilities.nlu.status).toBe("unavailable");
+    expect(modes.capabilities.nlu.status).toBe("ok"); // the model is wired into the brain
+    expect(modes.capabilities.avatar.status).toBe("unavailable");
     expect(JSON.stringify(modes)).not.toMatch(/secret|wss:/);
   });
 

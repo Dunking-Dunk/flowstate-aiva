@@ -1,6 +1,7 @@
 import { createEngine, loadPack } from "@/engine";
 import { appendRecord, attachJsonlLogger } from "@/modules/analytics/logger";
 import { loadCatalog } from "@/modules/catalog/catalog";
+import { createLlmFromEnv, type LlmEnv, type LlmNlu } from "@/modules/llm";
 import { SimulatedNotify } from "@/modules/notify/simulated";
 import { DemoPayment } from "@/modules/payment/demo";
 import { createRegistry } from "./builtins";
@@ -18,6 +19,11 @@ interface Platform {
   sessions: MemorySessionStore;
   payment: DemoPayment;
   notify: SimulatedNotify;
+  /**
+   * Language-model understanding (T1.8). Built once: its memory of repeated phrases and its usage counts live in
+   * the object. It does nothing without LLM_PROVIDER, LLM_API_KEY and LLM_MODEL.
+   */
+  llm: LlmNlu;
   lastState: Map<string, FlowState>;
   /** Whether the JSONL log is switched on; the bus itself always delivers. */
   logging: boolean;
@@ -33,6 +39,7 @@ export function getPlatform(): Platform {
       sessions: new MemorySessionStore(),
       payment: new DemoPayment(),
       notify: new SimulatedNotify(),
+      llm: createLlmFromEnv(process.env as LlmEnv),
       lastState: new Map(),
       logging: true,
       queue: new Map(),
@@ -76,13 +83,15 @@ function inOrder<T>(sessionId: string, work: () => Promise<T>): Promise<T> {
 export function runTurn(input: TurnInput): Promise<TurnResult> {
   return inOrder(input.sessionId, async () => {
     const config = checkConfig();
-    const { sessions, payment, notify } = getPlatform();
+    const { sessions, payment, notify, llm } = getPlatform();
     // A running session keeps its pack; a new config applies from the next customer.
     const pack = (await sessions.get(input.sessionId))?.pack ?? config.activePack;
     const engine = createEngine({
       ports: { catalog: loadCatalog(pack), payment, notify, sessions },
       defaultPack: pack,
       confidenceThreshold: config.thresholds.sttConfidence,
+      // Switched off in the settings means rules only, even with a key.
+      llm: config.modules["nlu.llm"]?.enabled === false ? null : llm,
     });
     const result = await engine.handleTurn(input);
     // The store never reads the engine's state; the screen's banner says staff were called.
