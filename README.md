@@ -56,27 +56,33 @@ Stations you can say: Central, Central Park, Sector 12, Airport, Old Fort, Unive
 - "staff se baat karni hai", or the **Call staff** button, hands over to a person.
 - "start over" begins again.
 - Two unclear inputs in a row bring up buttons to tap.
-- The kiosk asks again after 8 s of silence and clears the session after 30 s.
-- Payment is meant to need a clear "yes". **Known problem:** some refusals, such as "that is not
-  right", are still read as yes. Use the **No, change** button.
+- The kiosk asks again after 8 s of silence and clears the session after 30 s (both are settings).
+- Payment needs a clear "yes". A sentence with "not", "nahi", "wait", "but" in it ("that is not right",
+  "ok wait") is never a yes.
 
-To pick a ticket or TV by voice, say its position ("the first one") or tap it. Saying its name is not
-understood yet.
+To pick a ticket or TV by voice, say its position ("the first one"), a word only that one has
+("single"), or tap it.
 
-## Switch the pack
+## Settings (the admin)
 
-Create `data/config.override.json`. It applies from the next customer, with no restart:
+Open **http://localhost:3000/admin**. Under **Change settings** you can set the active pack, the
+languages offered, the speech-confidence threshold, the two silence timers, the question limit and
+the optional features (language model, live voice, avatar). A value that is not allowed is refused
+with a reason and nothing changes. A change applies from the next customer: the kiosk reads it when
+it starts a new customer, with no restart. **Back to defaults** removes your changes.
 
-```json
-{ "activePack": "tv-retail" }
-```
+Changes are saved to `data/config.override.json` (not committed). Defaults are in
+`tenant.config.json`; a change there needs `docker compose up --build`. You can also write
+`data/config.override.json` by hand, for example `{ "activePack": "tv-retail" }`.
 
-Then open **http://localhost:3000/?pack=tv-retail**. The address is needed too, because the kiosk
-screens do not read the configuration yet. Delete the file to go back.
+**Login.** Set `ADMIN_PIN` (in `.env`) and the whole admin needs the PIN: a signed cookie keeps you
+signed in for 12 hours and five wrong PINs a minute lock that client out for a minute. With no
+`ADMIN_PIN` the admin is open and says so on screen: fine on your own computer, **not** on a public
+address.
 
-Defaults (pack, languages, timers, modules) are in `tenant.config.json`. A change there needs
-`docker compose up --build`. The timer and question-limit settings are not applied yet: the kiosk
-uses 8 s and 30 s, and each pack's `flow.json` sets its question limit.
+**Limits.** `/api/turn` allows 600 requests a minute per client (`TURN_RATE_PER_MIN`), at most 2000
+sessions are kept in memory, and `data/events.jsonl` is rotated at 20 MB (`EVENT_LOG_MAX_MB`; the old
+file is kept once as `events.jsonl.1`). Emails and phone numbers are hidden before anything is logged.
 
 ## Dashboard sample data
 
@@ -87,7 +93,7 @@ node scripts/seed-events.mjs --force
 ```
 
 This **replaces** `data/events.jsonl`. The dashboard labels the data as invented samples.
-The dashboard has **no login**: protect it before putting the app on a public address.
+Set `ADMIN_PIN` before putting the app on a public address.
 
 ## What is real and what is not
 

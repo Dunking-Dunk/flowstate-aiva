@@ -34,6 +34,10 @@ import { useIdleClock } from "./kiosk/useIdleClock";
 
 type Health = { ok: boolean; keys: { sarvam: boolean; llm: boolean; livekit: boolean } };
 
+/** What the store has chosen in the admin (GET /api/config). Read at load and for every new customer. */
+type KioskConfig = { activePack: "ticketing" | "tv-retail"; languages: LangCode[]; thresholds: { repromptMs: number; resetMs: number } };
+const DEFAULT_LANGUAGES: LangCode[] = ["en", "hi", "hinglish"];
+
 const newSessionId = () => `s_${Math.random().toString(36).slice(2, 10)}`;
 
 export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?: FaceSource }) {
@@ -53,6 +57,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
   const [pack, setPack] = useState<"ticketing" | "tv-retail">("ticketing");
   const [stubMode, setStubMode] = useState(false);
   const [micNotice, setMicNotice] = useState<"noSpeech" | "network" | null>(null);
+  const [cfg, setCfg] = useState<KioskConfig | null>(null);
   const sessionId = useRef(newSessionId());
   const stt = useMemo(() => new BrowserSTT(), []);
   const tts = useMemo(() => new BrowserTTS(), []);
@@ -62,8 +67,21 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
   const t = strings(lang);
   const fit = useFitToScreen();
 
+  const loadConfig = useCallback(() => {
+    fetch("/api/config")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((c: KioskConfig | null) => {
+        if (!c) return; // keep what the screen has; the built-in defaults still work
+        setCfg(c);
+        if (!engineMode().stub) setPack(c.activePack); // the brain sells the configured pack, so the screen must show it
+        setLang((l) => (c.languages.includes(l) ? l : (c.languages[0] ?? "en")));
+      })
+      .catch(() => {});
+  }, []);
+
   useEffect(() => {
     setPack(engineMode().pack);
+    loadConfig();
     setStubMode(engineMode().stub);
     tts.onSpeaking = setSpeaking;
     stt.onEnd = () => setListening(false);
@@ -78,7 +96,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
       .then((r) => r.json())
       .then(setHealth)
       .catch(() => setHealth(null));
-  }, [stt, tts]);
+  }, [stt, tts, loadConfig]);
 
   const send = useCallback(
     async (input: Omit<TurnInput, "sessionId" | "lang">) => {
@@ -112,7 +130,8 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
     setPartial("");
     setOrderId(undefined);
     setTyped("");
-  }, [stt, tts]);
+    loadConfig(); // a change made in the admin applies to the next customer
+  }, [stt, tts, loadConfig]);
 
   const onTap: Tap = useCallback(
     (kind, value) => {
@@ -176,6 +195,8 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
     active: !onGreeting && state !== "END" && !staff,
     paused: listening || speaking || thinking,
     activityKey: `${customerActs}|${partial}|${typed}|${poke}`,
+    repromptMs: cfg?.thresholds.repromptMs,
+    resetMs: cfg?.thresholds.resetMs,
     onIdle8s: () => void send({ source: "tap", system: "idle_8s" }),
     onIdle30s: () => void send({ source: "tap", system: "idle_30s" }).then(resetSession),
   });
@@ -208,7 +229,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
         )}
       </div>
       <div className="flex items-center gap-4">
-        {!onGreeting && <LanguagePicker lang={lang} onLang={setLang} />}
+        {!onGreeting && <LanguagePicker lang={lang} onLang={setLang} allowed={cfg?.languages ?? DEFAULT_LANGUAGES} />}
         <button
           onClick={() => onTap("button", TAP.staff)}
           className="flex h-12 items-center gap-2.5 rounded-full border-[1.5px] border-neutral-900 bg-white px-5 text-[17px] font-semibold portrait:h-[60px] portrait:text-xl"
@@ -295,7 +316,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
               <h1 className="m-0 text-[44px] font-bold leading-tight tracking-tight portrait:text-6xl">{t.greetingTitle}</h1>
               <p className="m-0 text-xl text-gray-500 portrait:text-3xl">{t.greetingSub}</p>
             </div>
-            <LanguagePicker lang={lang} onLang={setLang} large />
+            <LanguagePicker lang={lang} onLang={setLang} large allowed={cfg?.languages ?? DEFAULT_LANGUAGES} />
             <button
               onClick={toggleMic}
               disabled={micBlocked}
@@ -328,7 +349,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
           </main>
         </div>
         <footer className="flex h-14 shrink-0 items-center justify-between border-t border-gray-200 px-10 text-sm text-gray-500 portrait:h-[88px] portrait:px-14 portrait:text-lg">
-          <span>{t.privacy}</span>
+          <span>{t.privacy.replace("30", String(Math.round((cfg?.thresholds.resetMs ?? 30_000) / 1000)))}</span>
           <span>{modeLine}</span>
         </footer>
       </div>

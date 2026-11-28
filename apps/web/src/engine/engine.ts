@@ -50,6 +50,8 @@ export interface EngineOptions {
   newOrderId?: () => string;
   /** Below this a slot value is not accepted without the customer confirming it. Default 0.7 (tenant `sttConfidence`). */
   confidenceThreshold?: number;
+  /** Most questions asked before showing tappable choices. Default: the pack's flow.json. */
+  maxQuestions?: number;
   /**
    * Price and quantity slots (`critical` in flow.json) said by voice below this score are confirmed
    * with a yes/no question right away, even though they pass the threshold. They are also read back
@@ -401,7 +403,7 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
 
   const askNext = async (missing: string[]): Promise<TurnResult> => {
     s.questionsAsked++;
-    if (s.questionsAsked > flow.maxQuestions) return showOptions(missing[0]);
+    if (s.questionsAsked > (opts.maxQuestions ?? flow.maxQuestions)) return showOptions(missing[0]);
     b.expecting = missing[0];
     if (s.state !== "DISCOVER") go("NEED_SLOTS");
     return finish(say(`ask_${missing[0]}`));

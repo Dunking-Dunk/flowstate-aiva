@@ -90,6 +90,7 @@ export function runTurn(input: TurnInput): Promise<TurnResult> {
       ports: { catalog: loadCatalog(pack), payment, notify, sessions },
       defaultPack: pack,
       confidenceThreshold: config.thresholds.sttConfidence,
+      maxQuestions: config.thresholds.maxQuestions,
       // Switched off in the settings means rules only, even with a key.
       llm: config.modules["nlu.llm"]?.enabled === false ? null : llm,
     });

@@ -2,8 +2,14 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { LangSchema } from "@/core/config";
 import { runTurn } from "@/core/platform";
+import { RateLimiter, clientId } from "@/core/rateLimit";
 
 export const dynamic = "force-dynamic";
+
+// A limit per client, to stop a script from running up the model bill or filling the disk.
+// One kiosk sends a live partial about every 600 ms while someone talks, so the default is generous.
+const holder = globalThis as typeof globalThis & { __aivaTurnLimiter?: RateLimiter };
+const limiter = (holder.__aivaTurnLimiter ??= new RateLimiter(Number(process.env.TURN_RATE_PER_MIN) || 600));
 
 const TurnInputSchema = z.object({
   sessionId: z.string().min(1).max(100),
@@ -19,6 +25,10 @@ const TurnInputSchema = z.object({
 
 /** POST /api/turn  body: TurnInput  ->  TurnResult. Platform wiring (Part 3). */
 export async function POST(req: Request) {
+  const client = clientId(req);
+  if (!limiter.allow(client)) {
+    return NextResponse.json({ error: "slow_down" }, { status: 429, headers: { "Retry-After": String(limiter.retryAfterSec(client)) } });
+  }
   let body: unknown;
   try {
     body = await req.json();

@@ -150,9 +150,6 @@ function Languages({ stats }: { stats: Stats }) {
   );
 }
 
-/** The kiosk screens still use these built-in timers; see the note under the settings. */
-const KIOSK_TIMERS = { repromptMs: 8_000, resetMs: 30_000 };
-
 const FEATURES: [CapabilityName, string][] = [
   ["agent", "Live voice"],
   ["nlu", "Language model"],
@@ -167,13 +164,13 @@ const STATUS: Record<CapabilityStatus, string> = {
 };
 
 function Settings({ config, modes, modelUsage, modelProblems }: { config: AppConfig; modes?: Modes; modelUsage?: LlmStats; modelProblems: number }) {
-  const unapplied =
-    config.thresholds.repromptMs !== KIOSK_TIMERS.repromptMs || config.thresholds.resetMs !== KIOSK_TIMERS.resetMs;
   const rows: [string, string][] = [
     ["Active pack", packName(config.activePack)],
     ["Languages", config.languages.map((l) => LANGUAGE[l]).join(", ")],
-    ["Ask again after", `${KIOSK_TIMERS.repromptMs / 1000} s of silence`],
-    ["Clear session after", `${KIOSK_TIMERS.resetMs / 1000} s of silence`],
+    ["Ask again after", `${config.thresholds.repromptMs / 1000} s of silence`],
+    ["Clear session after", `${config.thresholds.resetMs / 1000} s of silence`],
+    ["Confirm below speech confidence", String(config.thresholds.sttConfidence)],
+    ["Most questions before buttons", String(config.thresholds.maxQuestions)],
     ["Event log", config.modules["analytics.jsonl"]?.enabled === false ? "Off" : "On"],
     ...FEATURES.flatMap(([name, label]): [string, string][] => {
       const c = modes?.capabilities[name];
@@ -192,11 +189,7 @@ function Settings({ config, modes, modelUsage, modelProblems }: { config: AppCon
   return (
     <Card
       title="Current settings"
-      note={
-        unapplied
-          ? "View only. The timers set in the configuration are not applied by the kiosk yet."
-          : "View only."
-      }
+      note="What the kiosk uses for the next customer."
     >
       <table className="w-full border-collapse text-left text-[15px]">
         <tbody>
@@ -254,6 +247,9 @@ export default function AdminDashboard({
   modelUsage,
   configError,
   pack,
+  signedIn,
+  open,
+  editor,
 }: {
   stats: Stats;
   config?: AppConfig;
@@ -261,6 +257,12 @@ export default function AdminDashboard({
   modelUsage?: LlmStats;
   configError?: string;
   pack?: string;
+  /** A PIN is set and this visitor has signed in: show Sign out. */
+  signedIn?: boolean;
+  /** No PIN is set: anyone who can reach this page can change settings. */
+  open?: boolean;
+  /** The settings editor (shown only when this visitor may change settings). */
+  editor?: React.ReactNode;
 }) {
   return (
     <div className="min-h-full bg-white text-[#111111]">
@@ -293,8 +295,23 @@ export default function AdminDashboard({
       <main className="mx-auto flex max-w-[1280px] flex-col gap-5 px-6 pb-8 pt-6 md:px-10">
         <p className={quiet}>
           {stats.hasSampleData && "Includes invented sample sessions. "}
-          Read-only, no login. Reload for new data.
+          Reload for new data.
+          {signedIn && (
+            <button
+              type="button"
+              className="ml-3 underline"
+              onClick={() => void fetch("/api/admin/logout", { method: "POST" }).then(() => window.location.reload())}
+            >
+              Sign out
+            </button>
+          )}
         </p>
+        {open && (
+          <p role="alert" className="rounded-[14px] border border-[#111111] bg-[#F4F5F7] p-4 font-medium">
+            No ADMIN_PIN is set, so anyone who can open this page can change the settings. Fine on this computer. Set ADMIN_PIN
+            before sharing a link.
+          </p>
+        )}
         {configError && (
           <p role="alert" className="rounded-[14px] border border-[#111111] bg-[#F4F5F7] p-4 font-medium">
             Configuration problem: {configError}
@@ -363,6 +380,8 @@ export default function AdminDashboard({
           )}
           {config && <Settings config={config} modes={modes} modelUsage={modelUsage} modelProblems={stats.modelProblems} />}
         </div>
+
+        {editor}
 
         {stats.sessions > 0 && <Sessions stats={stats} />}
       </main>

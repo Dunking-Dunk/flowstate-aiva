@@ -38,23 +38,30 @@ export function samplesFor(pack: "ticketing" | "tv-retail", lang: LangCode): str
   return SAMPLES[pack][l];
 }
 
+const ALL_LANGUAGES: { code: LangCode; label: string }[] = [
+  { code: "en", label: "English" },
+  { code: "hi", label: "हिन्दी" },
+  { code: "hinglish", label: "Hinglish" },
+  { code: "ta", label: "தமிழ்" },
+  { code: "thanglish", label: "Thanglish" },
+];
+
+/** `allowed` is the languages the store has switched on (settings); without it the three reviewed ones show. */
 export function LanguagePicker({
   lang,
   onLang,
   large,
+  allowed = ["en", "hi", "hinglish"],
 }: {
   lang: LangCode;
   onLang: (l: LangCode) => void;
   large?: boolean;
+  allowed?: LangCode[];
 }) {
-  const langs: { code: LangCode; label: string }[] = [
-    { code: "en", label: "English" },
-    { code: "hi", label: "हिन्दी" },
-    { code: "hinglish", label: "Hinglish" },
-  ];
+  const langs = ALL_LANGUAGES.filter((l) => allowed.includes(l.code));
   if (large) {
     return (
-      <div className="grid grid-cols-3 gap-3" role="group" aria-label="Language">
+      <div className="grid gap-3" style={{ gridTemplateColumns: `repeat(${Math.max(langs.length, 1)}, minmax(0, 1fr))` }} role="group" aria-label="Language">
         {langs.map((l) => (
           <button
             key={l.code}

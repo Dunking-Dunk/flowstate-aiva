@@ -12,6 +12,8 @@ export class MemorySessionStore implements SessionStore {
   constructor(
     private maxIdleMs = 10 * 60 * 1000,
     private now: () => number = Date.now,
+    /** Most sessions kept at once; the oldest go first, so a flood cannot use up the memory. */
+    private maxSessions = 2000,
   ) {}
 
   async get(id: string): Promise<Session | null> {
@@ -22,7 +24,9 @@ export class MemorySessionStore implements SessionStore {
 
   async set(session: Session): Promise<void> {
     this.sweep();
+    this.sessions.delete(session.id); // re-insert, so the Map stays in order of last save
     this.sessions.set(session.id, { session: structuredClone(session), savedAt: this.now(), keepMs: this.maxIdleMs });
+    while (this.sessions.size > this.maxSessions) this.sessions.delete(this.sessions.keys().next().value!);
   }
 
   hold(id: string, keepMs: number): void {
