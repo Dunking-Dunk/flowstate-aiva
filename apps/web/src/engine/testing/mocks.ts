@@ -69,7 +69,8 @@ export class MockCatalog implements CatalogPort {
 
   async compare(ids: string[]): Promise<CompareTable> {
     const found = (await Promise.all(ids.map((id) => this.get(id)))).filter((i): i is CatalogItem => i !== null);
-    const attrKeys = [...new Set(found.flatMap((i) => Object.keys(i.attrs)))].filter((k) => k !== "pack");
+    // `pack` and `kind` are internal tags, not something to show a customer.
+    const attrKeys = [...new Set(found.flatMap((i) => Object.keys(i.attrs)))].filter((k) => k !== "pack" && k !== "kind");
     return {
       columns: found.map((i) => i.label),
       rows: [
