@@ -59,6 +59,8 @@ export interface Stats {
   asked: Asked[];
   struggled: Struggle[];
   handoffs: number;
+  /** Times the language model failed (timeout, error, bad reply) and the rules answered instead. */
+  modelProblems: number;
   funnel: { label: string; count: number }[];
   biggestDrop: { from: string; to: string; lost: number } | null;
   languages: { lang: LangCode; count: number }[];
@@ -110,6 +112,7 @@ export function computeStats(
   const { pack, now = Date.now(), activeMs = 120_000, recent = 20 } = opts;
   const all: Working[] = [];
   const byId = new Map<string, Working>(); // the latest shopper seen under each id
+  let modelProblems = 0;
   const struggles = new Map<string, { tapOptions: number; corrected: number }>();
   const struggle = (slot: string) => {
     const entry = struggles.get(slot) ?? { tapOptions: 0, corrected: 0 };
@@ -166,6 +169,9 @@ export function computeStats(
         s.slots.set(r.slot, r.to);
         struggle(r.slot).corrected++;
         break;
+      case "module.degraded":
+        modelProblems++;
+        break;
       case "session.closed":
         s.closed = r.reason;
         break;
@@ -219,6 +225,7 @@ export function computeStats(
     asked,
     struggled,
     handoffs: count((s) => s.staff),
+    modelProblems,
     funnel,
     biggestDrop,
     languages: [...languages].map(([lang, n]) => ({ lang, count: n })).sort((a, b) => b.count - a.count),

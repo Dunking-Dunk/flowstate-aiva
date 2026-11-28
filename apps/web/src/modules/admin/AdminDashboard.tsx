@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import type { AppConfig } from "@/core/config";
 import type { CapabilityName, CapabilityStatus, Modes } from "@/core/modes";
+import type { LlmStats } from "@/modules/llm";
 import type { LangCode } from "@/core/types";
 import { FUNNEL_STEPS, type Outcome, type Stats } from "./stats";
 
@@ -165,7 +166,7 @@ const STATUS: Record<CapabilityStatus, string> = {
   unavailable: "not available",
 };
 
-function Settings({ config, modes }: { config: AppConfig; modes?: Modes }) {
+function Settings({ config, modes, modelUsage, modelProblems }: { config: AppConfig; modes?: Modes; modelUsage?: LlmStats; modelProblems: number }) {
   const unapplied =
     config.thresholds.repromptMs !== KIOSK_TIMERS.repromptMs || config.thresholds.resetMs !== KIOSK_TIMERS.resetMs;
   const rows: [string, string][] = [
@@ -178,6 +179,15 @@ function Settings({ config, modes }: { config: AppConfig; modes?: Modes }) {
       const c = modes?.capabilities[name];
       return c ? [[label, `Using ${c.using} (${STATUS[c.status]})`]] : [];
     }),
+    ...(modelUsage
+      ? ([
+          [
+            "Language model use",
+            `${modelUsage.calls} calls, ${modelUsage.cacheHits} answered from memory, ${modelUsage.inputTokens + modelUsage.outputTokens} tokens (since the server started)`,
+          ],
+          ["Language model problems", modelProblems === 0 ? "None" : `${modelProblems} turns fell back to the rules`],
+        ] as [string, string][])
+      : []),
   ];
   return (
     <Card
@@ -241,12 +251,14 @@ export default function AdminDashboard({
   stats,
   config,
   modes,
+  modelUsage,
   configError,
   pack,
 }: {
   stats: Stats;
   config?: AppConfig;
   modes?: Modes;
+  modelUsage?: LlmStats;
   configError?: string;
   pack?: string;
 }) {
@@ -349,7 +361,7 @@ export default function AdminDashboard({
               )}
             </Card>
           )}
-          {config && <Settings config={config} modes={modes} />}
+          {config && <Settings config={config} modes={modes} modelUsage={modelUsage} modelProblems={stats.modelProblems} />}
         </div>
 
         {stats.sessions > 0 && <Sessions stats={stats} />}
