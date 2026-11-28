@@ -18,14 +18,14 @@ const records: LogRecord[] = [
   rec("a", 2, { type: "turn.state", state: "CONFIRM" }),
   rec("a", 3, { type: "order.created", orderId: "A1", total: 80 }),
   rec("a", 4, { type: "payment.success", orderId: "A1" }),
-  rec("a", 5, { type: "session.closed", reason: "completed" }),
   // b: reached payment, then walked away
   rec("b", 10, { type: "turn.state", state: "PAY" }, "ticketing", "hi"),
   rec("b", 11, { type: "order.created", orderId: "B1", total: 40 }, "ticketing", "hi"),
-  rec("b", 12, { type: "session.closed", reason: "timeout" }, "ticketing", "hi"),
   rec("a", 6, { type: "slot.filled", slot: "destination", value: "central" }),
   rec("a", 7, { type: "slot.corrected", slot: "destination", from: "central", to: "old-fort" }),
   rec("b", 9, { type: "slot.filled", slot: "destination", value: "old-fort" }, "ticketing", "hi"),
+  rec("a", 8, { type: "session.closed", reason: "completed" }),
+  rec("b", 12, { type: "session.closed", reason: "timeout" }, "ticketing", "hi"),
   rec("c", 19, { type: "slot.filled", slot: "budget", value: 50000 }, "tv-retail", "hinglish"),
   // c: needed options, then called staff
   rec("c", 20, { type: "turn.state", state: "DISCOVER" }, "tv-retail", "hinglish"),
@@ -74,6 +74,22 @@ describe("admin stats", () => {
     const s = computeStats([rec("x", 1, { type: "turn.state", state: "END" })], { now: 100_000 });
     expect(s.funnel.at(-1)?.count).toBe(0);
     expect(s.recent[0].outcome).toBe("Left");
+  });
+
+  it("counts a reused id as a new shopper after a close", () => {
+    const reused = computeStats(
+      [
+        rec("k", 1, { type: "order.created", orderId: "1", total: 80 }),
+        rec("k", 2, { type: "payment.success", orderId: "1" }),
+        rec("k", 3, { type: "session.closed", reason: "completed" }),
+        rec("k", 4, { type: "turn.state", state: "BROWSE" }),
+        rec("k", 5, { type: "session.closed", reason: "restart" }),
+        rec("k", 6, { type: "turn.state", state: "BROWSE" }),
+      ],
+      { now: 100_000 },
+    );
+    expect(reused).toMatchObject({ sessions: 3, paid: 1, salesValue: 80 });
+    expect(reused.recent.map((s) => s.outcome)).toEqual(["Left", "Started over", "Paid"]);
   });
 
   it("filters by pack and copes with an empty log", () => {

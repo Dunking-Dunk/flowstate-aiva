@@ -4,9 +4,10 @@ import type { Session } from "./types";
 /**
  * Real SessionStore (PLAN 5.7): in memory, one server instance. Stores and returns copies.
  * The 30 s reset deletes a session; `maxIdleMs` is only a backstop for kiosks that vanish.
+ * hold() lengthens it for a shopper who is waiting for staff, until the next save.
  */
 export class MemorySessionStore implements SessionStore {
-  private sessions = new Map<string, { session: Session; savedAt: number }>();
+  private sessions = new Map<string, { session: Session; savedAt: number; keepMs: number }>();
 
   constructor(
     private maxIdleMs = 10 * 60 * 1000,
@@ -21,7 +22,12 @@ export class MemorySessionStore implements SessionStore {
 
   async set(session: Session): Promise<void> {
     this.sweep();
-    this.sessions.set(session.id, { session: structuredClone(session), savedAt: this.now() });
+    this.sessions.set(session.id, { session: structuredClone(session), savedAt: this.now(), keepMs: this.maxIdleMs });
+  }
+
+  hold(id: string, keepMs: number): void {
+    const entry = this.sessions.get(id);
+    if (entry) entry.keepMs = keepMs;
   }
 
   async delete(id: string): Promise<void> {
@@ -33,9 +39,9 @@ export class MemorySessionStore implements SessionStore {
   }
 
   private sweep(): void {
-    const cutoff = this.now() - this.maxIdleMs;
+    const now = this.now();
     for (const [id, entry] of this.sessions) {
-      if (entry.savedAt < cutoff) this.sessions.delete(id);
+      if (now - entry.savedAt > entry.keepMs) this.sessions.delete(id);
     }
   }
 }

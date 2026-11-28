@@ -57,7 +57,8 @@ Stations you can say: Central, Central Park, Sector 12, Airport, Old Fort, Unive
 - "start over" begins again.
 - Two unclear inputs in a row bring up buttons to tap.
 - The kiosk asks again after 8 s of silence and clears the session after 30 s.
-- Only a clear "yes" goes to payment.
+- Payment is meant to need a clear "yes". **Known problem:** some refusals, such as "that is not
+  right", are still read as yes. Use the **No, change** button.
 
 To pick a ticket or TV by voice, say its position ("the first one") or tap it. Saying its name is not
 understood yet.
@@ -74,7 +75,8 @@ Then open **http://localhost:3000/?pack=tv-retail**. The address is needed too, 
 screens do not read the configuration yet. Delete the file to go back.
 
 Defaults (pack, languages, timers, modules) are in `tenant.config.json`. A change there needs
-`docker compose up --build`.
+`docker compose up --build`. The timer and question-limit settings are not applied yet: the kiosk
+uses 8 s and 30 s, and each pack's `flow.json` sets its question limit.
 
 ## Dashboard sample data
 

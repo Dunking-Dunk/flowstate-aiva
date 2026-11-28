@@ -44,7 +44,8 @@ function parseCsv(text) {
   return rows.filter((r) => r.some((v) => v.trim()));
 }
 
-const value = (s) => (s === "true" ? true : s === "false" ? false : /^-?\d+(\.\d+)?$/.test(s) ? Number(s) : s);
+const value = (s) =>
+  /^true$/i.test(s) ? true : /^false$/i.test(s) ? false : /^-?\d+(\.\d+)?$/.test(s) ? Number(s) : s;
 
 const [header, ...rows] = parseCsv(fs.readFileSync(csvPath, "utf8").replace(/^﻿/, ""));
 const columns = (header ?? []).map((h) => h.trim());
@@ -68,6 +69,9 @@ const items = rows.map((cells, n) => {
   const sold = pack === "ticketing" ? "fare" : "tv";
   attrs.kind ??= sold;
   if (attrs.kind !== sold && attrs.kind !== "addon") fail(`${line}: kind "${attrs.kind}" must be "${sold}" or "addon".`);
+  if (attrs.stock !== undefined && typeof attrs.stock !== "boolean") fail(`${line}: stock must be true or false.`);
+  // 5. A free item for sale could never be paid for, so the order would be stuck.
+  if (attrs.kind !== "addon" && Number(price) === 0) fail(`${line}: price must be above 0 (only an add-on can be free).`);
   return { id, label, price: Number(price), attrs };
 });
 if (!items.length) fail("The CSV has no items.");

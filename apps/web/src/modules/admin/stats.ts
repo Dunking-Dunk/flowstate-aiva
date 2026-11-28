@@ -108,7 +108,8 @@ export function computeStats(
   opts: { pack?: string; now?: number; activeMs?: number; recent?: number } = {},
 ): Stats {
   const { pack, now = Date.now(), activeMs = 30_000, recent = 20 } = opts;
-  const byId = new Map<string, Working>();
+  const all: Working[] = [];
+  const byId = new Map<string, Working>(); // the latest shopper seen under each id
   const struggles = new Map<string, { tapOptions: number; corrected: number }>();
   const struggle = (slot: string) => {
     const entry = struggles.get(slot) ?? { tapOptions: 0, corrected: 0 };
@@ -119,12 +120,14 @@ export function computeStats(
   for (const r of records) {
     if (pack && r.pack !== pack) continue;
     let s = byId.get(r.sessionId);
-    if (!s) {
+    // The kiosk can reuse an id for the next shopper; anything after a close is a new one.
+    if (!s || (s.closed && r.type !== "session.closed")) {
       s = {
         id: r.sessionId, pack: r.pack, lang: r.lang, startedAt: r.ts, lastAt: r.ts, step: 0,
         ordered: false, total: 0, paid: false, staff: false, slots: new Map(),
       };
       byId.set(r.sessionId, s);
+      all.push(s);
     }
     s.lang = r.lang;
     s.startedAt = Math.min(s.startedAt, r.ts);
@@ -167,7 +170,6 @@ export function computeStats(
     }
   }
 
-  const all = [...byId.values()];
   const count = (test: (s: Working) => boolean) => all.filter(test).length;
   const funnel = FUNNEL_STEPS.map((label, step) => ({ label, count: count((s) => s.step >= step) }));
 

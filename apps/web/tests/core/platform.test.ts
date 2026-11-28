@@ -34,6 +34,20 @@ describe("session store", () => {
   });
 });
 
+describe("waiting for staff", () => {
+  it("keeps a held session past the usual limit, until the next save", async () => {
+    let now = 0;
+    const store = new MemorySessionStore(500, () => now);
+    await store.set(session("a"));
+    store.hold("a", 5000);
+    now = 4000;
+    expect(await store.get("a")).not.toBeNull();
+    await store.set(session("a"));
+    now = 4600;
+    expect(await store.get("a")).toBeNull();
+  });
+});
+
 describe("event log", () => {
   const mask = (slot: string, value: unknown) =>
     (maskRecord({ type: "slot.filled", slot, value, ...ctx, ts: 1 }) as unknown as { value: unknown }).value;
@@ -45,6 +59,8 @@ describe("event log", () => {
     expect(mask("phone", "1234")).toBe("[hidden]");
     expect(mask("budget", 50000)).toBe(50000);
     expect(mask("budget", 1000000)).toBe(1000000);
+    expect(mask("budget", 9876543210)).toBe("xxxxxxxx10"); // a phone number read as a budget
+    expect(mask("note", "98765.43210 or (987) 654-3210")).not.toMatch(/43210|654/);
   });
 
   it("writes bus events but not partial speech, and survives a failing subscriber", () => {

@@ -24,6 +24,6 @@ export default async function AdminPage({
     configError = "the settings file is not valid. See the server log.";
   }
 
-  const stats = computeStats(readRecords(), { pack, activeMs: config?.thresholds.resetMs });
+  const stats = computeStats(readRecords(), { pack });
   return <AdminDashboard stats={stats} config={config} configError={configError} pack={pack} />;
 }

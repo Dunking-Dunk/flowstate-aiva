@@ -15,8 +15,10 @@ export interface TurnStateRecord {
 export type LogRecord = BusEnvelope | TurnStateRecord;
 
 const PAYLOAD_KEYS = ["text", "value", "from", "to"];
-// 7 or more digits in any script, allowing spaces or dashes between them.
-const LONG_NUMBER = /\p{Nd}(?:[\s-]*\p{Nd}){6,}/gu;
+// 7 or more digits in any script, allowing spaces, dashes, dots or brackets between them.
+const LONG_NUMBER = /\p{Nd}(?:[\s().-]*\p{Nd}){6,}/gu;
+// A budget below one crore is money; anything longer may be a phone number read as a budget.
+const LARGEST_BUDGET = 9_999_999;
 
 function maskString(s: string): string {
   return s.replace(LONG_NUMBER, (match) => {
@@ -39,15 +41,16 @@ function maskValue(v: unknown): unknown {
 }
 
 /**
- * Removes phone numbers before anything is written. Phone slots are hidden whatever their length;
- * a numeric budget is money, however many digits it has.
+ * Removes phone numbers before anything is written. Phone slots are hidden whatever their length.
+ * A budget is left alone only while it is a believable amount.
  */
 export function maskRecord(record: LogRecord): LogRecord {
   const out: Record<string, unknown> = { ...record };
   const isPhone = typeof out.slot === "string" && /phone|mobile/i.test(out.slot);
   for (const key of PAYLOAD_KEYS) {
     if (!(key in out)) continue;
-    if (out.slot === "budget" && typeof out[key] === "number") continue;
+    const value = out[key];
+    if (out.slot === "budget" && typeof value === "number" && value <= LARGEST_BUDGET) continue;
     out[key] = isPhone ? "[hidden]" : maskValue(out[key]);
   }
   return out as unknown as LogRecord;

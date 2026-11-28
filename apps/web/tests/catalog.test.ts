@@ -105,6 +105,19 @@ describe("catalog files and CSV import", () => {
     expect(CatalogFileSchema.safeParse({ ...file, demo: false }).success).toBe(false);
   });
 
+  it("reads Excel's FALSE as out of stock, and refuses a free item for sale", async () => {
+    const out = path.join(dir, "x", "vertical", "tv-retail", "catalog.json");
+    run("id,label,price,stock\ntv-1,One,100,FALSE\n", out);
+    expect(await loadCatalog("tv-retail", path.join(dir, "x")).get("tv-1")).toBeNull();
+    const bad = path.join(dir, "bad2.json");
+    expect(() => run("id,label,price,stock\ntv-1,One,100,no\n", bad)).toThrow();
+    expect(() => run("id,label,price\ntv-1,One,0\n", bad)).toThrow();
+    const item = { id: "a", label: "A", price: 0, attrs: { kind: "tv" } };
+    const file = { pack: "tv-retail", demo: true, note: "x", currency: "INR", items: [item] };
+    expect(CatalogFileSchema.safeParse(file).success).toBe(false);
+    expect(CatalogFileSchema.safeParse({ ...file, items: [{ ...item, attrs: { kind: "addon" } }] }).success).toBe(true);
+  });
+
   it("imports quoted cells and typed attributes into a loadable catalog", async () => {
     const out = path.join(dir, "vertical", "tv-retail", "catalog.json");
     run('id,label,price,size,stock,panel\r\ntv-1,"Test, ""One""",999,55,true,\r\n', out);

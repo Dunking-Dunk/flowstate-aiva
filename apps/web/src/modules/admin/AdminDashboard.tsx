@@ -148,16 +148,28 @@ function Languages({ stats }: { stats: Stats }) {
   );
 }
 
+/** The kiosk screens still use these built-in timers; see the note under the settings. */
+const KIOSK_TIMERS = { repromptMs: 8_000, resetMs: 30_000 };
+
 function Settings({ config }: { config: AppConfig }) {
+  const unapplied =
+    config.thresholds.repromptMs !== KIOSK_TIMERS.repromptMs || config.thresholds.resetMs !== KIOSK_TIMERS.resetMs;
   const rows: [string, string][] = [
     ["Active pack", packName(config.activePack)],
     ["Languages", config.languages.map((l) => LANGUAGE[l]).join(", ")],
-    ["Ask again after", `${config.thresholds.repromptMs / 1000} s of silence`],
-    ["Clear session after", `${config.thresholds.resetMs / 1000} s of silence`],
+    ["Ask again after", `${KIOSK_TIMERS.repromptMs / 1000} s of silence`],
+    ["Clear session after", `${KIOSK_TIMERS.resetMs / 1000} s of silence`],
     ["Event log", config.modules["analytics.jsonl"]?.enabled === false ? "Off" : "On"],
   ];
   return (
-    <Card title="Current settings" note="View only.">
+    <Card
+      title="Current settings"
+      note={
+        unapplied
+          ? "View only. The timers set in the configuration are not applied by the kiosk yet."
+          : "View only."
+      }
+    >
       <table className="w-full border-collapse text-left text-[15px]">
         <tbody>
           {rows.map(([name, value]) => (
@@ -189,7 +201,7 @@ function Sessions({ stats }: { stats: Stats }) {
         </thead>
         <tbody>
           {stats.recent.map((s) => (
-            <tr key={s.id}>
+            <tr key={`${s.id}-${s.startedAt}-${s.lastAt}`}>
               <td className={`${cell} tabular-nums`}>{time.format(s.lastAt)}</td>
               <td className={cell}>{packName(s.pack)}</td>
               <td className={cell}>{LANGUAGE[s.lang] ?? s.lang}</td>

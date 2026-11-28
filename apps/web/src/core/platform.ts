@@ -56,6 +56,8 @@ export function checkReady(): AppConfig {
   return config;
 }
 
+const STAFF_WAIT_MS = 2 * 60 * 60 * 1000;
+
 function inOrder<T>(sessionId: string, work: () => Promise<T>): Promise<T> {
   const { queue } = getPlatform();
   const next = (queue.get(sessionId) ?? Promise.resolve()).then(work, work);
@@ -83,6 +85,8 @@ export function runTurn(input: TurnInput): Promise<TurnResult> {
       confidenceThreshold: config.thresholds.sttConfidence,
     });
     const result = await engine.handleTurn(input);
+    // The store never reads the engine's state; the screen's banner says staff were called.
+    if (result.view.banner === "staff_requested") sessions.hold(input.sessionId, STAFF_WAIT_MS);
     recordTurn(input, result, config, pack);
     return result;
   });

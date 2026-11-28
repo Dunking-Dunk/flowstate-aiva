@@ -23,6 +23,13 @@ export const CatalogFileSchema = z
         ctx.addIssue({ code: "custom", message: `duplicate id "${item.id}"`, path: ["items", i, "id"] });
       }
       seen.add(item.id);
+      // The payment step cannot charge 0, so a free item for sale would leave the order stuck.
+      if (item.attrs.kind !== "addon" && item.price === 0) {
+        ctx.addIssue({ code: "custom", message: `"${item.id}" is for sale and needs a price above 0`, path: ["items", i, "price"] });
+      }
+      if (item.attrs.stock !== undefined && typeof item.attrs.stock !== "boolean") {
+        ctx.addIssue({ code: "custom", message: `"${item.id}": stock must be true or false`, path: ["items", i, "attrs"] });
+      }
     });
   });
 
