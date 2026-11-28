@@ -22,8 +22,9 @@ export function DrawnAvatar({
       <circle cx="80" cy="80" r="76" fill="#EFF6FF" stroke="#2563EB" strokeWidth="3" />
       {sorry && (
         <>
-          <path d="M46 56 L68 62" stroke="#171717" strokeWidth="5" strokeLinecap="round" />
-          <path d="M114 56 L92 62" stroke="#171717" strokeWidth="5" strokeLinecap="round" />
+          {/* Inner ends raised: worried, not angry. */}
+          <path d="M46 62 L68 55" stroke="#171717" strokeWidth="5" strokeLinecap="round" />
+          <path d="M114 62 L92 55" stroke="#171717" strokeWidth="5" strokeLinecap="round" />
         </>
       )}
       {happy ? (
