@@ -98,5 +98,20 @@
     "en": "Best match",
     "hi": "सबसे बढ़िया",
     "hinglish": "Best match"
+  },
+  "confirm_critical": {
+    "en": "{label}: {value}. Is that right?",
+    "hi": "{label}: {value}। क्या यह सही है?",
+    "hinglish": "{label}: {value}. Kya ye sahi hai?"
+  },
+  "yes_value": {
+    "en": "Yes, {value}",
+    "hi": "हाँ, {value}",
+    "hinglish": "Haan, {value}"
+  },
+  "no_label": {
+    "en": "No",
+    "hi": "नहीं",
+    "hinglish": "Nahi"
   }
 }

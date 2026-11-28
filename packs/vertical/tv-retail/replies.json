@@ -118,5 +118,20 @@
     "en": "Good for sports",
     "hi": "खेल के लिए अच्छा",
     "hinglish": "Sports ke liye accha"
+  },
+  "confirm_critical": {
+    "en": "{label}: {value}. Is that right?",
+    "hi": "{label}: {value}। क्या यह सही है?",
+    "hinglish": "{label}: {value}. Kya ye sahi hai?"
+  },
+  "yes_value": {
+    "en": "Yes, {value}",
+    "hi": "हाँ, {value}",
+    "hinglish": "Haan, {value}"
+  },
+  "no_label": {
+    "en": "No",
+    "hi": "नहीं",
+    "hinglish": "Nahi"
   }
 }

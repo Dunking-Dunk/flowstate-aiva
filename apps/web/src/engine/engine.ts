@@ -24,8 +24,8 @@ import {
   type Understanding,
 } from "@/nlu";
 import { loadPack } from "./pack";
-import { hasReply, inr, renderReply } from "./replies";
-import { chipsFor, plainValue } from "./view";
+import { hasReply, inr, renderReply, replyLang } from "./replies";
+import { chipsFor, displayValue, plainValue } from "./view";
 
 /**
  * The brain (PLAN 5.4, task 1.4): one function per turn. It understands what the customer said
@@ -45,8 +45,14 @@ export interface EngineOptions {
   packsDir?: string;
   now?: () => number;
   newOrderId?: () => string;
-  /** Below this a slot value is not accepted without the customer picking it. Default 0.7. */
+  /** Below this a slot value is not accepted without the customer confirming it. Default 0.7 (tenant `sttConfidence`). */
   confidenceThreshold?: number;
+  /**
+   * Price and quantity slots (`critical` in flow.json) said by voice below this score are confirmed
+   * with a yes/no question right away, even though they pass the threshold. They are also read back
+   * and confirmed again before paying. Default 0.9.
+   */
+  criticalConfidence?: number;
 }
 
 export interface Engine {
@@ -74,14 +80,46 @@ interface Brain {
   staff?: boolean;
   lastReply?: string;
   reprompt?: boolean;
+  /** An open yes/no question about a value the engine was not sure of. */
+  pending?: Pending;
+  /** Other unsure values from the same sentence, asked about one at a time. */
+  queue: Held[];
+}
+
+/** A value to ask about: "critical" (price, quantity: confirm even when likely right) or "low" (not sure). */
+interface Held {
+  update: SlotUpdate;
+  kind: "critical" | "low";
+}
+
+interface Pending {
+  slot: string;
+  value: string | number;
+  display: string;
+  kind: "candidate" | "critical";
+  update: SlotUpdate;
+}
+
+interface Ingest {
+  accepted: SlotUpdate[];
+  held: Held | null;
+  rest: Held[];
+  matched: boolean;
+  /** Accepted because the customer confirmed it (tapped it or said a clear yes). */
+  confirmed?: boolean;
 }
 
 const PRE_PAY: FlowState[] = ["DISCOVER", "BROWSE", "COMPARE", "UPSELL", "CONFIRM"];
 const NUMERIC = new Set(["count", "number", "money"]);
 
+/** Chrome sometimes reports 0, or nothing, for a good result: treat anything outside (0, 1] as "not reported". */
+const knownConfidence = (c: number | undefined): number | undefined =>
+  typeof c === "number" && Number.isFinite(c) && c > 0 && c <= 1 ? c : undefined;
+
 async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResult> {
   const { ports } = opts;
   const threshold = opts.confidenceThreshold ?? 0.7;
+  const criticalThreshold = opts.criticalConfidence ?? 0.9;
   const now = opts.now ?? Date.now;
   const pack = loadPack(opts.defaultPack, opts.packsDir);
   const { flow, machine, slots: specs, replies, upsell } = pack;
@@ -97,7 +135,7 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
   let s = await ports.sessions.get(input.sessionId);
   if (!s || s.state === "END") s = newSession();
   s.lang = lang;
-  const b: Brain = { cards: [], lines: [], offerAsked: 0, ...((s.meta?.brain as Partial<Brain> | undefined) ?? {}) };
+  const b: Brain = { cards: [], lines: [], offerAsked: 0, queue: [], ...((s.meta?.brain as Partial<Brain> | undefined) ?? {}) };
 
   // --- helpers ---------------------------------------------------------------------------------
   const say = (key: string, vars: Record<string, string | number> = {}) => renderReply(replies, key, lang, vars);
@@ -215,15 +253,29 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
   };
 
   // --- recovery --------------------------------------------------------------------------------
+  /** The tappable choices for a slot, from the pack's data (`options` in slots.json, or the names it lists). */
   const optionsFor = (slot: string): Option[] => {
     const spec = specs.slots[slot];
     if (!spec) return [];
     if (spec.type === "entity" || spec.type === "choice") {
       return spec.values.slice(0, 3).map((v) => ({ id: v.id, label: plainValue(spec, v.id, lang) }));
     }
-    if (spec.type === "count") return [1, 2, 3, 4].map((n) => ({ id: String(n), label: String(n) }));
-    if (spec.type === "number" && spec.allowed) return spec.allowed.slice(0, 3).map((n) => ({ id: String(n), label: String(n) }));
-    return [];
+    const list = spec.options ?? (spec.type === "count" ? [1, 2, 3, 4] : spec.type === "number" ? spec.allowed?.slice(0, 3) : undefined) ?? [];
+    return list.map((n) => ({ id: String(n), label: displayValue(spec, n, lang) }));
+  };
+
+  /** For an unusual number (a 57 inch TV, 12 tickets): the nearest sensible values. */
+  const nearOptions = (slot: string, value: string | number): Option[] => {
+    const spec = specs.slots[slot];
+    if (!spec || typeof value !== "number") return [];
+    if (spec.type === "number" && spec.allowed) {
+      return [...spec.allowed]
+        .sort((a, c) => Math.abs(a - value) - Math.abs(c - value))
+        .slice(0, 3)
+        .sort((a, c) => a - c)
+        .map((n) => ({ id: String(n), label: displayValue(spec, n, lang) }));
+    }
+    return spec.type === "count" ? optionsFor(slot) : [];
   };
 
   const showOptions = async (slot: string): Promise<TurnResult> => {
@@ -236,19 +288,57 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
     return finish(say("options"));
   };
 
-  const recovery = async (held: SlotUpdate): Promise<TurnResult> => {
-    const spec = specs.slots[held.slot];
-    const values = [held.value, ...(held.ambiguousWith ?? [])];
-    b.optionsFor = held.slot;
-    b.options = values.map((v) => ({ id: String(v), label: spec ? plainValue(spec, v, lang) : String(v) }));
-    b.expecting = held.slot;
-    s.misses++;
-    events.push({ type: "recovery.options_shown", slot: held.slot });
-    return finish(say("did_you_mean", { label: b.options[0].label }));
+  /**
+   * Ask about a value the engine is not sure of (PLAN 5.4). Policy:
+   *  - two equally likely values, or an unusual number: tappable choices;
+   *  - one low-confidence value, or a critical one (price, quantity) said with a middling score:
+   *    a yes/no question first, spoken and shown on screen;
+   *  - after two misses: tappable choices for the slot.
+   */
+  const recovery = async (h: Held): Promise<TurnResult> => {
+    const up = h.update;
+    const spec = specs.slots[up.slot];
+    b.expecting = up.slot;
+    const show = (list: Option[], reply: string) => {
+      b.optionsFor = up.slot;
+      b.options = list;
+      events.push({ type: "recovery.options_shown", slot: up.slot });
+      return finish(reply);
+    };
+
+    if (up.ambiguousWith?.length) {
+      s.misses++;
+      const list = [up.value, ...up.ambiguousWith].map((v) => ({ id: String(v), label: spec ? plainValue(spec, v, lang) : String(v) }));
+      return show(list, say("did_you_mean", { label: list[0].label }));
+    }
+    if (/unusual/.test(up.reason)) {
+      const near = nearOptions(up.slot, up.value);
+      if (near.length) {
+        s.misses++;
+        return show(near, say("options"));
+      }
+    }
+    if (s.misses >= 2) return showOptions(up.slot);
+
+    const display = spec ? plainValue(spec, up.value, lang) : String(up.value);
+    b.pending = { slot: up.slot, value: up.value, display, kind: h.kind === "critical" ? "critical" : "candidate", update: up };
+    b.optionsFor = undefined;
+    b.options = [
+      { id: "yes", label: say("yes_value", { value: display }) },
+      { id: "no", label: say("no_label") },
+    ];
+    events.push({ type: "recovery.options_shown", slot: up.slot });
+    if (h.kind === "critical" && spec) {
+      return finish(say("confirm_critical", {
+        label: spec.chip?.label?.[replyLang(lang)] ?? up.slot,
+        value: displayValue(spec, up.value, lang),
+      }));
+    }
+    return finish(say("did_you_mean", { label: display }));
   };
 
   // --- slots -----------------------------------------------------------------------------------
-  const ingest = (pendingOptionsFor?: string): { accepted: SlotUpdate[]; held: SlotUpdate | null; matched: boolean } => {
+  const ingest = (pendingOptionsFor?: string): Ingest => {
     // A recovery option the customer tapped is a confirmed answer.
     if (input.tap?.kind === "option" && pendingOptionsFor) {
       const spec = specs.slots[pendingOptionsFor];
@@ -259,23 +349,25 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
         kind: from !== undefined && from !== value ? "corrected" : "filled",
         ...(from !== undefined && from !== value ? { from } : {}), reason: "picked on screen",
       };
-      return { accepted: [update], held: null, matched: true };
+      return { accepted: [update], held: null, rest: [], matched: true, confirmed: true };
     }
     const accepted: SlotUpdate[] = [];
-    let held: SlotUpdate | null = null;
+    const heldList: Held[] = [];
     for (const up of u?.updates ?? []) {
-      if (up.confidence >= threshold && !up.ambiguousWith) accepted.push(up);
-      else held ??= up;
+      // Price and quantity said by voice with a middling score are confirmed even when they pass the threshold.
+      const needsConfirm = flow.slots[up.slot]?.critical === true && input.source === "voice" && up.confidence < criticalThreshold;
+      if (up.confidence >= threshold && !up.ambiguousWith && !needsConfirm) accepted.push(up);
+      else heldList.push({ update: up, kind: needsConfirm && up.confidence >= threshold && !up.ambiguousWith ? "critical" : "low" });
     }
-    return { accepted, held, matched: accepted.length > 0 || held !== null };
+    return { accepted, held: heldList[0] ?? null, rest: heldList.slice(1), matched: accepted.length > 0 || heldList.length > 0 };
   };
 
-  const apply = (accepted: SlotUpdate[]) => {
+  const apply = (accepted: SlotUpdate[], confirmed = false) => {
     const picked = input.tap?.kind === "option";
     const applied = applySlotUpdates(s.slots, accepted, picked ? "tap" : input.source);
     s.slots = applied.slots;
     events.push(...applied.events);
-    if (picked) for (const up of accepted) if (s.slots[up.slot]) s.slots[up.slot].confirmed = true;
+    if (picked || confirmed) for (const up of accepted) if (s.slots[up.slot]) s.slots[up.slot].confirmed = true;
     if (b.expecting && s.slots[b.expecting]) b.expecting = undefined;
   };
 
@@ -320,12 +412,17 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
   };
 
   /** What to do after slots may have changed. */
-  const afterSlots = async (r: ReturnType<typeof ingest>, pendingOptionsFor?: string): Promise<TurnResult> => {
+  const afterSlots = async (r: Ingest, pendingOptionsFor?: string): Promise<TurnResult> => {
     if (r.accepted.length) {
-      apply(r.accepted);
+      apply(r.accepted, r.confirmed);
       s.misses = 0;
     }
-    if (r.held) return recovery(r.held);
+    if (r.held) {
+      b.queue = r.rest;
+      return recovery(r.held);
+    }
+    const queued = b.queue.shift();
+    if (queued) return recovery(queued);
     const missing = missingRequired(flow.slots, s.slots);
     if (!r.matched) return miss(missing);
     void pendingOptionsFor;
@@ -408,7 +505,7 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
   // --- start -----------------------------------------------------------------------------------
   let u: Understanding | undefined = input.text
     ? understand(input.text, {
-        lang, slots: specs, dir: opts.packsDir, expecting: b.expecting, current: s.slots, sttConfidence: input.sttConfidence,
+        lang, slots: specs, dir: opts.packsDir, expecting: b.expecting, current: s.slots, sttConfidence: knownConfidence(input.sttConfidence),
       })
     : undefined;
   const tap = input.tap;
@@ -466,6 +563,37 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
     b.expecting = tap.value;
     if (s.state !== "DISCOVER") go("NEED_SLOTS");
     return finish(say(`ask_${tap.value}`));
+  }
+
+  // An open yes/no question ("Did you mean Airport?", "Passengers: 2 adults. Is that right?").
+  if (b.pending && PRE_PAY.includes(s.state)) {
+    const p = b.pending;
+    const tappedYes = tap?.kind === "option" && (tap.value === "yes" || tap.value === String(p.value));
+    const tappedNo = tap?.kind === "option" && tap.value === "no";
+    if (tappedYes || u?.intents.clearAffirm === true) {
+      b.pending = undefined;
+      return afterSlots({
+        accepted: [{ ...p.update, confidence: 1, parserConfidence: 1, reason: "confirmed by the customer" }],
+        held: null, rest: [], matched: true, confirmed: true,
+      });
+    }
+    if (tappedNo || u?.intents.clearDeny === true) {
+      b.pending = undefined;
+      s.misses++;
+      if (s.misses >= 2) return showOptions(p.slot);
+      return afterSlots({ accepted: [], held: null, rest: [], matched: true });
+    }
+    if (!u?.updates.length) {
+      // Not an answer: ask once more, then show tappable choices.
+      s.misses++;
+      if (s.misses >= 2) {
+        b.pending = undefined;
+        return showOptions(p.slot);
+      }
+      return recovery({ update: p.update, kind: p.kind === "critical" ? "critical" : "low" });
+    }
+    b.pending = undefined; // the customer gave a new value instead: handle it as usual
+    b.queue = [];
   }
 
   if (intents.includes("repeat") && b.lastReply) return finish(b.lastReply);

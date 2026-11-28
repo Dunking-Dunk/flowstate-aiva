@@ -41,14 +41,27 @@ const ChipSchema = z.object({
 const SlotSpecSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("entity"), chip: ChipSchema.optional(), values: z.array(ValueSchema).min(1) }),
   z.object({ type: z.literal("choice"), chip: ChipSchema.optional(), values: z.array(ValueSchema).min(1) }),
-  z.object({ type: z.literal("count"), chip: ChipSchema.optional(), min: z.number(), max: z.number() }),
+  z.object({
+    type: z.literal("count"),
+    chip: ChipSchema.optional(),
+    min: z.number(),
+    max: z.number(),
+    /** The values to offer as tappable choices after two misses. */
+    options: z.array(z.number()).optional(),
+  }),
   z.object({
     type: z.literal("number"),
     chip: ChipSchema.optional(),
     unit: z.string(),
     allowed: z.array(z.number()).optional(),
+    options: z.array(z.number()).optional(),
   }),
-  z.object({ type: z.literal("money"), chip: ChipSchema.optional(), min: z.number() }),
+  z.object({
+    type: z.literal("money"),
+    chip: ChipSchema.optional(),
+    min: z.number(),
+    options: z.array(z.number()).optional(),
+  }),
 ]);
 
 export const SlotsFileSchema = z.object({

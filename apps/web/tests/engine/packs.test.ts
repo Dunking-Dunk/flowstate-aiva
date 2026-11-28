@@ -8,6 +8,7 @@ const LANGS = ["en", "hi", "hinglish"] as const;
 const ALWAYS = [
   "greet", "sorry", "options", "did_you_mean", "reprompt", "staff", "upsell", "confirm",
   "need_yes", "pay", "bill", "bill_sent", "end", "results", "no_results", "price", "card_sub",
+  "confirm_critical", "yes_value", "no_label",
 ];
 
 describe.each(PACKS)("pack data: %s", (id) => {
@@ -38,7 +39,7 @@ describe.each(PACKS)("pack data: %s", (id) => {
     for (const name of Object.keys(pack.flow.slots)) expect(pack.slots.slots[name], `slot ${name}`).toBeDefined();
     const known = new Set([
       "n", "count", "item", "price", "offer", "total", "last2", "label", "smoother", "hzmax", "cheaper", "save",
-      "unit", "size", "panel", "hz", ...Object.keys(pack.slots.slots),
+      "unit", "size", "panel", "hz", "value", ...Object.keys(pack.slots.slots),
     ]);
     for (const [key, byLang] of Object.entries(pack.replies)) {
       for (const text of Object.values(byLang)) {

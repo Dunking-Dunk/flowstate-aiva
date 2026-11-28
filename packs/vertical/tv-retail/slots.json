@@ -5,6 +5,7 @@
       "type": "number",
       "unit": "inch",
       "allowed": [32, 43, 50, 55, 65, 75],
+      "options": [43, 50, 55],
       "chip": {
         "label": { "en": "Size", "hi": "साइज़", "hinglish": "Size" },
         "format": { "en": "{value} inch", "hi": "{value} इंच", "hinglish": "{value} inch" }
@@ -13,6 +14,7 @@
     "budget": {
       "type": "money",
       "min": 1000,
+      "options": [30000, 50000, 75000],
       "chip": {
         "label": { "en": "Budget", "hi": "बजट", "hinglish": "Budget" },
         "format": { "en": "up to ₹{value}", "hi": "₹{value} तक", "hinglish": "₹{value} tak" }
