@@ -17,13 +17,14 @@
     "count_noun": ["ticket", "tickets", "tickettu", "per", "peru", "perukku", "aal", "aalu", "aalunga", "aatkal", "nabar", "nabargal", "passenger", "passengers", "payani", "pasanga", "kozhandhaigal", "kuzhandhai", "periyavanga", "seat", "seats"],
     "negation": ["illa", "illai", "illaya", "venam", "vendam", "venaam", "venda", "alla", "thappu"],
     "correction_cue": ["illa", "illai", "matlab", "adhavadhu", "sorry", "wait", "actually", "appadi illa"],
+    "hold": ["oru nimisham", "porunga", "wait", "aana", "aanaa", "irunga"],
     "ordinal_1": ["mudhal", "mudhalavadhu", "mudhal onnu", "ondravadhu", "onnavadhu"],
     "ordinal_2": ["irandavadhu", "randavadhu", "rendavadhu", "irandaam", "rendaavadhu"],
     "ordinal_3": ["moondravadhu", "moonavadhu", "moonaavadhu", "moondram"]
   },
   "intents": {
     "affirm": ["aama", "aamam", "aamaam", "aamanga", "ama", "amam", "sari", "seri", "sarithaan", "sariyaa irukku", "sariya irukku", "sariyaana", "ok", "okay", "confirm", "urudhi", "thodaralam", "pannunga", "seiyunga", "kandippa", "kandippaa"],
-    "deny": ["illa", "illai", "illainga", "vendam", "venam", "venaam", "venda", "ippo vendam", "ippo venam", "cancel", "ratthu", "thappu"],
+    "deny": ["illa", "illai", "illainga", "vendam", "venam", "venaam", "venda", "ippo vendam", "ippo venam", "cancel", "ratthu", "thappu", "sari illa", "sariya illa", "sari illai", "seri illa"],
     "staff": ["staff", "manager", "oruthar", "oruthara", "yaaravadhu", "yaaravathu", "aal venum", "aala koopdunga", "help", "udhavi", "uthavi", "pesanum", "pesa vendum", "oruthar kitta pesanum"],
     "compare": ["compare", "compare pannu", "compare pannunga", "oppidu", "oppidunga", "vithyasam", "vithiyasam", "ethu nalladhu", "edhu nalladhu", "ethu nalla", "edhu best", "rendukum vithyasam"],
     "restart": ["restart", "reset", "marupadi aarambi", "marubadi aarambi", "meendum aarambi", "mudhal la irundhu", "mudhalla irundhu", "first la irundhu", "pudhusa aarambi", "pudhusa start pannu"],

@@ -27,6 +27,20 @@
     "ta": "{destination} போக {n} டிக்கெட். எந்த டிக்கெட் வேண்டும்?",
     "thanglish": "{destination} poga {n} ticket. Endha ticket venum?"
   },
+  "results_one": {
+    "en": "1 ticket to {destination}. Which ticket would you like?",
+    "hi": "{destination} के लिए 1 टिकट। कौन सा टिकट चाहिए?",
+    "hinglish": "{destination} ke liye 1 ticket. Kaunsa ticket chahiye?",
+    "ta": "{destination} போக 1 டிக்கெட். எந்த டிக்கெட் வேண்டும்?",
+    "thanglish": "{destination} poga 1 ticket. Endha ticket venum?"
+  },
+  "ask_date_time": {
+    "en": "When are you travelling?",
+    "hi": "कब जाना है?",
+    "hinglish": "Kab jaana hai?",
+    "ta": "எப்போது போக வேண்டும்?",
+    "thanglish": "Eppo ponum?"
+  },
   "no_results": {
     "en": "Sorry, I have no tickets for that right now. Please call staff.",
     "hi": "माफ़ कीजिए, अभी इसके लिए टिकट नहीं हैं। कृपया स्टाफ़ को बुलाएँ।",

@@ -185,13 +185,13 @@ describe("recovery, correction, staff and timers", () => {
 
   it("staff handoff from any step, and back", async () => {
     const { h } = setup();
-    await h.say("Airport ke liye do ticket");
+    const first = await h.say("Airport ke liye do ticket");
+    const before = first.reply.text;
     let r = await h.say("staff se baat karni hai");
     expect(r.view.banner).toBe("staff_requested");
     expect(r.view.state).toBe("BROWSE");
     expect(types(r)).toContain("handoff.requested");
-    const before = r.reply.text;
-    r = await h.tap("button", "staff_cancel");
+    r = await h.tap("button", "staff_cancel"); // back to what was last asked, not the staff line
     expect(r.view.banner).toBeUndefined();
     expect(r.view.state).toBe("BROWSE");
     expect(r.reply.text).toBe(before);

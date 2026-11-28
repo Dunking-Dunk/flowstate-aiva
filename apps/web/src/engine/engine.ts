@@ -20,6 +20,8 @@ import {
   findPhrases,
   loadLangData,
   missingRequired,
+  normaliseText,
+  tokenize,
   understand,
   type SlotUpdate,
   type Understanding,
@@ -144,7 +146,9 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
   const b: Brain = { cards: [], lines: [], offerAsked: 0, queue: [], ...((s.meta?.brain as Partial<Brain> | undefined) ?? {}) };
 
   // --- helpers ---------------------------------------------------------------------------------
-  const say = (key: string, vars: Record<string, string | number> = {}) => renderReply(replies, key, lang, vars);
+  // "1 tickets" reads badly: a template may have a `<key>_one` variant, used when the count is one.
+  const say = (key: string, vars: Record<string, string | number> = {}) =>
+    renderReply(replies, vars.n === 1 && hasReply(replies, `${key}_one`) ? `${key}_one` : key, lang, vars);
   const go = (event: string): boolean => {
     const next = nextState(machine, s.state, event);
     if (next === null) return false;
@@ -187,8 +191,9 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
   });
 
   /** Save the session and answer. */
-  const finish = async (reply: string): Promise<TurnResult> => {
-    b.lastReply = reply;
+  const finish = async (reply: string, remember = true): Promise<TurnResult> => {
+    // "Repeat" and the end of a staff call say the last real answer, not the reprompt or the staff line.
+    if (remember) b.lastReply = reply;
     if (!input.system) s.lastActivity = now();
     s.meta = { ...s.meta, brain: b };
     await ports.sessions.set(s);
@@ -487,6 +492,17 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
     return null;
   };
 
+  /** "single": a word that only one card's title has. Brand words shared by several cards pick nothing. */
+  const cardByName = (cards: Card[]): Card | undefined => {
+    const words = (t: string) => new Set(tokenize(normaliseText(t)).map((x) => x.text).filter((w) => w.length >= 3 && !/^\d+$/.test(w)));
+    const heard = words(u?.text ?? "");
+    const owners = new Map<string, Card[]>();
+    for (const c of cards) for (const w of words(`${c.title} ${c.id.replace(/[-_]/g, " ")}`)) owners.set(w, [...(owners.get(w) ?? []), c]);
+    const picked = new Set<Card>();
+    for (const w of heard) { const o = owners.get(w); if (o?.length === 1) picked.add(o[0]); }
+    return picked.size === 1 ? [...picked][0] : undefined;
+  };
+
   const compareCards = async (): Promise<TurnResult | null> => {
     const cmp = flow.catalog.compare;
     if (!cmp || b.cards.length < 2 || nextState(machine, s.state, "COMPARE") === null) return null;
@@ -564,7 +580,7 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
   // Idle clock from the kiosk. These do not count as customer activity.
   if (input.system === "idle_8s") {
     b.reprompt = true;
-    return finish(say("reprompt"));
+    return finish(say("reprompt"), false);
   }
   if (input.system === "idle_30s") {
     s.state = "IDLE";
@@ -572,6 +588,7 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
   }
 
   const pendingOptionsFor = b.optionsFor;
+  const shownOptions = b.options;
   b.options = undefined;
   b.optionsFor = undefined;
   b.reprompt = false;
@@ -581,13 +598,13 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
   if (button === TAP.staff || intents.includes("staff")) {
     b.staff = true;
     events.push({ type: "handoff.requested" });
-    return finish(say("staff"));
+    return finish(say("staff"), false);
   }
   if (button === TAP.staffCancel) {
     b.staff = false;
     return finish(b.lastReply ?? say("greet"));
   }
-  if (b.staff) return finish(b.lastReply ?? say("staff"));
+  if (b.staff) return finish(say("staff"), false);
 
   // The customer taps a detail chip to change it (before paying).
   if (tap?.kind === "chip" && PRE_PAY.includes(s.state)) {
@@ -595,7 +612,15 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
     s.cart = []; b.lines = []; b.offer = undefined; b.offerCard = undefined; b.cards = [];
     b.expecting = tap.value;
     if (s.state !== "DISCOVER") go("NEED_SLOTS");
-    return finish(say(`ask_${tap.value}`));
+    const choices = optionsFor(tap.value);
+    if (choices.length) { b.optionsFor = tap.value; b.options = choices; }
+    // A slot with no question of its own (a defaulted one such as the date) is asked with its choices.
+    return finish(hasReply(replies, `ask_${tap.value}`) ? say(`ask_${tap.value}`) : say("options"));
+  }
+
+  // A recovery option tapped while browsing, comparing or choosing is an answer for that slot, not a card.
+  if (tap?.kind === "option" && pendingOptionsFor && PRE_PAY.includes(s.state) && shownOptions?.some((o) => o.id === tap.value)) {
+    return afterSlots(ingest(pendingOptionsFor), pendingOptionsFor);
   }
 
   // An open yes/no question ("Did you mean Airport?", "Passengers: 2 adults. Is that right?").
@@ -656,6 +681,8 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
         if (intents.includes("ask_price") && b.cards[0]) {
           return finish(say("price", { item: b.cards[0].title, price: inr(b.cards[0].price ?? 0) }));
         }
+        const named = cardByName(b.cards);
+        if (named) return chooseCard(named.id);
       }
       return miss(missingRequired(flow.slots, s.slots));
     }
@@ -666,6 +693,7 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
         go("BACK");
         return finish(say("results", { ...slotVars(s.slots), count: b.cards.length }));
       }
+      if (intents.includes("compare") && b.compare) return finish(b.compare.reason ?? say("sorry"));
       const pick = ordinal();
       const list = b.compareCards ?? b.cards;
       if (pick !== null && list[pick]) return chooseCard(list[pick].id);

@@ -22,7 +22,10 @@ export function understand(
 ): Understanding {
   const data = loadLangData(opts.lang, opts.dir);
   const { text, updates, numbers } = extractSlots(input, opts.slots, data, opts);
-  const intents = detectIntents(text, data.intents, { hasSlotValues: updates.length > 0 });
+  const intents = detectIntents(text, data.intents, {
+    hasSlotValues: updates.length > 0,
+    blockers: [...(data.words.negation ?? []), ...(data.words.hold ?? [])],
+  });
 
   // "55 nahi, 50 inch" is a correction, not a refusal: when slots were filled, a bare yes or
   // no word does not count as the customer's answer to a yes/no question.

@@ -4,7 +4,7 @@ import { z } from "zod";
 import { PACKS_DIR } from "@/core/paths";
 import type { BusEvent, InputSource, SlotValue } from "@/core/types";
 import { withAliases, type LangData } from "./langdata";
-import { findPhrases, hasAny, nextTokens, prevTokens, tokenize } from "./match";
+import { findPhrases, hasAny, nextTokens, normalisePhrase, prevTokens, tokenize } from "./match";
 import { parseNumbers, type NumberSpan } from "./numbers";
 import { normaliseText } from "./text";
 
@@ -132,6 +132,11 @@ export function extractSlots(
   const toks = tokenize(text);
   const { spans } = parseNumbers(text, data.numbers);
   const negations = [...(data.words.negation ?? []), ...(data.words.correction_cue ?? [])];
+  // "not central": these words reject the value right after them, so the earlier value stays.
+  const negatesNext = (gap: string) => {
+    const last = tokenize(gap).pop();
+    return last !== undefined && (data.words.negation_next ?? []).some((w) => normalisePhrase(w).split(" ").pop() === last.text);
+  };
   const nouns = new Set(data.words.count_noun ?? []);
 
   const claimed: { start: number; end: number }[] = [];
@@ -221,7 +226,7 @@ export function extractSlots(
     const takenBack = leftover.find((a) => {
       if (a.end > c.start || a.value === c.value) return false;
       const gap = text.slice(a.end, c.start);
-      if (tokenize(gap).length > 3 || !hasAny(gap, negations)) return false;
+      if (tokenize(gap).length > 3 || !hasAny(gap, negations) || negatesNext(gap)) return false;
       if (spec.type === "number") return !spec.allowed || spec.allowed.includes(a.value);
       if (spec.type === "count") return Number.isInteger(a.value) && a.value >= spec.min && a.value <= spec.max;
       return a.value >= spec.min;
@@ -238,14 +243,19 @@ export function extractSlots(
     let list = cands.filter((c) => c.slot === slot).sort((a, b) => a.start - b.start);
     if (list.length === 0) continue;
 
-    // A later value that follows a "no" or "I mean" replaces the earlier one.
+    // A later value that follows a "no" or "I mean" replaces the earlier one ("55 nahi, 50 inch").
+    // But "airport not central" rejects the later one: the word just before it is a "not".
     for (let i = 0; i < list.length - 1; i++) {
       const a = list[i];
       const b = list[i + 1];
       const gap = text.slice(a.end, b.start);
       if (a.value !== b.value && tokenize(gap).length <= 4 && hasAny(gap, negations)) {
-        b.retracted ??= a.value;
-        list = list.filter((c) => c !== a);
+        if (negatesNext(gap)) {
+          list = list.filter((c) => c !== b);
+        } else {
+          b.retracted ??= a.value;
+          list = list.filter((c) => c !== a);
+        }
         i = -1;
       }
     }
