@@ -72,7 +72,7 @@ describe("a low-confidence value asks yes or no first (PLAN 5.4)", () => {
     let r = await h.speak("two tickets to Airport", 0.4);
     expect(r.reply.text).toBe("Did you mean Airport? Tap one below.");
     r = await h.say("yes");
-    expect(r.reply.text).toBe("Did you mean 2? Tap one below."); // the next unsure value from the same sentence
+    expect(r.reply.text).toBe("Did you mean 2 adults? Tap one below."); // the next unsure value from the same sentence
     r = await h.say("yes");
     expect(r.view.state).toBe("BROWSE");
     expect(r.view.cards[0].price ?? 0).toBeGreaterThan(0);
@@ -96,6 +96,7 @@ describe("price and quantity are confirmed (PLAN 3.3)", () => {
     const r = await h.speak("two tickets", 0.8); // passes 0.7 but is below the 0.9 critical bar
     expect(r.reply.text).toBe("Passengers: 2 adults. Is that right?");
     expect(r.view.chips.map((c) => c.slot)).not.toContain("passengers");
+    expect(r.view.options?.[0].label).toBe("Yes, 2 adults");
     const done = await h.tap("option", "yes");
     expect(done.view.state).toBe("BROWSE");
     expect(done.view.chips.find((c) => c.slot === "passengers")).toMatchObject({ value: "2 adults", confirmed: true });

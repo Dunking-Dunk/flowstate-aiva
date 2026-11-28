@@ -320,7 +320,7 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
     }
     if (s.misses >= 2) return showOptions(up.slot);
 
-    const display = spec ? plainValue(spec, up.value, lang) : String(up.value);
+    const display = spec ? displayValue(spec, up.value, lang) : String(up.value); // with its unit: "2 adults", "55 inch"
     b.pending = { slot: up.slot, value: up.value, display, kind: h.kind === "critical" ? "critical" : "candidate", update: up };
     b.optionsFor = undefined;
     b.options = [
