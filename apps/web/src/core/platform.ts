@@ -1,4 +1,8 @@
+import { createEngine } from "@/engine";
 import { appendRecord, attachJsonlLogger } from "@/modules/analytics/logger";
+import { loadCatalog } from "@/modules/catalog/catalog";
+import { SimulatedNotify } from "@/modules/notify/simulated";
+import { DemoPayment } from "@/modules/payment/demo";
 import { createRegistry } from "./builtins";
 import { loadConfig, type AppConfig } from "./config";
 import { bus } from "./events";
@@ -6,19 +10,30 @@ import { MemorySessionStore } from "./sessionStore";
 import type { FlowState, TurnInput, TurnResult } from "./types";
 
 /**
- * Composition root (server only): one session store and one set of log subscribers per
- * process. Kept on globalThis because Next.js can load a module more than once.
+ * Composition root (server only): builds the real ports and hands them to the brain.
+ * One session store, payment module and log subscriber per process, kept on globalThis
+ * because Next.js can load a module more than once.
  */
 interface Platform {
   sessions: MemorySessionStore;
+  payment: DemoPayment;
+  notify: SimulatedNotify;
   lastState: Map<string, FlowState>;
+  /** The turn in progress for each session, so one session's turns never overlap. */
+  queue: Map<string, Promise<unknown>>;
 }
 
 const holder = globalThis as typeof globalThis & { __aivaPlatform?: Platform };
 
 export function getPlatform(): Platform {
   if (!holder.__aivaPlatform) {
-    holder.__aivaPlatform = { sessions: new MemorySessionStore(), lastState: new Map() };
+    holder.__aivaPlatform = {
+      sessions: new MemorySessionStore(),
+      payment: new DemoPayment(),
+      notify: new SimulatedNotify(),
+      lastState: new Map(),
+      queue: new Map(),
+    };
     attachJsonlLogger(bus);
   }
   return holder.__aivaPlatform;
@@ -31,11 +46,43 @@ export function checkConfig(): AppConfig {
   return config;
 }
 
+function inOrder<T>(sessionId: string, work: () => Promise<T>): Promise<T> {
+  const { queue } = getPlatform();
+  const next = (queue.get(sessionId) ?? Promise.resolve()).then(work, work);
+  const settled = next.then(
+    () => {},
+    () => {},
+  );
+  queue.set(sessionId, settled);
+  void settled.then(() => {
+    if (queue.get(sessionId) === settled) queue.delete(sessionId);
+  });
+  return next;
+}
+
+/** One customer turn: run the brain with the real ports, then publish what happened. */
+export function runTurn(input: TurnInput): Promise<TurnResult> {
+  return inOrder(input.sessionId, async () => {
+    const config = checkConfig();
+    const { sessions, payment, notify } = getPlatform();
+    // A running session keeps its pack; a new config applies from the next customer.
+    const pack = (await sessions.get(input.sessionId))?.pack ?? config.activePack;
+    const engine = createEngine({
+      ports: { catalog: loadCatalog(pack), payment, notify, sessions },
+      defaultPack: pack,
+      confidenceThreshold: config.thresholds.sttConfidence,
+    });
+    const result = await engine.handleTurn(input);
+    recordTurn(input, result, config, pack);
+    return result;
+  });
+}
+
 /** Publishes a turn's events and records any new flow state for the funnel. */
-export function recordTurn(input: TurnInput, result: TurnResult, config: AppConfig): void {
+function recordTurn(input: TurnInput, result: TurnResult, config: AppConfig, pack: string): void {
   const { lastState } = getPlatform();
   const logging = config.modules["analytics.jsonl"]?.enabled !== false;
-  const ctx = { sessionId: result.sessionId, pack: config.activePack, lang: input.lang };
+  const ctx = { sessionId: result.sessionId, pack, lang: input.lang };
   const closed = result.events.some((e) => e.type === "session.closed");
 
   if (logging && !input.partial && lastState.get(ctx.sessionId) !== result.view.state) {

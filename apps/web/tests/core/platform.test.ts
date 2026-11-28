@@ -101,7 +101,9 @@ describe("POST /api/turn", () => {
     expect((await post(turn)).status).toBe(200);
     await post(turn);
     const mine = records().filter((r) => r.sessionId === "api-1");
-    expect(mine.map((r) => r.type)).toEqual(["turn.state"]);
+    expect(mine.filter((r) => r.type === "turn.state")).toHaveLength(1);
+    // Two unclear turns in a row make the engine offer tap options.
+    expect(mine.map((r) => r.type)).toContain("recovery.options_shown");
     expect(mine[0].pack).toBe("ticketing");
   });
 });

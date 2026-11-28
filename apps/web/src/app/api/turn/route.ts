@@ -1,8 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { LangSchema } from "@/core/config";
-import { checkConfig, recordTurn } from "@/core/platform";
-import { handleTurn } from "@/engine";
+import { runTurn } from "@/core/platform";
 
 export const dynamic = "force-dynamic";
 
@@ -32,10 +31,7 @@ export async function POST(req: Request) {
   }
 
   try {
-    const config = checkConfig();
-    const result = await handleTurn(input.data);
-    recordTurn(input.data, result, config);
-    return NextResponse.json(result);
+    return NextResponse.json(await runTurn(input.data));
   } catch (err) {
     // The message may name server paths, so it is logged and not sent to the screen.
     console.error("Turn failed:", err);
