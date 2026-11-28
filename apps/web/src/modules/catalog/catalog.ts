@@ -34,7 +34,7 @@ const SCORES: Record<string, (i: CatalogItem) => number> = {
   general: () => 0,
 };
 
-/** Rows of the compare table, in order. Attributes not listed here are internal. */
+/** Candidate rows of the compare table, most useful first. Other attributes are internal. */
 const COMPARE_ROWS: [attr: string, label: string, format: (v: string | number | boolean) => string][] = [
   ["size", "Screen", (v) => `${v} inch`],
   ["panel", "Panel", String],
@@ -44,6 +44,8 @@ const COMPARE_ROWS: [attr: string, label: string, format: (v: string | number | 
   ["warranty_years", "Warranty", (v) => `${v} year${v === 1 ? "" : "s"}`],
   ["validity", "Valid", String],
 ];
+
+const MAX_DIFFERENCES = 3;
 
 export const formatINR = (n: number) => `₹${n.toLocaleString("en-IN")}`;
 
@@ -91,7 +93,9 @@ export class FileCatalog implements CatalogPort {
 
     const rows = [{ label: "Price", values: found.map((i) => formatINR(i.price)) }];
     for (const [attr, label, format] of COMPARE_ROWS) {
-      if (found.every((i) => i.attrs[attr] === undefined)) continue;
+      // Price and up to three real differences: more would push the choose buttons off screen.
+      if (rows.length > MAX_DIFFERENCES) break;
+      if (new Set(found.map((i) => i.attrs[attr])).size < 2) continue;
       rows.push({ label, values: found.map((i) => (i.attrs[attr] === undefined ? "-" : format(i.attrs[attr]))) });
     }
     // The reason is spoken in the customer's language, so the brain writes it.

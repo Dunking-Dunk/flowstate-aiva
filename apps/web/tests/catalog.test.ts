@@ -57,7 +57,8 @@ describe("tv catalog", () => {
     expect(table.columns).toEqual(["Nova 55", "Kiran 55"]);
     expect(table.rows[0]).toEqual({ label: "Price", values: ["₹49,500", "₹38,490"] });
     expect(table.rows.find((r) => r.label === "Motion")?.values).toEqual(["120 Hz", "60 Hz"]);
-    expect(table.rows.some((r) => r.label === "Valid")).toBe(false);
+    // Same size on both, so no Screen row; only the first three differences follow the price.
+    expect(table.rows.map((r) => r.label)).toEqual(["Price", "Panel", "Motion", "Sound"]);
   });
 });
 
