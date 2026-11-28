@@ -27,10 +27,20 @@ export class EventBus {
     ctx: { sessionId: string; pack: string; lang: LangCode },
   ): BusEnvelope {
     const envelope = { ...event, ...ctx, ts: Date.now() } as BusEnvelope;
-    this.handlers.get(event.type)?.forEach((h) => h(envelope));
-    this.any.forEach((h) => h(envelope));
+    // A failing subscriber must not break the customer's turn or starve the others.
+    const deliver = (h: Handler) => {
+      try {
+        h(envelope);
+      } catch (err) {
+        console.error(`Event handler failed for ${event.type}:`, err);
+      }
+    };
+    this.handlers.get(event.type)?.forEach(deliver);
+    this.any.forEach(deliver);
     return envelope;
   }
 }
 
-export const bus = new EventBus();
+// One bus per process, even if Next.js loads this module more than once.
+const holder = globalThis as typeof globalThis & { __aivaBus?: EventBus };
+export const bus = (holder.__aivaBus ??= new EventBus());

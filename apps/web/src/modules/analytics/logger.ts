@@ -1,0 +1,39 @@
+import fs from "node:fs";
+import path from "node:path";
+import type { EventBus } from "@/core/events";
+import { DATA_DIR } from "@/core/paths";
+import { maskRecord, type LogRecord } from "./records";
+
+export const EVENTS_FILE = path.join(DATA_DIR, "events.jsonl");
+
+/** Appends one JSON line. A logging failure is reported, never thrown at the customer. */
+export function appendRecord(record: LogRecord, file: string = EVENTS_FILE): void {
+  try {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.appendFileSync(file, JSON.stringify(maskRecord(record)) + "\n", "utf8");
+  } catch (err) {
+    console.error(`Could not write ${file}: ${(err as Error).message}`);
+  }
+}
+
+/** Logs every bus event except live partial transcripts (noisy, and raw speech). */
+export function attachJsonlLogger(bus: EventBus, file: string = EVENTS_FILE): () => void {
+  return bus.onAny((event) => {
+    if (event.type !== "speech.partial") appendRecord(event, file);
+  });
+}
+
+/** Reads the log, skipping any half-written or damaged line. */
+export function readRecords(file: string = EVENTS_FILE): LogRecord[] {
+  if (!fs.existsSync(file)) return [];
+  const records: LogRecord[] = [];
+  for (const line of fs.readFileSync(file, "utf8").split("\n")) {
+    if (!line.trim()) continue;
+    try {
+      records.push(JSON.parse(line) as LogRecord);
+    } catch {
+      // ignore
+    }
+  }
+  return records;
+}

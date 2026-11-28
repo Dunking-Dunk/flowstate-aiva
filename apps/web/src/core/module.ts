@@ -11,6 +11,7 @@ export const ModuleManifest = z.object({
     "stt",
     "tts",
     "llm",
+    "nlu",
     "avatar",
     "catalog",
     "visual",
