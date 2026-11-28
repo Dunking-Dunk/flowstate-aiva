@@ -1,0 +1,23 @@
+{
+  "tenant": "demo",
+  "activePack": "ticketing",
+  "languages": ["en", "hinglish", "hi"],
+  "thresholds": {
+    "sttConfidence": 0.7,
+    "repromptMs": 8000,
+    "resetMs": 30000,
+    "maxQuestions": 3
+  },
+  "modules": {
+    "stt.browser": { "enabled": true },
+    "tts.browser": { "enabled": true },
+    "nlu.rules": { "enabled": true },
+    "avatar.drawn": { "enabled": true },
+    "payment.demo": { "enabled": true },
+    "notify.simulated": { "enabled": true },
+    "analytics.jsonl": { "enabled": true },
+    "stt.sarvam": { "enabled": false },
+    "tts.sarvam": { "enabled": false },
+    "nlu.llm": { "enabled": false }
+  }
+}

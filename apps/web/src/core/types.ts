@@ -1,0 +1,125 @@
+/**
+ * SHARED CONTRACT. All three parts depend on this file.
+ * Changing it needs a message to the other two members before merging.
+ * (PLAN.md section 5.6 and 13a "plug points")
+ */
+
+export type LangCode = "en" | "hi" | "hinglish" | "ta" | "thanglish";
+
+export type FlowState =
+  | "IDLE"
+  | "DISCOVER"
+  | "BROWSE"
+  | "COMPARE"
+  | "UPSELL"
+  | "CONFIRM"
+  | "PAY"
+  | "BILL"
+  | "END";
+
+export type InputSource = "voice" | "typed" | "tap";
+
+export interface SlotValue<T = unknown> {
+  value: T;
+  confidence: number; // 0..1
+  source: InputSource;
+  confirmed: boolean; // critical slots must be confirmed by voice AND on screen
+}
+
+export interface CartLine {
+  id: string;
+  label: string;
+  unitPrice: number; // INR, from the catalog only
+  qty: number;
+}
+
+export interface Session {
+  id: string;
+  pack: string;
+  lang: LangCode;
+  state: FlowState;
+  slots: Record<string, SlotValue>;
+  cart: CartLine[];
+  questionsAsked: number;
+  misses: number;
+  upsellShown: boolean;
+  startedAt: number;
+  lastActivity: number;
+}
+
+/** What the customer sends to the engine for one turn. */
+export interface TurnInput {
+  sessionId: string;
+  lang: LangCode;
+  source: InputSource;
+  text?: string; // speech transcript or typed text
+  sttConfidence?: number; // may be missing or unreliable in some browsers
+  tap?: { kind: "option" | "chip" | "button"; value: string };
+  partial?: boolean; // true for speech.partial (drives live BROWSE search)
+}
+
+export interface Card {
+  id: string;
+  title: string;
+  subtitle?: string;
+  price?: number; // from the catalog only
+  badges?: string[];
+}
+
+export interface Chip {
+  slot: string;
+  label: string;
+  value: string;
+  confirmed: boolean;
+}
+
+export interface Option {
+  id: string;
+  label: string;
+}
+
+export interface CompareTable {
+  columns: string[];
+  rows: { label: string; values: string[] }[];
+  reason?: string;
+}
+
+/** Everything the UI needs to render. The UI holds no business logic. */
+export interface ViewModel {
+  state: FlowState;
+  cards: Card[]; // up to 3
+  chips: Chip[];
+  cart: CartLine[];
+  total: number;
+  options?: Option[]; // tappable options after 2 misses
+  compare?: CompareTable;
+  banner?: "reprompt" | "reset_soon" | "staff_requested" | "demo_payment";
+  paymentQr?: string; // DEMO string only; the QR cannot take money
+}
+
+export type BusEvent =
+  | { type: "speech.partial"; text: string }
+  | { type: "slot.filled"; slot: string; value: unknown }
+  | { type: "slot.corrected"; slot: string; from: unknown; to: unknown }
+  | { type: "cart.updated"; total: number; lines: number }
+  | { type: "recovery.options_shown"; slot: string }
+  | { type: "handoff.requested" }
+  | { type: "order.created"; orderId: string; total: number }
+  | { type: "payment.success"; orderId: string }
+  | { type: "bill.sent"; channel: "whatsapp" | "email"; simulated: true }
+  | { type: "session.closed"; reason: "completed" | "timeout" | "restart" | "staff" };
+
+/** Every event on the bus carries this envelope (added by the bus, not the sender). */
+export type BusEnvelope = BusEvent & {
+  sessionId: string;
+  ts: number;
+  pack: string;
+  lang: LangCode;
+};
+
+export interface TurnResult {
+  sessionId: string;
+  reply: { text: string; lang: LangCode }; // at most 2 sentences
+  view: ViewModel;
+  events: BusEvent[];
+}

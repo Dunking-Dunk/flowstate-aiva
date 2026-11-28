@@ -1,0 +1,30 @@
+# One command: docker compose up --build   ->   http://localhost:3000
+# No .env needed. Keys below are optional; empty means "key not set" in the UI.
+services:
+  app:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    ports:
+      - "3000:3000"
+    environment:
+      HOSTNAME: 0.0.0.0
+      SARVAM_API_KEY: ${SARVAM_API_KEY:-}
+      LLM_PROVIDER: ${LLM_PROVIDER:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LIVEKIT_URL: ${LIVEKIT_URL:-}
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-}
+    volumes:
+      - ./data:/app/data
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:3000/api/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  # Tier 2 (stretch): a LiveKit agent service goes here under a profile so that
+  # plain `docker compose up` never starts it:
+  #   agent:
+  #     profiles: ["voice"]
+  #     build: ./services/agent

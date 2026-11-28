@@ -1,0 +1,25 @@
+{
+  "id": "ticketing",
+  "initial": "IDLE",
+  "maxQuestions": 3,
+  "slots": {
+    "destination": { "required": true },
+    "date_time": { "required": true, "default": "today" },
+    "passengers": { "required": true, "critical": true }
+  },
+  "states": {
+    "IDLE": { "on": { "START": "DISCOVER" } },
+    "DISCOVER": { "on": { "SLOTS_FULL": "BROWSE" } },
+    "BROWSE": { "on": { "CHOSEN": "UPSELL" } },
+    "UPSELL": { "on": { "DECIDED": "CONFIRM" } },
+    "CONFIRM": { "on": { "AFFIRM": "PAY", "DENY": "BROWSE" } },
+    "PAY": { "on": { "PAID": "BILL" } },
+    "BILL": { "on": { "DONE": "END" } },
+    "END": { "type": "final" }
+  },
+  "global": {
+    "STAFF": "handoff",
+    "RESTART": "IDLE",
+    "TIMEOUT_30S": "END"
+  }
+}

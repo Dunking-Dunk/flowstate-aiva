@@ -1,0 +1,12 @@
+**/node_modules
+**/.next
+**/*.tsbuildinfo
+.git
+.env
+.env.*
+!.env.example
+data/*
+!data/.gitkeep
+**/npm-debug.log*
+*.md
+!README.md
