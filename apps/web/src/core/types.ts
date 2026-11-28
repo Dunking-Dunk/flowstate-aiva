@@ -45,6 +45,11 @@ export interface Session {
   upsellShown: boolean;
   startedAt: number;
   lastActivity: number;
+  /**
+   * Room for per-session state the brain needs that is not part of the shared contract (for example the
+   * chosen item or the staff flag). Stores must persist it as-is and never read it; only the brain does.
+   */
+  meta?: Record<string, unknown>;
 }
 
 /** What the customer sends to the engine for one turn. */
