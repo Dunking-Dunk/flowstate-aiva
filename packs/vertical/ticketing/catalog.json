@@ -1,0 +1,13 @@
+{
+  "pack": "ticketing",
+  "demo": true,
+  "note": "Demo City Metro and Demo Heritage Fort are fictional and every price is invented. One flat demo fare for all stations, per person. The ids match what the engine and upsell.json ask for.",
+  "currency": "INR",
+  "items": [
+    { "id": "single", "label": "Single journey", "price": 40, "attrs": { "kind": "fare", "validity": "Today, one way" } },
+    { "id": "return", "label": "Return journey", "price": 75, "attrs": { "kind": "fare", "validity": "Today, both ways" } },
+    { "id": "daypass", "label": "Day pass", "price": 120, "attrs": { "kind": "fare", "validity": "Unlimited until midnight" } },
+    { "id": "addon_return", "label": "Make it a return", "price": 35, "attrs": { "kind": "addon" } },
+    { "id": "audio_guide", "label": "Heritage Fort audio guide", "price": 50, "attrs": { "kind": "addon" } }
+  ]
+}
