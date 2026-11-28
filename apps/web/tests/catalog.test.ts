@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { addToCart, cartTotal, removeFromCart } from "@/core/cart";
-import { loadCatalog } from "@/modules/catalog/catalog";
+import { FileCatalog, loadCatalog } from "@/modules/catalog/catalog";
 import { CatalogFileSchema } from "@/modules/catalog/schema";
 
 const packs = path.resolve(__dirname, "../../../packs");
@@ -61,6 +61,17 @@ describe("tv catalog", () => {
   });
 });
 
+describe("stock", () => {
+  it("hides an out-of-stock item from search and get", async () => {
+    const catalog = new FileCatalog({
+      pack: "tv-retail", demo: true, note: "x", currency: "INR",
+      items: [{ id: "addon_mount", label: "Mount", price: 1, attrs: { kind: "addon", stock: false } }],
+    });
+    expect(await catalog.get("addon_mount")).toBeNull();
+    expect(await catalog.search({ filters: { kind: "addon" } })).toEqual([]);
+  });
+});
+
 describe("cart", () => {
   it("adds, merges, removes and totals using catalog prices", async () => {
     const fare = (await tickets.get("single"))!;
@@ -97,11 +108,11 @@ describe("catalog files and CSV import", () => {
     const out = path.join(dir, "vertical", "tv-retail", "catalog.json");
     run('id,label,price,size,stock,panel\r\ntv-1,"Test, ""One""",999,55,true,\r\n', out);
     const item = await loadCatalog("tv-retail", dir).get("tv-1");
-    expect(item).toEqual({ id: "tv-1", label: 'Test, "One"', price: 999, attrs: { size: 55, stock: true, pack: "tv-retail" } });
+    expect(item).toEqual({ id: "tv-1", label: 'Test, "One"', price: 999, attrs: { size: 55, stock: true, kind: "tv", pack: "tv-retail" } });
   });
 
   it("refuses bad rows and does not write a file", () => {
-    for (const csv of ["id,label\nx,y", "id,label,price\nx,y,12.5", "id,label,price\nx,y,1\nx,z,2"]) {
+    for (const csv of ["id,label\nx,y", "id,label,price\nx,y,12.5", "id,label,price\nx,y,1\nx,z,2", "id,label,price,kind\nx,y,1,fare"]) {
       const out = path.join(dir, "bad.json");
       expect(() => run(csv, out)).toThrow();
       expect(fs.existsSync(out)).toBe(false);

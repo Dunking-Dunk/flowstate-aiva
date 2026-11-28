@@ -81,6 +81,19 @@ describe("whole purchases through /api/turn", () => {
     expect(r.view.banner).toBe("staff_requested");
   });
 
+  it("shortens a long message, and does not count a timeout as reaching the greeting", async () => {
+    await turn("gone", "Two tickets to Central " + "please ".repeat(100));
+    const res = await POST(
+      new Request("http://x/api/turn", {
+        method: "POST",
+        body: JSON.stringify({ sessionId: "gone", lang: "en", source: "tap", system: "idle_30s" }),
+      }),
+    );
+    expect(res.status).toBe(200);
+    const states = log().filter((e) => e.sessionId === "gone" && e.type === "turn.state").map((e) => e.state);
+    expect(states).toEqual(["BROWSE"]);
+  });
+
   it("keeps a running session on its pack and gives the next one the new pack", async () => {
     await turn("old", "Two tickets to Central");
     usePack("tv-retail");

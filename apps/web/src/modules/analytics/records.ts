@@ -2,7 +2,9 @@ import type { BusEnvelope, FlowState, LangCode } from "@/core/types";
 
 /** One line of data/events.jsonl. The admin dashboard (task 2.8) reads these. */
 export interface TurnStateRecord {
-  type: "turn.state"; // written when a session reaches a new flow state; drives the funnel
+  // Written when a turn ends in a new state. One turn can pass through several, so the funnel
+  // must count every earlier step as reached too.
+  type: "turn.state";
   sessionId: string;
   ts: number;
   pack: string;
@@ -36,12 +38,17 @@ function maskValue(v: unknown): unknown {
   return v;
 }
 
-/** Removes phone numbers before anything is written. Phone slots are hidden whatever their length. */
+/**
+ * Removes phone numbers before anything is written. Phone slots are hidden whatever their length;
+ * a numeric budget is money, however many digits it has.
+ */
 export function maskRecord(record: LogRecord): LogRecord {
   const out: Record<string, unknown> = { ...record };
   const isPhone = typeof out.slot === "string" && /phone|mobile/i.test(out.slot);
   for (const key of PAYLOAD_KEYS) {
-    if (key in out) out[key] = isPhone ? "[hidden]" : maskValue(out[key]);
+    if (!(key in out)) continue;
+    if (out.slot === "budget" && typeof out[key] === "number") continue;
+    out[key] = isPhone ? "[hidden]" : maskValue(out[key]);
   }
   return out as unknown as LogRecord;
 }

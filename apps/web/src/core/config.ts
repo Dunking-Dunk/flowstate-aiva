@@ -67,6 +67,8 @@ export function parseConfig(raw: unknown, source: string): AppConfig {
 export function loadConfig(
   configPath: string = TENANT_CONFIG,
   overridePath: string = path.join(DATA_DIR, "config.override.json"),
+  /** Extra checks (the module registry) that an override must also pass. Throws when wrong. */
+  validate: (config: AppConfig) => void = () => {},
 ): AppConfig {
   let base: unknown;
   try {
@@ -75,9 +77,12 @@ export function loadConfig(
     throw new ConfigError(`Cannot read ${configPath}: ${(err as Error).message}`);
   }
   const config = parseConfig(base, configPath);
+  validate(config);
   if (!fs.existsSync(overridePath)) return config;
   try {
-    return parseConfig(deepMerge(base, readJson(overridePath)), overridePath);
+    const merged = parseConfig(deepMerge(base, readJson(overridePath)), overridePath);
+    validate(merged);
+    return merged;
   } catch (err) {
     // A broken override must not take the kiosk down: keep the committed config.
     console.error(`Ignoring override: ${(err as Error).message}`);

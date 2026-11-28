@@ -43,6 +43,16 @@ describe("config", () => {
   });
 });
 
+describe("override with bad modules", () => {
+  it("falls back to the committed config", () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const override = tempFile('{"activePack":"tv-retail","modules":{"stt.magic":{"enabled":true}}}');
+    const registry = createRegistry();
+    expect(loadConfig(repoConfig, override, (c) => void registry.resolve(c)).activePack).toBe("ticketing");
+    log.mockRestore();
+  });
+});
+
 describe("module registry", () => {
   const withModules = (modules: AppConfig["modules"]): AppConfig => ({ ...base(), modules });
 

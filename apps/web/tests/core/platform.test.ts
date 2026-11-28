@@ -44,6 +44,7 @@ describe("event log", () => {
     expect(mask("note", 9876543210)).toBe("xxxxxxxx10");
     expect(mask("phone", "1234")).toBe("[hidden]");
     expect(mask("budget", 50000)).toBe(50000);
+    expect(mask("budget", 1000000)).toBe(1000000);
   });
 
   it("writes bus events but not partial speech, and survives a failing subscriber", () => {

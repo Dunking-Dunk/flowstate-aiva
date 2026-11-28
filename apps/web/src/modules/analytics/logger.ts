@@ -17,9 +17,13 @@ export function appendRecord(record: LogRecord, file: string = EVENTS_FILE): voi
 }
 
 /** Logs every bus event except live partial transcripts (noisy, and raw speech). */
-export function attachJsonlLogger(bus: EventBus, file: string = EVENTS_FILE): () => void {
+export function attachJsonlLogger(
+  bus: EventBus,
+  file: string = EVENTS_FILE,
+  enabled: () => boolean = () => true,
+): () => void {
   return bus.onAny((event) => {
-    if (event.type !== "speech.partial") appendRecord(event, file);
+    if (enabled() && event.type !== "speech.partial") appendRecord(event, file);
   });
 }
 

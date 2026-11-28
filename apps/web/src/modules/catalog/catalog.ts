@@ -15,7 +15,7 @@ import { CatalogFileSchema, type CatalogFile } from "./schema";
  *  - `filters.use_case` (TVs) only changes the order, it never hides items.
  *  - any other filter must equal the item's attribute (`size`, `kind`, `pack`...).
  *  - without a `kind` filter only things to buy are returned, not add-ons.
- *  - out-of-stock items are left out.
+ *  - out-of-stock items are left out here and by get(), so they cannot be offered or chosen.
  * Ranking follows the customer's need and price only, and the cheapest match is always among
  * the results, so a cheaper option can be shown (PLAN 3.5).
  */
@@ -80,7 +80,7 @@ export class FileCatalog implements CatalogPort {
   }
 
   async get(id: string): Promise<CatalogItem | null> {
-    const item = this.items.find((i) => i.id === id);
+    const item = this.items.find((i) => i.id === id && i.attrs.stock !== false);
     return item ? structuredClone(item) : null;
   }
 

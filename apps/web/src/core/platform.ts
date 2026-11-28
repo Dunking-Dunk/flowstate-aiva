@@ -1,4 +1,4 @@
-import { createEngine } from "@/engine";
+import { createEngine, loadPack } from "@/engine";
 import { appendRecord, attachJsonlLogger } from "@/modules/analytics/logger";
 import { loadCatalog } from "@/modules/catalog/catalog";
 import { SimulatedNotify } from "@/modules/notify/simulated";
@@ -19,6 +19,8 @@ interface Platform {
   payment: DemoPayment;
   notify: SimulatedNotify;
   lastState: Map<string, FlowState>;
+  /** Whether the JSONL log is switched on; the bus itself always delivers. */
+  logging: boolean;
   /** The turn in progress for each session, so one session's turns never overlap. */
   queue: Map<string, Promise<unknown>>;
 }
@@ -32,17 +34,25 @@ export function getPlatform(): Platform {
       payment: new DemoPayment(),
       notify: new SimulatedNotify(),
       lastState: new Map(),
+      logging: true,
       queue: new Map(),
     };
-    attachJsonlLogger(bus);
+    attachJsonlLogger(bus, undefined, () => holder.__aivaPlatform!.logging);
   }
   return holder.__aivaPlatform;
 }
 
 /** Loads and checks the whole configuration; throws ConfigError when it is wrong. */
 export function checkConfig(): AppConfig {
-  const config = loadConfig();
-  createRegistry().resolve(config);
+  const registry = createRegistry();
+  return loadConfig(undefined, undefined, (config) => void registry.resolve(config));
+}
+
+/** For the health check: also proves the active pack's data loads, so turns can succeed. */
+export function checkReady(): AppConfig {
+  const config = checkConfig();
+  loadPack(config.activePack);
+  loadCatalog(config.activePack);
   return config;
 }
 
@@ -80,19 +90,20 @@ export function runTurn(input: TurnInput): Promise<TurnResult> {
 
 /** Publishes a turn's events and records any new flow state for the funnel. */
 function recordTurn(input: TurnInput, result: TurnResult, config: AppConfig, pack: string): void {
-  const { lastState } = getPlatform();
+  const platform = getPlatform();
+  const { lastState } = platform;
   const logging = config.modules["analytics.jsonl"]?.enabled !== false;
+  platform.logging = logging;
   const ctx = { sessionId: result.sessionId, pack, lang: input.lang };
-  const closed = result.events.some((e) => e.type === "session.closed");
+  const close = result.events.find((e) => e.type === "session.closed");
+  const abandoned = close?.type === "session.closed" && (close.reason === "timeout" || close.reason === "restart");
 
-  if (logging && !input.partial && lastState.get(ctx.sessionId) !== result.view.state) {
+  if (logging && !input.partial && !abandoned && lastState.get(ctx.sessionId) !== result.view.state) {
     lastState.set(ctx.sessionId, result.view.state);
     appendRecord({ type: "turn.state", ...ctx, ts: Date.now(), state: result.view.state });
     // Abandoned sessions never close; drop the oldest so the map cannot grow forever.
     if (lastState.size > 1000) lastState.delete(lastState.keys().next().value!);
   }
-  for (const event of result.events) {
-    if (logging) bus.emit(event, ctx);
-  }
-  if (closed) lastState.delete(ctx.sessionId);
+  for (const event of result.events) bus.emit(event, ctx);
+  if (close) lastState.delete(ctx.sessionId);
 }

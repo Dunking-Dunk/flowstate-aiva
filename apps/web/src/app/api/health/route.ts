@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { checkConfig } from "@/core/platform";
+import { checkReady } from "@/core/platform";
 
 export const dynamic = "force-dynamic";
 
@@ -12,7 +12,7 @@ export async function GET() {
     livekit: set("LIVEKIT_URL") && set("LIVEKIT_API_KEY") && set("LIVEKIT_API_SECRET"),
   };
   try {
-    return NextResponse.json({ ok: true, activePack: checkConfig().activePack, keys });
+    return NextResponse.json({ ok: true, activePack: checkReady().activePack, keys });
   } catch (err) {
     console.error(err);
     return NextResponse.json({ ok: false, error: "config_invalid", keys }, { status: 500 });

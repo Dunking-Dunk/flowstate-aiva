@@ -1,5 +1,6 @@
 // Turns a CSV file into packs/vertical/<pack>/catalog.json (task 1.7).
-// Columns: id,label,price plus any attribute columns (size, panel, destination...).
+// Columns: id,label,price plus any attribute columns (size, panel, hz...).
+// "kind" is fare/tv (the default for the pack) or addon; the engine searches by it.
 // Empty cells are skipped; numbers and true/false keep their type.
 //
 // Usage: node scripts/import-catalog.mjs <ticketing|tv-retail> <file.csv> [--force] [--out <file>]
@@ -64,6 +65,9 @@ const items = rows.map((cells, n) => {
   const attrs = Object.fromEntries(
     Object.entries(rest).filter(([, v]) => v !== "").map(([k, v]) => [k, value(v)]),
   );
+  const sold = pack === "ticketing" ? "fare" : "tv";
+  attrs.kind ??= sold;
+  if (attrs.kind !== sold && attrs.kind !== "addon") fail(`${line}: kind "${attrs.kind}" must be "${sold}" or "addon".`);
   return { id, label, price: Number(price), attrs };
 });
 if (!items.length) fail("The CSV has no items.");
