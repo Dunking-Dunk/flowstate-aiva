@@ -96,7 +96,8 @@ The dashboard has **no login**: protect it before putting the app on a public ad
 | Rule-based understanding, conversation flow, catalog search and compare, cart, staff handoff, event log, dashboard | Payment (the QR is plain text and cannot be paid), WhatsApp receipt | Sarvam speech, LLM, LiveKit voice agent, avatar video, Tamil and Thanglish, real payments |
 
 - **No keys are used by any feature today.** `.env.example` lists the keys the planned features will
-  need; `/api/health` only reports whether each is set.
+  need. `/api/health` and the dashboard show each keyed feature as off, "key not set" or "not
+  available"; key values are never returned.
 - Speech in and out is the browser's own. The browser may send audio to its maker. We store no audio.
 - Sessions are kept in memory and cleared on restart. `data/events.jsonl` records steps and events,
   with phone numbers masked.

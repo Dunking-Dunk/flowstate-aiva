@@ -20,6 +20,7 @@ export const ModuleManifest = z.object({
     "billing",
     "notification",
     "analytics",
+    "agent",
   ]),
   dependsOn: z.array(z.string()).default([]),
 });

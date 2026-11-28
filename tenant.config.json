@@ -18,6 +18,8 @@
     "analytics.jsonl": { "enabled": true },
     "stt.sarvam": { "enabled": false },
     "tts.sarvam": { "enabled": false },
-    "nlu.llm": { "enabled": false }
+    "nlu.llm": { "enabled": "auto" },
+    "agent.livekit": { "enabled": "auto" },
+    "avatar.vendor": { "enabled": "auto" }
   }
 }

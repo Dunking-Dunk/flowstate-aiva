@@ -1,0 +1,102 @@
+import type { AppConfig } from "./config";
+
+/**
+ * Provider resolver (PLAN 4.7, task 3.4): which tier is active and the state of each keyed
+ * feature, from the keys that are set and the module toggles. Pure, and it never returns a
+ * key value. Server-side only.
+ */
+
+export type CapabilityStatus =
+  | "ok" // keys set and the feature can run
+  | "key_not_set" // asked for, or half configured, but keys are missing
+  | "disabled" // switched off, or not asked for
+  | "unavailable"; // keys set, but the feature is not built or not reachable
+
+export type CapabilityName = "agent" | "stt" | "tts" | "nlu" | "avatar";
+
+export interface Capability {
+  status: CapabilityStatus;
+  using: string; // what actually serves the customer right now
+}
+
+export interface Modes {
+  tier: 0 | 1;
+  capabilities: Record<CapabilityName, Capability>;
+  notices: string[];
+}
+
+/** What this build can really do. Flip each as the feature is wired in. */
+export interface Runtime {
+  agentReachable: boolean; // LiveKit voice agent (Part 4)
+  llmWired: boolean; // language-model understanding (T1.8)
+  avatarWired: boolean; // vendor avatar (Part 4)
+}
+
+export const RUNTIME: Runtime = { agentReachable: false, llmWired: false, avatarWired: false };
+
+type Env = Record<string, string | undefined>;
+type Toggle = boolean | "auto";
+
+const KEYS = {
+  livekit: ["LIVEKIT_URL", "LIVEKIT_API_KEY", "LIVEKIT_API_SECRET"],
+  sarvam: ["SARVAM_API_KEY"],
+  llm: ["LLM_PROVIDER", "LLM_API_KEY", "LLM_MODEL"],
+  avatar: ["AVATAR_PROVIDER", "AVATAR_API_KEY"],
+};
+
+const NAMES: Record<CapabilityName, string> = {
+  agent: "Live voice",
+  stt: "Speech in",
+  tts: "Voice out",
+  nlu: "Language model",
+  avatar: "Avatar video",
+};
+
+// Compose passes empty strings for unset keys, so blank counts as not set.
+const isSet = (env: Env, name: string) => Boolean(env[name]?.trim());
+export const hasAll = (env: Env, group: keyof typeof KEYS) => KEYS[group].every((k) => isSet(env, k));
+const hasAny = (env: Env, group: keyof typeof KEYS) => KEYS[group].some((k) => isSet(env, k));
+
+const toggle = (config: AppConfig, id: string): Toggle => config.modules[id]?.enabled ?? "auto";
+
+function status(mode: Toggle, complete: boolean, partial: boolean, runs: boolean): CapabilityStatus {
+  if (mode === false) return "disabled";
+  if (!complete) return mode === true || partial ? "key_not_set" : "disabled";
+  return runs ? "ok" : "unavailable";
+}
+
+export function resolveModes(env: Env, config: AppConfig, runtime: Runtime = RUNTIME): Modes {
+  const agent = status(
+    toggle(config, "agent.livekit"),
+    hasAll(env, "livekit") && hasAll(env, "sarvam"),
+    hasAny(env, "livekit") || hasAny(env, "sarvam"),
+    runtime.agentReachable,
+  );
+  const live = agent === "ok";
+  const nlu = status(toggle(config, "nlu.llm"), hasAll(env, "llm"), hasAny(env, "llm"), runtime.llmWired);
+  // The vendor avatar rides on the live voice session, so it cannot run without it.
+  const avatar = status(
+    toggle(config, "avatar.vendor"),
+    hasAll(env, "avatar"),
+    hasAny(env, "avatar"),
+    live && runtime.avatarWired,
+  );
+
+  const capabilities: Record<CapabilityName, Capability> = {
+    agent: { status: agent, using: live ? "LiveKit agent" : "browser voice session" },
+    stt: { status: agent, using: live ? "Sarvam" : "browser speech" },
+    tts: { status: agent, using: live ? "Sarvam" : "browser voice" },
+    nlu: { status: nlu, using: nlu === "ok" ? "rules, then language model" : "rules" },
+    avatar: { status: avatar, using: avatar === "ok" ? "vendor avatar" : "drawn avatar" },
+  };
+
+  // Speech in and out follow the agent, so one notice covers all three.
+  const notices = (["agent", "nlu", "avatar"] as const).flatMap((name) => {
+    const c = capabilities[name];
+    if (c.status === "key_not_set") return [`${NAMES[name]}: key not set. Using ${c.using}.`];
+    if (c.status === "unavailable") return [`${NAMES[name]}: keys set but not available. Using ${c.using}.`];
+    return [];
+  });
+
+  return { tier: live ? 1 : 0, capabilities, notices };
+}

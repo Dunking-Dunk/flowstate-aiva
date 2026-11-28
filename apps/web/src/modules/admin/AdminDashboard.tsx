@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type { AppConfig } from "@/core/config";
+import type { CapabilityName, CapabilityStatus, Modes } from "@/core/modes";
 import type { LangCode } from "@/core/types";
 import { FUNNEL_STEPS, type Outcome, type Stats } from "./stats";
 
@@ -151,7 +152,20 @@ function Languages({ stats }: { stats: Stats }) {
 /** The kiosk screens still use these built-in timers; see the note under the settings. */
 const KIOSK_TIMERS = { repromptMs: 8_000, resetMs: 30_000 };
 
-function Settings({ config }: { config: AppConfig }) {
+const FEATURES: [CapabilityName, string][] = [
+  ["agent", "Live voice"],
+  ["nlu", "Language model"],
+  ["avatar", "Avatar"],
+];
+
+const STATUS: Record<CapabilityStatus, string> = {
+  ok: "on",
+  key_not_set: "key not set",
+  disabled: "off",
+  unavailable: "not available",
+};
+
+function Settings({ config, modes }: { config: AppConfig; modes?: Modes }) {
   const unapplied =
     config.thresholds.repromptMs !== KIOSK_TIMERS.repromptMs || config.thresholds.resetMs !== KIOSK_TIMERS.resetMs;
   const rows: [string, string][] = [
@@ -160,6 +174,10 @@ function Settings({ config }: { config: AppConfig }) {
     ["Ask again after", `${KIOSK_TIMERS.repromptMs / 1000} s of silence`],
     ["Clear session after", `${KIOSK_TIMERS.resetMs / 1000} s of silence`],
     ["Event log", config.modules["analytics.jsonl"]?.enabled === false ? "Off" : "On"],
+    ...FEATURES.flatMap(([name, label]): [string, string][] => {
+      const c = modes?.capabilities[name];
+      return c ? [[label, `Using ${c.using} (${STATUS[c.status]})`]] : [];
+    }),
   ];
   return (
     <Card
@@ -222,11 +240,13 @@ function Sessions({ stats }: { stats: Stats }) {
 export default function AdminDashboard({
   stats,
   config,
+  modes,
   configError,
   pack,
 }: {
   stats: Stats;
   config?: AppConfig;
+  modes?: Modes;
   configError?: string;
   pack?: string;
 }) {
@@ -329,7 +349,7 @@ export default function AdminDashboard({
               )}
             </Card>
           )}
-          {config && <Settings config={config} />}
+          {config && <Settings config={config} modes={modes} />}
         </div>
 
         {stats.sessions > 0 && <Sessions stats={stats} />}
