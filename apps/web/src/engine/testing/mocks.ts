@@ -37,10 +37,12 @@ export const MOCK_ITEMS: CatalogItem[] = [
   { id: "single", label: "Single journey", price: 40, attrs: { pack: "ticketing", kind: "fare" } },
   { id: "return", label: "Return journey", price: 75, attrs: { pack: "ticketing", kind: "fare" } },
   { id: "daypass", label: "Day pass", price: 120, attrs: { pack: "ticketing", kind: "fare" } },
-  { id: "nova50", label: "Nova 50", price: 48000, attrs: { pack: "tv-retail", size: 50, panel: "QLED", hz: 120 } },
-  { id: "vista50", label: "Vista 50", price: 42000, attrs: { pack: "tv-retail", size: 50, panel: "LED", hz: 60 } },
-  { id: "nova55", label: "Nova 55", price: 49500, attrs: { pack: "tv-retail", size: 55, panel: "QLED", hz: 120 } },
-  { id: "aura55", label: "Aura 55", price: 46000, attrs: { pack: "tv-retail", size: 55, panel: "LED", hz: 60 } },
+  { id: "addon_return", label: "Make it a return", price: 35, attrs: { pack: "ticketing", kind: "addon" } },
+  { id: "nova50", label: "Nova 50", price: 48000, attrs: { pack: "tv-retail", kind: "tv", size: 50, panel: "QLED", hz: 120 } },
+  { id: "vista50", label: "Vista 50", price: 42000, attrs: { pack: "tv-retail", kind: "tv", size: 50, panel: "LED", hz: 60 } },
+  { id: "nova55", label: "Nova 55", price: 49500, attrs: { pack: "tv-retail", kind: "tv", size: 55, panel: "QLED", hz: 120 } },
+  { id: "aura55", label: "Aura 55", price: 46000, attrs: { pack: "tv-retail", kind: "tv", size: 55, panel: "LED", hz: 60 } },
+  { id: "addon_mount", label: "Add a wall mount", price: 1499, attrs: { pack: "tv-retail", kind: "addon" } },
 ];
 
 export class MockCatalog implements CatalogPort {

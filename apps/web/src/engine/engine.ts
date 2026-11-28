@@ -1,0 +1,586 @@
+import type { Ports } from "@/core/ports";
+import { TAP, phoneFromTap } from "@/core/taps";
+import type {
+  BusEvent,
+  Card,
+  CartLine,
+  CompareTable,
+  FlowState,
+  Option,
+  Session,
+  SlotValue,
+  TurnInput,
+  TurnResult,
+  ViewModel,
+} from "@/core/types";
+import { nextState } from "@/flow";
+import {
+  applySlotUpdates,
+  findPhrases,
+  loadLangData,
+  missingRequired,
+  understand,
+  type SlotUpdate,
+  type Understanding,
+} from "@/nlu";
+import { loadPack } from "./pack";
+import { hasReply, inr, renderReply } from "./replies";
+import { chipsFor, plainValue } from "./view";
+
+/**
+ * The brain (PLAN 5.4, task 1.4): one function per turn. It understands what the customer said
+ * (src/nlu), asks the pack's flow machine where to go next (src/flow), talks to the platform only
+ * through ports (core/ports.ts), and answers with reply text from the pack's templates plus a view
+ * model. It holds no pack-specific logic: names, prices, questions and steps all come from data.
+ *
+ * Rules it enforces: prices only from the catalog; at most `maxQuestions` questions; slots already
+ * filled are never asked again; low confidence or ambiguity asks "did you mean?" and shows tappable
+ * options (after two misses too); only a clear yes pays; one add-on, never repeated; staff handoff
+ * from anywhere; replies of at most two sentences.
+ */
+export interface EngineOptions {
+  ports: Ports;
+  /** The pack every new session starts with (tenant.config.json `activePack`). */
+  defaultPack: string;
+  packsDir?: string;
+  now?: () => number;
+  newOrderId?: () => string;
+  /** Below this a slot value is not accepted without the customer picking it. Default 0.7. */
+  confidenceThreshold?: number;
+}
+
+export interface Engine {
+  handleTurn(input: TurnInput): Promise<TurnResult>;
+}
+
+export function createEngine(opts: EngineOptions): Engine {
+  return { handleTurn: (input) => runTurn(opts, input) };
+}
+
+/** Per-session brain state, kept in `session.meta.brain` (outside the shared contract). */
+interface Brain {
+  expecting?: string;
+  optionsFor?: string;
+  options?: Option[];
+  cards: Card[];
+  compare?: CompareTable;
+  compareCards?: Card[];
+  lines: { id: string; perUnit: boolean }[];
+  offer?: { id: string; perUnit: boolean };
+  offerCard?: Card;
+  offerAsked: number;
+  orderId?: string;
+  qr?: string;
+  staff?: boolean;
+  lastReply?: string;
+  reprompt?: boolean;
+}
+
+const PRE_PAY: FlowState[] = ["DISCOVER", "BROWSE", "COMPARE", "UPSELL", "CONFIRM"];
+const NUMERIC = new Set(["count", "number", "money"]);
+
+async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResult> {
+  const { ports } = opts;
+  const threshold = opts.confidenceThreshold ?? 0.7;
+  const now = opts.now ?? Date.now;
+  const pack = loadPack(opts.defaultPack, opts.packsDir);
+  const { flow, machine, slots: specs, replies, upsell } = pack;
+  const lang = input.lang;
+  const data = loadLangData(lang, opts.packsDir);
+  const events: BusEvent[] = [];
+
+  const newSession = (): Session => ({
+    id: input.sessionId, pack: pack.id, lang, state: flow.initial as FlowState, slots: {}, cart: [],
+    questionsAsked: 0, misses: 0, upsellShown: false, startedAt: now(), lastActivity: now(),
+  });
+
+  let s = await ports.sessions.get(input.sessionId);
+  if (!s || s.state === "END") s = newSession();
+  s.lang = lang;
+  const b: Brain = { cards: [], lines: [], offerAsked: 0, ...((s.meta?.brain as Partial<Brain> | undefined) ?? {}) };
+
+  // --- helpers ---------------------------------------------------------------------------------
+  const say = (key: string, vars: Record<string, string | number> = {}) => renderReply(replies, key, lang, vars);
+  const go = (event: string): boolean => {
+    const next = nextState(machine, s.state, event);
+    if (next === null) return false;
+    s.state = next as FlowState;
+    return true;
+  };
+  const total = () => s.cart.reduce((n, l) => n + l.unitPrice * l.qty, 0);
+  const qtyOf = (slots: Record<string, SlotValue>) =>
+    flow.catalog.quantityFrom ? Math.max(1, Number(slots[flow.catalog.quantityFrom]?.value ?? 1)) : 1;
+  const slotVars = (slots: Record<string, SlotValue>): Record<string, string | number> => {
+    const vars: Record<string, string | number> = { n: qtyOf(slots) };
+    for (const [name, spec] of Object.entries(specs.slots)) {
+      const v = slots[name]?.value;
+      if (v !== undefined) vars[name] = plainValue(spec, v as string | number, lang);
+    }
+    return vars;
+  };
+  const when = (cond: Record<string, string[]> | undefined, slots: Record<string, SlotValue>) =>
+    Object.entries(cond ?? {}).every(([slot, list]) => list.includes(String(slots[slot]?.value)));
+
+  const view = (extra: Partial<ViewModel> = {}): ViewModel => ({
+    state: s.state,
+    cards:
+      s.state === "BROWSE" ? b.cards
+      : s.state === "COMPARE" ? (b.compareCards ?? b.cards)
+      : s.state === "UPSELL" ? (b.offerCard ? [b.offerCard] : [])
+      : [],
+    chips: chipsFor(specs, s.slots, lang),
+    cart: s.cart,
+    total: total(),
+    options: b.options?.length ? b.options : undefined,
+    compare: s.state === "COMPARE" ? b.compare : undefined,
+    banner: b.staff ? "staff_requested" : b.reprompt ? "reprompt" : s.state === "PAY" ? "demo_payment" : undefined,
+    paymentQr: s.state === "PAY" ? b.qr : undefined,
+    ...extra,
+  });
+
+  const result = (reply: string, v: ViewModel): TurnResult => ({
+    sessionId: input.sessionId, reply: { text: reply, lang }, view: v, events,
+  });
+
+  /** Save the session and answer. */
+  const finish = async (reply: string): Promise<TurnResult> => {
+    b.lastReply = reply;
+    if (!input.system) s.lastActivity = now();
+    s.meta = { ...s.meta, brain: b };
+    await ports.sessions.set(s);
+    return result(reply, view());
+  };
+
+  /** End the session now: wipe its data and say goodbye (or greet the next customer). */
+  const close = async (reason: "completed" | "timeout" | "restart" | "staff", reply: string, greet = false) => {
+    events.push({ type: "session.closed", reason });
+    await ports.sessions.delete(input.sessionId);
+    const v: ViewModel = greet ? { state: "IDLE", cards: [], chips: [], cart: [], total: 0 } : view();
+    return result(reply, v);
+  };
+
+  // --- catalog ---------------------------------------------------------------------------------
+  const toCard = (item: { id: string; label: string; price: number; attrs: Record<string, string | number | boolean> }, i: number, slots: Record<string, SlotValue>): Card => {
+    const n = qtyOf(slots);
+    const badges: string[] = [];
+    if (i === 0 && hasReply(replies, "badge_best")) badges.push(say("badge_best"));
+    for (const bd of flow.catalog.badges) {
+      if (when(bd.when, slots) && Number(item.attrs[bd.attr] ?? 0) >= bd.atLeast && hasReply(replies, bd.reply)) {
+        badges.push(say(bd.reply));
+      }
+    }
+    return {
+      id: item.id, title: item.label,
+      subtitle: say("card_sub", { ...item.attrs, unit: inr(item.price), n, price: inr(item.price * n) }),
+      price: item.price * n, badges,
+    };
+  };
+
+  const searchCards = async (slots: Record<string, SlotValue>): Promise<Card[]> => {
+    const filters: Record<string, string | number | boolean> = { pack: pack.id, kind: flow.catalog.kind };
+    for (const [k, v] of Object.entries(flow.catalog.filters)) {
+      if (typeof v === "string" && v.startsWith("$")) {
+        const val = slots[v.slice(1)]?.value;
+        if (val !== undefined) filters[k] = val as string | number;
+      } else {
+        filters[k] = v;
+      }
+    }
+    const items = await ports.catalog.search({ filters, limit: 10 });
+    const rank = flow.catalog.rank;
+    const byMotion = rank && when(rank.when, slots);
+    items.sort((a, c) => (byMotion ? Number(c.attrs[rank.highest] ?? 0) - Number(a.attrs[rank.highest] ?? 0) : 0) || a.price - c.price);
+    return items.slice(0, 3).map((it, i) => toCard(it, i, slots));
+  };
+
+  const rebuildCart = async () => {
+    const lines: CartLine[] = [];
+    for (const l of b.lines) {
+      const item = await ports.catalog.get(l.id);
+      if (item) lines.push({ id: item.id, label: item.label, unitPrice: item.price, qty: l.perUnit ? qtyOf(s.slots) : 1 });
+    }
+    s.cart = lines;
+    events.push({ type: "cart.updated", total: total(), lines: lines.length });
+  };
+
+  const confirmText = () =>
+    say("confirm", { ...slotVars(s.slots), item: s.cart.map((l) => l.label).join(" + "), total: inr(total()) });
+
+  const makeOfferCard = async () => {
+    if (!b.offer) return;
+    const item = await ports.catalog.get(b.offer.id);
+    if (!item) { b.offer = undefined; return; }
+    const price = b.offer.perUnit ? item.price * qtyOf(s.slots) : item.price;
+    b.offerCard = { id: item.id, title: item.label, price };
+  };
+
+  // --- recovery --------------------------------------------------------------------------------
+  const optionsFor = (slot: string): Option[] => {
+    const spec = specs.slots[slot];
+    if (!spec) return [];
+    if (spec.type === "entity" || spec.type === "choice") {
+      return spec.values.slice(0, 3).map((v) => ({ id: v.id, label: plainValue(spec, v.id, lang) }));
+    }
+    if (spec.type === "count") return [1, 2, 3, 4].map((n) => ({ id: String(n), label: String(n) }));
+    if (spec.type === "number" && spec.allowed) return spec.allowed.slice(0, 3).map((n) => ({ id: String(n), label: String(n) }));
+    return [];
+  };
+
+  const showOptions = async (slot: string): Promise<TurnResult> => {
+    const list = optionsFor(slot);
+    if (list.length === 0) return finish(say("sorry"));
+    b.optionsFor = slot;
+    b.options = list;
+    b.expecting = slot;
+    events.push({ type: "recovery.options_shown", slot });
+    return finish(say("options"));
+  };
+
+  const recovery = async (held: SlotUpdate): Promise<TurnResult> => {
+    const spec = specs.slots[held.slot];
+    const values = [held.value, ...(held.ambiguousWith ?? [])];
+    b.optionsFor = held.slot;
+    b.options = values.map((v) => ({ id: String(v), label: spec ? plainValue(spec, v, lang) : String(v) }));
+    b.expecting = held.slot;
+    s.misses++;
+    events.push({ type: "recovery.options_shown", slot: held.slot });
+    return finish(say("did_you_mean", { label: b.options[0].label }));
+  };
+
+  // --- slots -----------------------------------------------------------------------------------
+  const ingest = (pendingOptionsFor?: string): { accepted: SlotUpdate[]; held: SlotUpdate | null; matched: boolean } => {
+    // A recovery option the customer tapped is a confirmed answer.
+    if (input.tap?.kind === "option" && pendingOptionsFor) {
+      const spec = specs.slots[pendingOptionsFor];
+      const value = spec && NUMERIC.has(spec.type) ? Number(input.tap.value) : input.tap.value;
+      const from = s.slots[pendingOptionsFor]?.value as string | number | undefined;
+      const update: SlotUpdate = {
+        slot: pendingOptionsFor, value, label: String(value), confidence: 1, parserConfidence: 1,
+        kind: from !== undefined && from !== value ? "corrected" : "filled",
+        ...(from !== undefined && from !== value ? { from } : {}), reason: "picked on screen",
+      };
+      return { accepted: [update], held: null, matched: true };
+    }
+    const accepted: SlotUpdate[] = [];
+    let held: SlotUpdate | null = null;
+    for (const up of u?.updates ?? []) {
+      if (up.confidence >= threshold && !up.ambiguousWith) accepted.push(up);
+      else held ??= up;
+    }
+    return { accepted, held, matched: accepted.length > 0 || held !== null };
+  };
+
+  const apply = (accepted: SlotUpdate[]) => {
+    const picked = input.tap?.kind === "option";
+    const applied = applySlotUpdates(s.slots, accepted, picked ? "tap" : input.source);
+    s.slots = applied.slots;
+    events.push(...applied.events);
+    if (picked) for (const up of accepted) if (s.slots[up.slot]) s.slots[up.slot].confirmed = true;
+    if (b.expecting && s.slots[b.expecting]) b.expecting = undefined;
+  };
+
+  const fillDefaults = () => {
+    for (const [name, def] of Object.entries(flow.slots)) {
+      if (def.default !== undefined && !s.slots[name]) {
+        s.slots[name] = { value: def.default, confidence: 1, source: "typed", confirmed: false };
+        events.push({ type: "slot.filled", slot: name, value: def.default });
+      }
+    }
+  };
+
+  const browseReply = async (): Promise<TurnResult> => {
+    b.cards = await searchCards(s.slots);
+    b.compare = undefined;
+    b.compareCards = undefined;
+    if (b.cards.length === 0) return finish(say("no_results"));
+    return finish(say("results", { ...slotVars(s.slots), count: b.cards.length }));
+  };
+
+  const askNext = async (missing: string[]): Promise<TurnResult> => {
+    s.questionsAsked++;
+    if (s.questionsAsked > flow.maxQuestions) return showOptions(missing[0]);
+    b.expecting = missing[0];
+    if (s.state !== "DISCOVER") go("NEED_SLOTS");
+    return finish(say(`ask_${missing[0]}`));
+  };
+
+  /** Nothing in the utterance was understood. */
+  const miss = async (missing: string[]): Promise<TurnResult> => {
+    s.misses++;
+    if (s.misses >= 2) {
+      if (s.state === "BROWSE" && b.cards.length) {
+        b.options = b.cards.map((c) => ({ id: c.id, label: c.title }));
+        events.push({ type: "recovery.options_shown", slot: "choice" });
+        return finish(say("options"));
+      }
+      const slot = b.expecting ?? missing[0];
+      if (slot) return showOptions(slot);
+    }
+    return finish(say("sorry"));
+  };
+
+  /** What to do after slots may have changed. */
+  const afterSlots = async (r: ReturnType<typeof ingest>, pendingOptionsFor?: string): Promise<TurnResult> => {
+    if (r.accepted.length) {
+      apply(r.accepted);
+      s.misses = 0;
+    }
+    if (r.held) return recovery(r.held);
+    const missing = missingRequired(flow.slots, s.slots);
+    if (!r.matched) return miss(missing);
+    void pendingOptionsFor;
+    if (missing.length > 0) {
+      if (s.state !== "DISCOVER") { b.cards = []; s.cart = []; b.lines = []; b.offer = undefined; b.offerCard = undefined; }
+      return askNext(missing);
+    }
+    fillDefaults();
+
+    // Only the quantity changed after choosing: keep the choice, update the cart.
+    const qtySlot = flow.catalog.quantityFrom;
+    const onlyQty = qtySlot !== undefined && r.accepted.length > 0 && r.accepted.every((x) => x.slot === qtySlot);
+    if (onlyQty && (s.state === "UPSELL" || s.state === "CONFIRM")) {
+      await rebuildCart();
+      await makeOfferCard();
+      return finish(s.state === "CONFIRM" ? confirmText() : say("upsell", { offer: b.offerCard?.title ?? "", price: inr(b.offerCard?.price ?? 0) }));
+    }
+
+    if (s.state === "DISCOVER") go("SLOTS_FULL");
+    else if (s.state !== "BROWSE") {
+      go("REBROWSE");
+      s.cart = []; b.lines = []; b.offer = undefined; b.offerCard = undefined;
+    }
+    return browseReply();
+  };
+
+  // --- choosing, comparing, upsell -------------------------------------------------------------
+  const offerFor = (chosenId: string) =>
+    upsell.offers.find((o) => !o.when || o.when.chosen.includes(chosenId));
+
+  const chooseCard = async (id: string | undefined): Promise<TurnResult> => {
+    const item = id ? await ports.catalog.get(id) : null;
+    if (!item) return finish(say("sorry"));
+    b.lines = [{ id: item.id, perUnit: true }];
+    await rebuildCart();
+    go("CHOSEN");
+    const offer = s.upsellShown ? undefined : offerFor(item.id);
+    if (offer) {
+      b.offer = { id: offer.item, perUnit: offer.perUnit };
+      b.offerAsked = 1;
+      s.upsellShown = true;
+      await makeOfferCard();
+    }
+    if (b.offer && b.offerCard) {
+      return finish(say("upsell", { offer: b.offerCard.title, price: inr(b.offerCard.price ?? 0) }));
+    }
+    go("DECIDED");
+    return finish(confirmText());
+  };
+
+  const ordinal = (): number | null => {
+    const text = u?.text ?? "";
+    for (const [i, key] of ["ordinal_1", "ordinal_2", "ordinal_3"].entries()) {
+      if (findPhrases(text, data.words[key] ?? []).length) return i;
+    }
+    return null;
+  };
+
+  const compareCards = async (): Promise<TurnResult | null> => {
+    const cmp = flow.catalog.compare;
+    if (!cmp || b.cards.length < 2 || nextState(machine, s.state, "COMPARE") === null) return null;
+    const [first, second] = b.cards;
+    const [ia, ib] = await Promise.all([ports.catalog.get(first.id), ports.catalog.get(second.id)]);
+    if (!ia || !ib) return null;
+    const table = await ports.catalog.compare([ia.id, ib.id]);
+    const ha = Number(ia.attrs[cmp.attr] ?? 0);
+    const hb = Number(ib.attrs[cmp.attr] ?? 0);
+    const text = say(ha === hb ? cmp.sameReply : cmp.reply, {
+      smoother: (ha >= hb ? ia : ib).label,
+      hzmax: Math.max(ha, hb),
+      cheaper: (ia.price <= ib.price ? ia : ib).label,
+      save: inr(Math.abs(ia.price - ib.price)),
+    });
+    go("COMPARE");
+    b.compare = { ...table, reason: text };
+    b.compareCards = [first, second];
+    return finish(text);
+  };
+
+  // --- start -----------------------------------------------------------------------------------
+  let u: Understanding | undefined = input.text
+    ? understand(input.text, {
+        lang, slots: specs, dir: opts.packsDir, expecting: b.expecting, current: s.slots, sttConfidence: input.sttConfidence,
+      })
+    : undefined;
+  const tap = input.tap;
+  const button = tap?.kind === "button" ? tap.value : "";
+  const intents = u?.intents.intents ?? [];
+
+  // Live partial transcript: preview the results, change nothing.
+  if (input.partial) {
+    const reply = b.lastReply ?? "";
+    events.push({ type: "speech.partial", text: input.text ?? "" });
+    if (s.state === "IDLE" || s.state === "DISCOVER" || s.state === "BROWSE") {
+      const r = ingest();
+      const preview = applySlotUpdates(s.slots, r.accepted, input.source).slots;
+      if (r.accepted.length && missingRequired(flow.slots, preview).length === 0) {
+        const cards = await searchCards(preview);
+        return result(reply, { ...view(), cards, chips: chipsFor(specs, preview, lang) });
+      }
+      if (r.accepted.length) return result(reply, { ...view(), chips: chipsFor(specs, preview, lang) });
+    }
+    return result(reply, view());
+  }
+
+  // Idle clock from the kiosk. These do not count as customer activity.
+  if (input.system === "idle_8s") {
+    b.reprompt = true;
+    return finish(say("reprompt"));
+  }
+  if (input.system === "idle_30s") {
+    s.state = "IDLE";
+    return close("timeout", say("greet"), true);
+  }
+
+  const pendingOptionsFor = b.optionsFor;
+  b.options = undefined;
+  b.optionsFor = undefined;
+  b.reprompt = false;
+
+  if (button === TAP.restart || intents.includes("restart")) return close("restart", say("greet"), true);
+
+  if (button === TAP.staff || intents.includes("staff")) {
+    b.staff = true;
+    events.push({ type: "handoff.requested" });
+    return finish(say("staff"));
+  }
+  if (button === TAP.staffCancel) {
+    b.staff = false;
+    return finish(b.lastReply ?? say("greet"));
+  }
+  if (b.staff) return finish(b.lastReply ?? say("staff"));
+
+  // The customer taps a detail chip to change it (before paying).
+  if (tap?.kind === "chip" && PRE_PAY.includes(s.state)) {
+    delete s.slots[tap.value];
+    s.cart = []; b.lines = []; b.offer = undefined; b.offerCard = undefined; b.cards = [];
+    b.expecting = tap.value;
+    if (s.state !== "DISCOVER") go("NEED_SLOTS");
+    return finish(say(`ask_${tap.value}`));
+  }
+
+  if (intents.includes("repeat") && b.lastReply) return finish(b.lastReply);
+
+  // --- one step of the flow, by state ----------------------------------------------------------
+  if (s.state === "IDLE") {
+    go("START");
+    if (!u && !tap) return finish(say("greet"));
+    if (!u && button === TAP.start) return finish(say("greet"));
+    u = u ?? undefined;
+  }
+
+  switch (s.state) {
+    case "DISCOVER":
+      return afterSlots(ingest(pendingOptionsFor), pendingOptionsFor);
+
+    case "BROWSE": {
+      if (tap?.kind === "option") return chooseCard(tap.value);
+      if (u) {
+        if (intents.includes("compare")) {
+          const r = await compareCards();
+          if (r) return r;
+        }
+        const pick = ordinal();
+        if (pick !== null && b.cards[pick]) return chooseCard(b.cards[pick].id);
+        if (u.updates.length) return afterSlots(ingest(pendingOptionsFor), pendingOptionsFor);
+        if (intents.includes("ask_price") && b.cards[0]) {
+          return finish(say("price", { item: b.cards[0].title, price: inr(b.cards[0].price ?? 0) }));
+        }
+      }
+      return miss(missingRequired(flow.slots, s.slots));
+    }
+
+    case "COMPARE": {
+      if (tap?.kind === "option") return chooseCard(tap.value);
+      if (button === TAP.back || u?.intents.clearDeny) {
+        go("BACK");
+        return finish(say("results", { ...slotVars(s.slots), count: b.cards.length }));
+      }
+      const pick = ordinal();
+      const list = b.compareCards ?? b.cards;
+      if (pick !== null && list[pick]) return chooseCard(list[pick].id);
+      if (u?.updates.length) return afterSlots(ingest(pendingOptionsFor), pendingOptionsFor);
+      return miss(missingRequired(flow.slots, s.slots));
+    }
+
+    case "UPSELL": {
+      const yes = button === TAP.addonYes || u?.intents.clearAffirm === true;
+      const no = button === TAP.addonNo || u?.intents.clearDeny === true;
+      if (!yes && !no && u?.updates.length) return afterSlots(ingest(pendingOptionsFor), pendingOptionsFor);
+      if (!yes && !no && b.offerAsked < 2 && b.offerCard) {
+        b.offerAsked++; // one clarification, then it counts as no: the offer is never repeated
+        return finish(say("upsell", { offer: b.offerCard.title, price: inr(b.offerCard.price ?? 0) }));
+      }
+      if (yes && b.offer) {
+        b.lines.push({ id: b.offer.id, perUnit: b.offer.perUnit });
+        await rebuildCart();
+      }
+      b.offer = undefined;
+      b.offerCard = undefined;
+      go("DECIDED");
+      return finish(confirmText());
+    }
+
+    case "CONFIRM": {
+      const yes = button === TAP.yes || u?.intents.clearAffirm === true;
+      const no = button === TAP.no || u?.intents.clearDeny === true;
+      if (yes) {
+        for (const [name, def] of Object.entries(flow.slots)) if (def.critical && s.slots[name]) s.slots[name].confirmed = true;
+        go("AFFIRM");
+        b.orderId = (opts.newOrderId ?? (() => `AIVA-${String(Math.floor(Math.random() * 9000) + 1000)}`))();
+        b.qr = (await ports.payment.createQr({ orderId: b.orderId, total: total() })).qr;
+        events.push({ type: "order.created", orderId: b.orderId, total: total() });
+        return finish(say("pay", { total: inr(total()) }));
+      }
+      if (no) {
+        go("DENY");
+        s.cart = []; b.lines = []; b.offer = undefined; b.offerCard = undefined;
+        events.push({ type: "cart.updated", total: 0, lines: 0 });
+        return browseReply();
+      }
+      if (u?.updates.length) return afterSlots(ingest(pendingOptionsFor), pendingOptionsFor);
+      return finish(say("need_yes")); // only a clear yes continues
+    }
+
+    case "PAY": {
+      if (button === TAP.paySuccess && b.orderId) {
+        await ports.payment.simulateSuccess(b.orderId);
+        events.push({ type: "payment.success", orderId: b.orderId });
+        go("PAID");
+        return finish(say("bill"));
+      }
+      if (button === TAP.back) {
+        go("BACK");
+        return finish(confirmText());
+      }
+      return finish(say("pay", { total: inr(total()) }));
+    }
+
+    case "BILL": {
+      const digits = tap?.kind === "button" ? phoneFromTap(tap.value) : null;
+      if (digits !== null) {
+        if (!/^\d{10}$/.test(digits) || !b.orderId) return finish(say("bill"));
+        await ports.notify.send("whatsapp", digits, { orderId: b.orderId, total: total() });
+        events.push({ type: "bill.sent", channel: "whatsapp", simulated: true });
+        go("DONE");
+        s.meta = { ...s.meta, brain: b };
+        return close("completed", say("bill_sent", { last2: digits.slice(-2) }));
+      }
+      if (button === TAP.skipBill || button === TAP.done || u?.intents.clearDeny) {
+        go("DONE");
+        return close("completed", say("end"));
+      }
+      return finish(say("bill"));
+    }
+  }
+  return finish(say("sorry"));
+}

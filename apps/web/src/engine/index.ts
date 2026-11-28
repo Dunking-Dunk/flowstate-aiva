@@ -1,14 +1,14 @@
 import type { TurnInput, TurnResult } from "@/core/types";
 
+export { createEngine } from "./engine";
+export type { Engine, EngineOptions } from "./engine";
+export { loadPack } from "./pack";
+export type { PackBundle } from "./pack";
+
 /**
- * PART 1 (Conversation Brain) replaces this stub.
- *
- * Contract: handleTurn(input) -> TurnResult. The real engine loads the session
- * from the session store by input.sessionId, runs the parser, fills slots,
- * advances the XState flow, and returns reply text + a view model + events.
- *
- * This stub returns a canned reply so Part 2 (screens) and Part 3 (platform)
- * can build against a working /api/turn from day one.
+ * Placeholder entry point kept until Part 3 wires `/api/turn` to `createEngine(...)` with the real
+ * ports (PLAN 9.7 step 5). It returns a canned reply so the platform and the screens can build
+ * against a working route in the meantime. The real brain is `createEngine` in ./engine.ts.
  */
 export async function handleTurn(input: TurnInput): Promise<TurnResult> {
   const heard = input.text?.trim();
@@ -16,7 +16,7 @@ export async function handleTurn(input: TurnInput): Promise<TurnResult> {
     sessionId: input.sessionId,
     reply: {
       text: heard
-        ? `Stub engine heard: "${heard}". Part 1 will replace this.`
+        ? `Stub engine heard: "${heard}". The real brain is createEngine().`
         : "Hello! Tell me where you want to go, or type below.",
       lang: input.lang,
     },

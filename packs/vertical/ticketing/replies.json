@@ -1,0 +1,102 @@
+{
+  "greet": {
+    "en": "Namaste. Where would you like to go?",
+    "hi": "नमस्ते। आपको कहाँ जाना है?",
+    "hinglish": "Namaste. Aapko kahan jaana hai?"
+  },
+  "ask_destination": {
+    "en": "Which station are you going to?",
+    "hi": "किस स्टेशन जाना है?",
+    "hinglish": "Kaunse station jaana hai?"
+  },
+  "ask_passengers": {
+    "en": "How many tickets?",
+    "hi": "कितने टिकट चाहिए?",
+    "hinglish": "Kitne ticket chahiye?"
+  },
+  "results": {
+    "en": "{n} tickets to {destination}. Which ticket would you like?",
+    "hi": "{destination} के लिए {n} टिकट। कौन सा टिकट चाहिए?",
+    "hinglish": "{destination} ke liye {n} ticket. Kaunsa ticket chahiye?"
+  },
+  "no_results": {
+    "en": "Sorry, I have no tickets for that right now. Please call staff.",
+    "hi": "माफ़ कीजिए, अभी इसके लिए टिकट नहीं हैं। कृपया स्टाफ़ को बुलाएँ।",
+    "hinglish": "Sorry, abhi iske liye ticket nahi hain. Please staff ko bulaiye."
+  },
+  "price": {
+    "en": "{item} is ₹{price}.",
+    "hi": "{item} ₹{price} का है।",
+    "hinglish": "{item} ₹{price} ka hai."
+  },
+  "upsell": {
+    "en": "{offer} for ₹{price} more. Yes or no?",
+    "hi": "{offer}, ₹{price} ज़्यादा में। हाँ या नहीं?",
+    "hinglish": "{offer}, ₹{price} extra mein. Haan ya nahi?"
+  },
+  "confirm": {
+    "en": "{item} for {n}, total ₹{total}. Shall I go ahead?",
+    "hi": "{n} के लिए {item}, कुल ₹{total}। आगे बढ़ें?",
+    "hinglish": "{n} ke liye {item}, total ₹{total}. Aage badhein?"
+  },
+  "need_yes": {
+    "en": "Please say a clear yes to continue, or tap Yes.",
+    "hi": "आगे बढ़ने के लिए साफ़ हाँ बोलें या हाँ छूएँ।",
+    "hinglish": "Aage badhne ke liye saaf haan boliye ya Yes tap kariye."
+  },
+  "pay": {
+    "en": "Scan to pay ₹{total}. This is a demo, so no money is taken.",
+    "hi": "₹{total} के लिए स्कैन करें। यह डेमो है, पैसे नहीं कटेंगे।",
+    "hinglish": "₹{total} ke liye scan kariye. Ye demo hai, paise nahi katenge."
+  },
+  "bill": {
+    "en": "Done! Want the receipt on WhatsApp, if you like?",
+    "hi": "हो गया! रसीद WhatsApp पर चाहिए, अगर आप चाहें?",
+    "hinglish": "Ho gaya! Receipt WhatsApp pe chahiye, agar aap chahein?"
+  },
+  "bill_sent": {
+    "en": "Receipt sent to the number ending {last2}. Have a good trip!",
+    "hi": "{last2} पर खत्म होने वाले नंबर पर रसीद भेज दी। यात्रा शुभ हो!",
+    "hinglish": "{last2} wale number pe receipt bhej di. Happy journey!"
+  },
+  "end": {
+    "en": "Thank you! Have a good day.",
+    "hi": "धन्यवाद! आपका दिन शुभ हो।",
+    "hinglish": "Thank you! Aapka din accha ho."
+  },
+  "staff": {
+    "en": "A staff member is on the way. Please wait here.",
+    "hi": "स्टाफ़ आ रहे हैं। कृपया यहीं रुकें।",
+    "hinglish": "Staff aa rahe hain. Please yahin rukiye."
+  },
+  "reprompt": {
+    "en": "Are you still there? Tap the mic or a card.",
+    "hi": "क्या आप अभी भी हैं? माइक या कार्ड छूएँ।",
+    "hinglish": "Kya aap abhi bhi hain? Mic ya card tap kariye."
+  },
+  "sorry": {
+    "en": "Sorry, I didn't catch that. Could you say it again?",
+    "hi": "माफ़ कीजिए, समझ नहीं आया। फिर से बोलेंगे?",
+    "hinglish": "Sorry, samajh nahi aaya. Phir se bolenge?"
+  },
+  "options": {
+    "en": "Sorry, I didn't catch that. Please tap one below.",
+    "hi": "माफ़ कीजिए, समझ नहीं आया। नीचे से एक छूएँ।",
+    "hinglish": "Sorry, samajh nahi aaya. Neeche se ek tap kariye."
+  },
+  "did_you_mean": {
+    "en": "Did you mean {label}? Tap one below.",
+    "hi": "क्या आपका मतलब {label} था? नीचे से छूएँ।",
+    "hinglish": "Kya aapka matlab {label} tha? Neeche se tap kariye."
+  },
+  "card_sub": {
+    "en": "₹{unit} × {n} · demo fare",
+    "hi": "₹{unit} × {n} · डेमो किराया",
+    "hinglish": "₹{unit} × {n} · demo fare"
+  },
+  "badge_best": {
+    "en": "Best match",
+    "hi": "सबसे बढ़िया",
+    "hinglish": "Best match"
+  }
+}

@@ -24,17 +24,31 @@ import { normaliseText } from "./text";
 const ValueSchema = z.object({
   id: z.string(),
   label: z.string(),
+  /** The name to show in another language, by language code ("hi", "hinglish"). Falls back to `label`. */
+  names: z.record(z.string(), z.string()).optional(),
   aliases: z.array(z.string()).default([]),
   /** Lower this when the alias is also an ordinary word ("kal" means both yesterday and tomorrow). */
   confidence: z.number().min(0).max(1).optional(),
 });
 
+/** How a slot shows on the screen's detail chips. `{value}` is replaced; `formatOne` is used when the value is 1. */
+const ChipSchema = z.object({
+  label: z.record(z.string(), z.string()),
+  format: z.record(z.string(), z.string()).optional(),
+  formatOne: z.record(z.string(), z.string()).optional(),
+});
+
 const SlotSpecSchema = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("entity"), values: z.array(ValueSchema).min(1) }),
-  z.object({ type: z.literal("choice"), values: z.array(ValueSchema).min(1) }),
-  z.object({ type: z.literal("count"), min: z.number(), max: z.number() }),
-  z.object({ type: z.literal("number"), unit: z.string(), allowed: z.array(z.number()).optional() }),
-  z.object({ type: z.literal("money"), min: z.number() }),
+  z.object({ type: z.literal("entity"), chip: ChipSchema.optional(), values: z.array(ValueSchema).min(1) }),
+  z.object({ type: z.literal("choice"), chip: ChipSchema.optional(), values: z.array(ValueSchema).min(1) }),
+  z.object({ type: z.literal("count"), chip: ChipSchema.optional(), min: z.number(), max: z.number() }),
+  z.object({
+    type: z.literal("number"),
+    chip: ChipSchema.optional(),
+    unit: z.string(),
+    allowed: z.array(z.number()).optional(),
+  }),
+  z.object({ type: z.literal("money"), chip: ChipSchema.optional(), min: z.number() }),
 ]);
 
 export const SlotsFileSchema = z.object({

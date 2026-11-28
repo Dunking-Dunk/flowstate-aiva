@@ -1,0 +1,34 @@
+{
+  "id": "tv-retail",
+  "initial": "IDLE",
+  "maxQuestions": 3,
+  "slots": {
+    "size": { "required": true },
+    "budget": { "required": true, "critical": true },
+    "use_case": { "required": true }
+  },
+  "catalog": {
+    "kind": "tv",
+    "filters": { "size": "$size", "maxPrice": "$budget" },
+    "rank": { "highest": "hz", "when": { "use_case": ["cricket", "gaming"] } },
+    "badges": [
+      { "reply": "badge_sports", "attr": "hz", "atLeast": 120, "when": { "use_case": ["cricket", "gaming"] } }
+    ],
+    "compare": { "attr": "hz", "reply": "compare", "sameReply": "compare_same" }
+  },
+  "states": {
+    "IDLE": { "on": { "START": "DISCOVER" } },
+    "DISCOVER": { "on": { "SLOTS_FULL": "BROWSE" } },
+    "BROWSE": { "on": { "COMPARE": "COMPARE", "CHOSEN": "UPSELL", "NEED_SLOTS": "DISCOVER" } },
+    "COMPARE": { "on": { "CHOSEN": "UPSELL", "BACK": "BROWSE", "NEED_SLOTS": "DISCOVER", "REBROWSE": "BROWSE" } },
+    "UPSELL": { "on": { "DECIDED": "CONFIRM", "NEED_SLOTS": "DISCOVER", "REBROWSE": "BROWSE" } },
+    "CONFIRM": { "on": { "AFFIRM": "PAY", "DENY": "BROWSE", "NEED_SLOTS": "DISCOVER", "REBROWSE": "BROWSE" } },
+    "PAY": { "on": { "PAID": "BILL", "BACK": "CONFIRM" } },
+    "BILL": { "on": { "DONE": "END" } },
+    "END": { "type": "final" }
+  },
+  "global": {
+    "RESTART": "IDLE",
+    "TIMEOUT_30S": "END"
+  }
+}

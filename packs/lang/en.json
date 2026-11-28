@@ -28,7 +28,10 @@
     "money_cue": ["budget", "under", "below", "within", "upto", "up to", "around", "about", "rupees", "rupee", "rs", "inr", "max", "maximum"],
     "count_noun": ["ticket", "tickets", "adult", "adults", "people", "persons", "passenger", "passengers", "seat", "seats", "child", "children", "senior", "seniors"],
     "negation": ["no", "not", "nope", "wrong", "never"],
-    "correction_cue": ["actually", "i mean", "sorry", "wait", "instead", "rather"]
+    "correction_cue": ["actually", "i mean", "sorry", "wait", "instead", "rather"],
+    "ordinal_1": ["first", "the first one", "number one"],
+    "ordinal_2": ["second", "the second one", "number two"],
+    "ordinal_3": ["third", "the third one", "number three"]
   },
   "intents": {
     "affirm": ["yes", "yeah", "yep", "yup", "sure", "ok", "okay", "correct", "right", "confirm", "go ahead", "that is right", "sounds good"],

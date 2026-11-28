@@ -424,6 +424,27 @@
       "मेरा मतलब",
       "रुको",
       "रुकिए"
+    ],
+    "ordinal_1": [
+      "pehla",
+      "pahla",
+      "pehle wala",
+      "पहला",
+      "पहले वाला"
+    ],
+    "ordinal_2": [
+      "dusra",
+      "doosra",
+      "dusre wala",
+      "दूसरा",
+      "दूसरे वाला"
+    ],
+    "ordinal_3": [
+      "teesra",
+      "tisra",
+      "teesre wala",
+      "तीसरा",
+      "तीसरे वाला"
     ]
   },
   "intents": {
