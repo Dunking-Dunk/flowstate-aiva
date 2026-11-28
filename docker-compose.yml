@@ -12,9 +12,12 @@ services:
       SARVAM_API_KEY: ${SARVAM_API_KEY:-}
       LLM_PROVIDER: ${LLM_PROVIDER:-}
       LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-}
       LIVEKIT_URL: ${LIVEKIT_URL:-}
       LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-}
       LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-}
+      AVATAR_PROVIDER: ${AVATAR_PROVIDER:-}
+      AVATAR_API_KEY: ${AVATAR_API_KEY:-}
     volumes:
       - ./data:/app/data
     healthcheck:
@@ -23,7 +26,7 @@ services:
       timeout: 3s
       retries: 5
 
-  # Tier 2 (stretch): a LiveKit agent service goes here under a profile so that
+  # Tier 1 (with keys): a LiveKit agent service goes here under a profile so that
   # plain `docker compose up` never starts it:
   #   agent:
   #     profiles: ["voice"]

@@ -27,6 +27,13 @@ The app starts and works with **no API keys**. Optional keys (Sarvam, an LLM, Li
 [.env.example](.env.example); a missing key shows "key not set" for that feature only, and the keyless
 path (browser speech, typed box, rules) carries on.
 
+## Two tiers
+
+- **Tier 0: no keys.** Chrome speech, browser voice, typed box, rule parser, drawn avatar. This is what `docker compose up` gives on a clean clone.
+- **Tier 1: with keys** (set in `.env`, never committed). One unit built on the LiveKit Agents pipeline: Sarvam speech in and out, turn-taking and interruptions, our brain, an optional LLM for understanding, and an avatar vendor. Started with `docker compose --profile voice up`.
+
+A missing or bad key falls back to Tier 0; it never shows an error screen. See PLAN.md chapters 5 to 7.
+
 ## What is simulated
 
 Payment (demo QR that cannot take money), WhatsApp/email sending, and all catalog data (stations, fares,
@@ -37,7 +44,7 @@ TVs, prices) are **demo data**. The UI labels them as such.
 ```
 docker-compose.yml  tenant.config.json  .env.example  README.md  PLAN.md     (repo root stays clean)
 packs/                   Language and vertical data (JSON), no code
-services/agent/          Optional AI voice agent service (Tier 2, Compose profile "voice")
+services/agent/          Tier 1 LiveKit voice agent service (Compose profile "voice")
 scripts/                 clean-clone-test.ps1 (the Docker gate test)
 data/                    Runtime data (events log), git-ignored
 apps/web/                The Next.js app: all web code and its config
@@ -56,11 +63,11 @@ apps/web/                The Next.js app: all web code and its config
 | Part | Owner | Folders it owns | Works alone with |
 |---|---|---|---|
 | 1. Conversation Brain | Hursun | `apps/web/src/{nlu,flow,engine}`, `apps/web/src/modules/{llm,emotion}`, `packs/lang`, per-pack `flow.json` `persona.json` `upsell.json` | in-memory mocks of every port |
-| 2. Customer Experience | Shivang Kher | `apps/web/src/components`, `apps/web/src/app/page.tsx`, `apps/web/src/modules/{avatar,tts,stt}`, `apps/web/src/app/api/{stt,tts}`, per-pack `visual.json` | stub mode with canned `TurnResult` fixtures |
+| 2. Customer Experience | Shivang Kher | `apps/web/src/components`, `apps/web/src/app/page.tsx`, `apps/web/src/modules/{avatar,tts,stt}`, per-pack `visual.json` | stub mode with canned `TurnResult` fixtures |
 | 3. Platform and Business | Sowrerajan N | repo root files, `apps/web/src/core`, `apps/web/src/app/api/{turn,health,config}`, `apps/web/src/modules/{catalog,payment,billing,notify,analytics,admin}`, per-pack `catalog.json`, `scripts` | the stub engine and seeded events |
-| 4. Realtime voice (optional, unassigned) | tbd | `services/agent`, `apps/web/src/app/api/livekit-token`, `apps/web/src/components/realtime` | the stub engine over HTTP |
+| 4. Voice agent, Tier 1 (unassigned) | tbd | `services/agent`, `apps/web/src/app/api/livekit-token`, `apps/web/src/components/realtime` | the stub engine over HTTP |
 
-Parts meet only at four frozen seams: `TurnInput`/`TurnResult`, the ports in `core/ports.ts`, the event bus, and the provider interfaces. See PLAN.md section 9.2.
+Parts meet only at four frozen seams: `TurnInput`/`TurnResult`, the ports in `core/ports.ts`, the event bus, and the provider interfaces. See PLAN.md section 9.2 (the split) and 9.7 (how to start, branches and reviews).
 
 The wire contract is [apps/web/src/core/types.ts](apps/web/src/core/types.ts) (`TurnInput`, `TurnResult`, `BusEvent`) and the ports are in [apps/web/src/core/ports.ts](apps/web/src/core/ports.ts).
 **Changing any contract file needs a message to the other owners before merging.** Edit only your own folders; changes elsewhere are a pull request the owner reviews.
