@@ -34,6 +34,14 @@ It proposes values; it never decides what happens next (the flow, 1.4) and never
 - **Intents:** when slots are filled, a bare "nahi" or "haan" is part of the correction, not the answer to a
   yes/no question, so `clearAffirm` and `clearDeny` are false.
 
+## What counts as a yes
+
+`clearAffirm` is true only for an affirm phrase in a short sentence with **no** deny phrase and **no** blocker anywhere:
+a blocker is any word in the language pack's `words.negation` or `words.hold` ("not", "nahi", "wait", "but", "ruko",
+"lekin"). So "that is not right", "ok wait", "confirm mat karna" and "yes but wait" never open payment. A blocker
+inside an affirm phrase itself is part of that phrase. `words.negation_next` lists words that reject the value right
+after them ("airport **not** central" keeps Airport); other negations replace the earlier value ("55 nahi, 50 inch").
+
 ## Adding words, names or a language
 
 Everything is data. Language words, intent phrases and aliases live in `packs/lang/<code>.json`

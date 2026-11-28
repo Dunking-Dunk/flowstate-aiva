@@ -34,7 +34,10 @@ export interface IntentResult {
   /** The top intent, or `inform` when the utterance carries slot values, else `unknown`. */
   primary: Intent;
   hits: IntentHit[];
-  /** A clean "yes": affirm only (no deny), in a short utterance. Only this lets CONFIRM continue. */
+  /**
+   * A clean "yes": affirm only (no deny), in a short utterance, and no negation or hold word anywhere
+   * ("that is not right", "ok wait", "confirm mat karna" are not a yes). Only this lets CONFIRM continue.
+   */
   clearAffirm: boolean;
   /** A clean "no": deny only (no affirm), in a short utterance. */
   clearDeny: boolean;
@@ -47,7 +50,7 @@ const SHORT_UTTERANCE = 6; // tokens
 export function detectIntents(
   text: string,
   intentPhrases: Record<string, string[]>,
-  opts: { hasSlotValues?: boolean } = {},
+  opts: { hasSlotValues?: boolean; /** Negation and hold words (wait, but, not): any of them stops a "yes" from counting. */ blockers?: string[] } = {},
 ): IntentResult {
   const all: IntentHit[] = [];
   for (const intent of INTENT_PRIORITY) {
@@ -67,12 +70,17 @@ export function detectIntents(
   const intents = INTENT_PRIORITY.filter((i) => present.has(i));
   const tokens = tokenize(text).length;
   const conflict = present.has("affirm") && present.has("deny");
+  // A blocker inside an affirm phrase itself ("no problem" would be one) is part of that phrase, not a refusal.
+  const affirmSpans = kept.filter((h) => h.intent === "affirm");
+  const blocked = findPhrases(text, opts.blockers ?? []).some(
+    (b) => !affirmSpans.some((a) => b.start >= a.start && b.end <= a.end),
+  );
 
   return {
     intents,
     primary: intents[0] ?? (opts.hasSlotValues ? "inform" : "unknown"),
     hits: kept,
-    clearAffirm: present.has("affirm") && !present.has("deny") && tokens <= SHORT_UTTERANCE,
+    clearAffirm: present.has("affirm") && !present.has("deny") && !blocked && tokens <= SHORT_UTTERANCE,
     clearDeny: present.has("deny") && !present.has("affirm") && tokens <= SHORT_UTTERANCE,
     conflict,
   };
