@@ -11,33 +11,58 @@ const VOICE_LANG: Record<LangCode, string> = {
   thanglish: "en-IN",
 };
 
-function pickVoice(lang: LangCode): SpeechSynthesisVoice | null {
-  const voices = window.speechSynthesis.getVoices();
+/** Latin-script languages an English voice can still read if the preferred voice is missing. */
+const ENGLISH_FALLBACK: Partial<Record<LangCode, true>> = { en: true, hinglish: true, thanglish: true };
+
+function pickVoice(voices: SpeechSynthesisVoice[], lang: LangCode): SpeechSynthesisVoice | null {
   const want = VOICE_LANG[lang].toLowerCase();
   const base = want.split("-")[0];
+  const byLang = (l: string) => voices.find((v) => v.lang.toLowerCase() === l);
+  const byBase = (b: string) => voices.find((v) => v.lang.toLowerCase().startsWith(b));
   return (
-    voices.find((v) => v.lang.toLowerCase() === want) ??
-    voices.find((v) => v.lang.toLowerCase().startsWith(base)) ??
-    (base !== "en" ? null : voices.find((v) => v.lang.toLowerCase().startsWith("en")) ?? null)
+    byLang(want) ??
+    byBase(base) ??
+    (ENGLISH_FALLBACK[lang] ? (byLang("en-in") ?? byBase("en") ?? null) : null)
   );
+}
+
+/**
+ * Chrome returns an empty voice list until `voiceschanged` fires, so the first reply could
+ * find no voice. Wait for the list, but never longer than `timeoutMs`.
+ */
+function loadVoices(timeoutMs = 1500): Promise<SpeechSynthesisVoice[]> {
+  const synth = window.speechSynthesis;
+  const now = synth.getVoices();
+  if (now.length) return Promise.resolve(now);
+  return new Promise((resolve) => {
+    const done = () => {
+      synth.removeEventListener("voiceschanged", done);
+      window.clearTimeout(timer);
+      resolve(synth.getVoices());
+    };
+    const timer = window.setTimeout(done, timeoutMs);
+    synth.addEventListener("voiceschanged", done);
+  });
 }
 
 export class BrowserTTS implements TTSProvider {
   id = "tts.browser";
   /** Speaking on/off, for the avatar mouth and for keeping the mic closed while it talks. */
   onSpeaking: ((on: boolean) => void) | null = null;
+  /** Bumped by stop(), so a reply still waiting for voices is dropped if the customer interrupts. */
+  private generation = 0;
 
   async available(): Promise<Availability> {
     return typeof window !== "undefined" && "speechSynthesis" in window;
   }
 
-  speak(text: string, opts: { lang: LangCode; prosody?: Prosody }): Promise<{ audio?: Blob }> {
+  async speak(text: string, opts: { lang: LangCode; prosody?: Prosody }): Promise<{ audio?: Blob }> {
+    if (typeof window === "undefined" || !("speechSynthesis" in window) || !text) return {};
+    const gen = this.generation;
+    const voices = await loadVoices();
+    if (gen !== this.generation) return {};
     return new Promise((resolve) => {
-      if (typeof window === "undefined" || !("speechSynthesis" in window) || !text) {
-        resolve({});
-        return;
-      }
-      const voice = pickVoice(opts.lang);
+      const voice = pickVoice(voices, opts.lang);
       if (!voice) {
         resolve({}); // no matching voice installed: subtitles only
         return;
@@ -60,6 +85,7 @@ export class BrowserTTS implements TTSProvider {
   }
 
   stop(): void {
+    this.generation++;
     if (typeof window !== "undefined" && "speechSynthesis" in window) window.speechSynthesis.cancel();
     this.onSpeaking?.(false);
   }

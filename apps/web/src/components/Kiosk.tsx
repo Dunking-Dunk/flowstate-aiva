@@ -9,6 +9,7 @@ import { FaceStage, type FaceActivity, type FaceSource } from "./kiosk/FaceStage
 import { strings } from "./kiosk/i18n";
 import {
   BillScreen,
+  PrintReceipt,
   BrowseScreen,
   CompareScreen,
   ConfirmScreen,
@@ -50,6 +51,8 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
   const [customerActs, setCustomerActs] = useState(0);
   const [health, setHealth] = useState<Health | null>(null);
   const [pack, setPack] = useState<"ticketing" | "tv-retail">("ticketing");
+  const [stubMode, setStubMode] = useState(false);
+  const [micNotice, setMicNotice] = useState<"noSpeech" | "network" | null>(null);
   const sessionId = useRef(newSessionId());
   const stt = useMemo(() => new BrowserSTT(), []);
   const tts = useMemo(() => new BrowserTTS(), []);
@@ -61,11 +64,14 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
 
   useEffect(() => {
     setPack(engineMode().pack);
+    setStubMode(engineMode().stub);
     tts.onSpeaking = setSpeaking;
     stt.onEnd = () => setListening(false);
     stt.onError = (f) => {
       setListening(false);
       if (f === "not-allowed" || f === "unsupported") setMicBlocked(true);
+      else if (f === "no-speech") setMicNotice("noSpeech");
+      else if (f === "network") setMicNotice("network");
     };
     void stt.available().then((ok) => setMicBlocked(ok !== true));
     fetch("/api/health")
@@ -138,6 +144,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
     }
     tts.stop(); // tapping while it talks interrupts it
     setPartial("");
+    setMicNotice(null);
     setListening(true);
     stt.start({
       lang,
@@ -183,8 +190,8 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
         : "neutral";
   const caption = result?.reply.text ?? t.greetingTitle;
   const modeLine = health
-    ? `Browser voice · Live face: ${health.keys.livekit ? "available" : "key not set"}`
-    : "Browser voice";
+    ? `${t.browserVoice} · ${t.liveFace}: ${health.keys.livekit ? t.available : t.keyNotSet}`
+    : t.browserVoice;
 
   const header = (
     <header className="flex h-[72px] shrink-0 items-center justify-between border-b border-gray-200 px-10 portrait:h-[104px] portrait:px-14">
@@ -194,6 +201,11 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
         <span className="rounded-md border border-neutral-900 px-2 py-1 text-xs font-semibold uppercase tracking-wider portrait:text-sm">
           {t.demoData}
         </span>
+        {stubMode && (
+          <span className="rounded-md bg-neutral-900 px-2 py-1 text-xs font-semibold uppercase tracking-wider text-white portrait:text-sm">
+            {t.stubBadge}
+          </span>
+        )}
       </div>
       <div className="flex items-center gap-4">
         {!onGreeting && <LanguagePicker lang={lang} onLang={setLang} />}
@@ -242,7 +254,17 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
       }}
     >
       <label className="flex flex-1 flex-col gap-1">
-        <span className="text-[13px] text-gray-500 portrait:text-base">{micBlocked ? t.micBlocked : t.orType}</span>
+        <span
+          className={`text-[13px] portrait:text-base ${micBlocked || micNotice ? "font-semibold text-blue-700" : "text-gray-500"}`}
+        >
+          {micBlocked
+            ? t.micBlocked
+            : micNotice === "network"
+              ? t.micNetwork
+              : micNotice === "noSpeech"
+                ? t.micNoSpeech
+                : t.orType}
+        </span>
         <input
           value={typed}
           onChange={(e) => setTyped(e.target.value)}
@@ -256,7 +278,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
 
   if (onGreeting) {
     return (
-      <div style={fit} className="flex flex-col overflow-hidden bg-white text-neutral-900">
+      <div style={fit} className="flex flex-col overflow-hidden bg-white text-neutral-900 print:hidden">
         {header}
         <div className="flex min-h-0 flex-1 gap-10 px-10 py-8 portrait:flex-col portrait:px-14">
           <FaceStage
@@ -330,61 +352,64 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
   else screen = <BrowseScreen view={v} t={t} onTap={onTap} />;
 
   return (
-    <div style={fit} className="flex flex-col overflow-hidden bg-white text-neutral-900">
-      {header}
-      <div className="flex min-h-0 flex-1 portrait:flex-col">
-        <aside className="flex shrink-0 flex-col gap-4 landscape:w-[420px] landscape:py-6 landscape:pl-10 landscape:pr-6 portrait:px-14 portrait:pt-8">
-          <FaceStage
-            source={faceSource}
-            expression={expression}
-            activity={activity}
-            caption={caption}
-            heardLive={partial}
-            t={t}
-            className="landscape:min-h-0 landscape:flex-1 portrait:h-[560px]"
-          />
-          {heard && (
-            <p className="m-0 text-lg leading-snug text-gray-600 portrait:text-[22px]">
-              <span className="font-semibold text-gray-500">{t.youSaid}:</span> “{heard}”
-            </p>
-          )}
-        </aside>
-        <main className="flex min-h-0 flex-1 flex-col overflow-y-auto px-10 py-6 landscape:pl-4 portrait:px-14 portrait:py-8">
-          {screen}
-        </main>
-      </div>
-
-      {(v.banner === "reprompt" || secondsLeft !== null) && (
-        <div
-          role="status"
-          className={`mx-10 mb-3 flex items-center justify-between rounded-2xl px-5 py-4 text-lg font-medium portrait:mx-14 portrait:text-2xl ${
-            secondsLeft !== null ? "bg-neutral-900 text-white" : "bg-blue-50 text-blue-700"
-          }`}
-        >
-          <span>{secondsLeft !== null ? t.resetIn(secondsLeft) : t.stillThere}</span>
-          {secondsLeft !== null && (
-            <button
-              onClick={() => setPoke((n) => n + 1)}
-              className="h-12 rounded-full bg-white px-5 text-base font-semibold text-neutral-900"
-            >
-              {t.imHere}
-            </button>
-          )}
+    <>
+      <div style={fit} className="flex flex-col overflow-hidden bg-white text-neutral-900 print:hidden">
+        {header}
+        <div className="flex min-h-0 flex-1 portrait:flex-col">
+          <aside className="flex shrink-0 flex-col gap-4 landscape:w-[420px] landscape:py-6 landscape:pl-10 landscape:pr-6 portrait:px-14 portrait:pt-8">
+            <FaceStage
+              source={faceSource}
+              expression={expression}
+              activity={activity}
+              caption={caption}
+              heardLive={partial}
+              t={t}
+              className="landscape:min-h-0 landscape:flex-1 portrait:h-[560px]"
+            />
+            {heard && (
+              <p className="m-0 text-lg leading-snug text-gray-600 portrait:text-[22px]">
+                <span className="font-semibold text-gray-500">{t.youSaid}:</span> “{heard}”
+              </p>
+            )}
+          </aside>
+          <main className="flex min-h-0 flex-1 flex-col overflow-y-auto px-10 py-6 landscape:pl-4 portrait:px-14 portrait:py-8">
+            {screen}
+          </main>
         </div>
-      )}
 
-      {!staff && state !== "END" && (
-        <footer className="flex h-[104px] shrink-0 items-center gap-5 border-t border-gray-200 px-10 portrait:h-[208px] portrait:px-14">
-          {micButton}
-          {typeBox}
-          <button
-            onClick={() => onTap("button", TAP.restart)}
-            className="h-[52px] px-3 text-[17px] font-medium underline portrait:h-16 portrait:text-xl"
+        {(v.banner === "reprompt" || secondsLeft !== null) && (
+          <div
+            role="status"
+            className={`mx-10 mb-3 flex items-center justify-between rounded-2xl px-5 py-4 text-lg font-medium portrait:mx-14 portrait:text-2xl ${
+              secondsLeft !== null ? "bg-neutral-900 text-white" : "bg-blue-50 text-blue-700"
+            }`}
           >
-            {t.startOver}
-          </button>
-        </footer>
-      )}
-    </div>
+            <span>{secondsLeft !== null ? t.resetIn(secondsLeft) : t.stillThere}</span>
+            {secondsLeft !== null && (
+              <button
+                onClick={() => setPoke((n) => n + 1)}
+                className="h-12 rounded-full bg-white px-5 text-base font-semibold text-neutral-900"
+              >
+                {t.imHere}
+              </button>
+            )}
+          </div>
+        )}
+
+        {!staff && state !== "END" && (
+          <footer className="flex h-[104px] shrink-0 items-center gap-5 border-t border-gray-200 px-10 portrait:h-[208px] portrait:px-14">
+            {micButton}
+            {typeBox}
+            <button
+              onClick={() => onTap("button", TAP.restart)}
+              className="h-[52px] px-3 text-[17px] font-medium underline portrait:h-16 portrait:text-xl"
+            >
+              {t.startOver}
+            </button>
+          </footer>
+        )}
+      </div>
+      {state === "BILL" && <PrintReceipt view={v} t={t} orderId={orderId} />}
+    </>
   );
 }

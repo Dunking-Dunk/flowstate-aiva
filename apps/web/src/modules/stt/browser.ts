@@ -80,9 +80,11 @@ export class BrowserSTT implements STTProvider {
         network: "network",
         "no-speech": "no-speech",
       };
-      this.onError?.(map[e.error] ?? "other");
+      if (this.rec === rec) this.onError?.(map[e.error] ?? "other");
     };
     rec.onend = () => {
+      // An older session can end after a newer one started; it must not touch the new one.
+      if (this.rec !== rec) return;
       this.rec = null;
       this.onEnd?.();
     };

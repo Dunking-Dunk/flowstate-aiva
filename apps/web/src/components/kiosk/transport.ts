@@ -1,10 +1,10 @@
 import type { TurnInput, TurnResult } from "@/core/types";
-import { stubHandleTurn } from "../../../fixtures/turns/stubEngine";
 
 /**
  * How the kiosk reaches the brain. Default: POST /api/turn.
  * Stub mode (?stub=1, or NEXT_PUBLIC_ENGINE_MODE=stub) answers in the browser from the
  * scripted stub engine, so every screen works with no engine. &pack=tv-retail picks TVs.
+ * The stub is imported only in stub mode, so it is not part of the main bundle.
  */
 export function engineMode(): { stub: boolean; pack: "ticketing" | "tv-retail" } {
   if (typeof window === "undefined") return { stub: false, pack: "ticketing" };
@@ -15,7 +15,10 @@ export function engineMode(): { stub: boolean; pack: "ticketing" | "tv-retail" }
 
 export async function sendTurn(input: TurnInput): Promise<TurnResult> {
   const { stub, pack } = engineMode();
-  if (stub) return stubHandleTurn(input, pack);
+  if (stub) {
+    const { stubHandleTurn } = await import("../../../fixtures/turns/stubEngine");
+    return stubHandleTurn(input, pack);
+  }
   const res = await fetch("/api/turn", {
     method: "POST",
     headers: { "Content-Type": "application/json" },

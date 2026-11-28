@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import type { CartLine, LangCode, ViewModel } from "@/core/types";
-import type { Strings } from "./i18n";
+import { languageName, type Strings } from "./i18n";
 import { TAP, phoneTap } from "./taps";
 
 /**
@@ -305,6 +305,14 @@ function DemoQr({ size }: { size: number }) {
 }
 
 export function PayScreen({ view, t, orderId, onTap }: { view: ViewModel; t: Strings; orderId?: string; onTap: Tap }) {
+  // view.paymentQr is a DEMO reference from the brain. We never encode it as a real QR:
+  // the fixed pattern below can't be scanned, so nobody can try to pay it.
+  const demoRef = view.paymentQr;
+  if (!demoRef) {
+    return (
+      <div className="flex flex-1 items-center justify-center text-2xl text-gray-500 portrait:text-4xl">{t.payNotReady}</div>
+    );
+  }
   return (
     <div className="flex flex-1 flex-col items-center gap-6">
       <div className="flex h-11 items-center gap-2.5 rounded-full bg-neutral-900 px-5 text-base font-semibold text-white portrait:h-14 portrait:text-xl">
@@ -318,7 +326,10 @@ export function PayScreen({ view, t, orderId, onTap }: { view: ViewModel; t: Str
           <DemoQr size={420} />
         </div>
         <span className="text-3xl font-bold portrait:text-6xl">{inr(view.total)}</span>
-        {orderId && <span className="text-[15px] text-gray-500 portrait:text-xl">{orderId}</span>}
+        <span className="max-w-[280px] break-all text-center font-mono text-xs text-gray-500 portrait:max-w-[420px] portrait:text-base">
+          {orderId ? `${orderId} · ` : ""}
+          {demoRef}
+        </span>
       </div>
       <div className="mt-auto flex gap-3 portrait:w-full portrait:flex-col">
         <button onClick={() => onTap("button", TAP.paySuccess)} className={`${primary} h-16 px-9 text-xl portrait:h-28 portrait:text-3xl`}>
@@ -351,7 +362,7 @@ export function BillScreen({ view, t, orderId, onTap }: { view: ViewModel; t: St
           </div>
         ))}
         <div className="flex justify-between text-gray-500">
-          <span>GSTIN (sample)</span>
+          <span>{t.gstin}</span>
           <span>00AAAAA0000A0Z0</span>
         </div>
         <div className="flex justify-between border-t border-gray-200 pt-3 text-2xl font-bold">
@@ -387,7 +398,7 @@ export function BillScreen({ view, t, orderId, onTap }: { view: ViewModel; t: St
           </button>
           <button
             onClick={() => setDigits((v) => v.slice(0, -1))}
-            aria-label="Delete last digit"
+            aria-label={t.deleteDigit}
             className="flex h-[52px] items-center justify-center rounded-xl portrait:h-20"
           >
             <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#171717" strokeWidth="2" aria-hidden="true">
@@ -444,8 +455,8 @@ export function HandoffScreen({
       <section className="flex w-[420px] flex-col gap-3 rounded-3xl border-[1.5px] border-gray-300 p-7 text-lg portrait:w-full portrait:text-2xl">
         <h2 className={`m-0 ${eyebrow}`}>{t.forStaff}</h2>
         <div className="flex justify-between">
-          <span className="text-gray-500">Language</span>
-          <span className="font-semibold">{lang}</span>
+          <span className="text-gray-500">{t.language}</span>
+          <span className="font-semibold">{languageName(lang)}</span>
         </div>
         {view.chips.map((c) => (
           <div key={c.slot} className="flex justify-between">
@@ -454,16 +465,50 @@ export function HandoffScreen({
           </div>
         ))}
         <div className="flex justify-between">
-          <span className="text-gray-500">Step reached</span>
+          <span className="text-gray-500">{t.stepReached}</span>
           <span className="font-semibold">{view.state}</span>
         </div>
         {lastHeard && (
           <div className="flex flex-col gap-1.5 border-t border-gray-200 pt-3">
-            <span className="text-gray-500">Customer said</span>
+            <span className="text-gray-500">{t.customerSaid}</span>
             <span className="italic">“{lastHeard}”</span>
           </div>
         )}
       </section>
     </div>
+  );
+}
+
+/** Print-only receipt (hidden on screen). The kiosk itself is hidden when printing. */
+export function PrintReceipt({ view, t, orderId }: { view: ViewModel; t: Strings; orderId?: string }) {
+  return (
+    <section className="hidden p-8 text-base text-black print:block">
+      <h1 className="m-0 text-2xl font-bold">{t.receipt}</h1>
+      <p className="m-0 mt-1 text-sm">
+        {orderId ? `${orderId} · ` : ""}
+        {t.sampleReceipt}
+      </p>
+      <table className="mt-4 w-full max-w-md border-collapse">
+        <tbody>
+          {view.cart.map((l) => (
+            <tr key={l.id} className="border-t border-black">
+              <td className="py-2">
+                {l.label}
+                {l.qty > 1 ? ` × ${l.qty}` : ""}
+              </td>
+              <td className="py-2 text-right">{inr(l.unitPrice * l.qty)}</td>
+            </tr>
+          ))}
+          <tr className="border-t border-black">
+            <td className="py-2">{t.gstin}</td>
+            <td className="py-2 text-right">00AAAAA0000A0Z0</td>
+          </tr>
+          <tr className="border-t-2 border-black font-bold">
+            <td className="py-2">{t.totalPaid}</td>
+            <td className="py-2 text-right">{inr(view.total)}</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
   );
 }

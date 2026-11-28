@@ -1,7 +1,8 @@
 # Stub engine (Part 2, task 2.0)
 
 A scripted stand-in for the brain, so every kiosk screen can be clicked through with no engine.
-It runs in the browser; nothing goes to `/api/turn`.
+It runs in the browser; nothing goes to `/api/turn`. It is loaded only in stub mode (dynamic import), and the
+header shows a "Stub engine" badge while it is on.
 
 - Ticketing: `http://localhost:3000/?stub=1`
 - TV retail: `http://localhost:3000/?stub=1&pack=tv-retail`
@@ -22,7 +23,7 @@ options and the 8 s / 30 s idle turns.
 | Compare | `COMPARE` with `view.compare`; `view.cards` are the compared items |
 | Add-on | `UPSELL`: `view.cards[0]` is the one add-on offer |
 | Confirm | `CONFIRM`: `view.cart` and `view.total` |
-| Pay | `PAY`: `view.paymentQr` (a DEMO string) and `view.total` |
+| Pay | `PAY`: `view.paymentQr` (a DEMO reference, shown as text under a fixed QR pattern that can't be scanned; without it the screen says the payment is being prepared) and `view.total` |
 | Bill | `BILL`: `view.cart`, `view.total`; order id from the `order.created` event |
 | Thank you | `END`; the kiosk returns to the greeting after 6 s |
 
