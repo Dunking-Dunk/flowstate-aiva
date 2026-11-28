@@ -306,10 +306,88 @@ describe("languages", () => {
     expect(r.view.chips[0].value).toBe("एयरपोर्ट");
   });
 
-  it("Tamil and Thanglish use English text until reviewed", async () => {
-    const { h } = setup("ticketing", "thanglish");
-    const r = await h.say("two tickets to Airport");
+  it("answers in Tamil script when the customer chose Tamil, with Tamil station names and chips", async () => {
+    const { h } = setup("ticketing", "ta");
+    const r = await h.say("இரண்டு டிக்கெட் விமான நிலையத்துக்கு");
     expect(r.view.state).toBe("BROWSE");
-    expect(r.reply.text).toMatch(/tickets to Airport/);
+    expect(r.reply.text).toBe("விமான நிலையம் போக 2 டிக்கெட். எந்த டிக்கெட் வேண்டும்?");
+    expect(r.view.chips.map((c) => `${c.label}: ${c.value}`)).toEqual(["எங்கே: விமான நிலையம்", "பயணிகள்: 2 பேர்", "எப்போது: இன்று"]);
+  });
+
+  it("answers in Thanglish when the customer chose it", async () => {
+    const { h } = setup("ticketing", "thanglish");
+    const r = await h.say("airport-ku rendu ticket");
+    expect(r.view.state).toBe("BROWSE");
+    expect(r.reply.text).toBe("Airport poga 2 ticket. Endha ticket venum?");
+    expect(r.view.chips.map((c) => c.label)).toEqual(["Enga", "Passengers", "Eppo"]);
+  });
+
+  it("a Tamil ticket purchase from the first word to the receipt", async () => {
+    const { ports, h } = setup("ticketing", "ta");
+    let r = await h.say("மூன்று டிக்கெட் சென்ட்ரலுக்கு");
+    expect(r.view.state).toBe("BROWSE");
+    r = await h.tap("option", "single");
+    expect(r.view.state).toBe("UPSELL");
+    expect(r.reply.text).toMatch(/இன்னும் ₹\d+ மட்டும்/);
+    r = await h.say("வேண்டாம்");
+    expect(r.view.state).toBe("CONFIRM");
+    expect(r.reply.text).toBe("3 பேருக்கு Single journey, மொத்தம் ₹120. தொடரலாமா?");
+    r = await h.say("சரி");
+    expect(r.view.state).toBe("PAY");
+    expect(ports.payment.created).toHaveLength(1);
+    r = await h.tap("button", "pay_success");
+    expect(r.view.state).toBe("BILL");
+  });
+
+  it("only a clear Tamil yes pays: a half-answer does not", async () => {
+    const { ports, h } = setup("ticketing", "ta");
+    await h.say("மூன்று டிக்கெட் சென்ட்ரலுக்கு");
+    await h.tap("option", "single");
+    await h.say("வேண்டாம்");
+    const r = await h.say("ம்ம்");
+    expect(r.view.state).toBe("CONFIRM");
+    expect(ports.payment.created).toHaveLength(0);
+  });
+
+  it("a Tamil TV search: size and budget said in Tamil number words", async () => {
+    const { h } = setup("tv-retail", "ta");
+    let r = await h.say("ஐம்பத்தைந்து இன்ச் டிவி, பட்ஜெட் ஐம்பதாயிரம்");
+    expect(r.view.chips.map((c) => `${c.label}: ${c.value}`)).toEqual(["அளவு: 55 இன்ச்", "பட்ஜெட்: ₹50,000 வரை"]);
+    expect(r.reply.text).toBe("பெரும்பாலும் என்ன பார்ப்பீர்கள்?");
+    r = await h.say("கிரிக்கெட் மேட்ச் பார்க்க");
+    expect(r.view.state).toBe("BROWSE");
+    expect(r.view.cards.length).toBeGreaterThan(0);
+  });
+
+  it("a Thanglish TV search", async () => {
+    const { h } = setup("tv-retail", "thanglish");
+    let r = await h.say("ambathi anju inch TV, budget ambathu aayiram");
+    expect(r.view.chips.map((c) => `${c.label}: ${c.value}`)).toEqual(["Size: 55 inch", "Budget: ₹50,000 varai"]);
+    expect(r.reply.text).toBe("Perumbalum enna paapeenga?");
+    r = await h.say("cricket match paaka");
+    expect(r.view.state).toBe("BROWSE");
+    expect(r.view.cards.length).toBeGreaterThan(0);
+  });
+
+  it("an unclear Tamil sentence is asked again in Tamil, then ends in tappable choices", async () => {
+    const { h } = setup("ticketing", "ta");
+    let r = await h.say("ஏதோ ஏதோ");
+    expect(r.reply.text).toBe("மன்னிக்கவும், புரியவில்லை. மீண்டும் சொல்லுங்களேன்?");
+    r = await h.say("மறுபடி ஏதோ");
+    expect(r.view.options?.length).toBeGreaterThan(0);
+    expect(r.reply.text).toBe("மன்னிக்கவும், புரியவில்லை. கீழே ஒன்றைத் தட்டுங்கள்.");
+  });
+
+  it("a low-confidence Tamil station is confirmed with a Tamil question", async () => {
+    const { h } = setup("ticketing", "ta");
+    const r = await h.speak("விமான நிலையம்", 0.5);
+    expect(r.reply.text).toBe("விமான நிலையம் என்று சொன்னீர்களா? கீழே தட்டுங்கள்.");
+  });
+
+  it("staff handoff works in Tamil", async () => {
+    const { h } = setup("ticketing", "ta");
+    const r = await h.say("ஊழியர் வேண்டும்");
+    expect(r.view.banner).toBe("staff_requested");
+    expect(r.reply.text).toBe("ஊழியர் வருகிறார். தயவுசெய்து இங்கேயே இருங்கள்.");
   });
 });

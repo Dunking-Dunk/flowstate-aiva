@@ -38,8 +38,21 @@ It proposes values; it never decides what happens next (the flow, 1.4) and never
 
 Everything is data. Language words, intent phrases and aliases live in `packs/lang/<code>.json`
 (`words`, `intents`, `aliases`, `numbers`); `hinglish` extends `en` and `hi`. Names, choices and how each
-slot is read live in `packs/vertical/<id>/slots.json`. Tamil and Thanglish use English data until a
-Tamil lexicon is reviewed.
+slot is read live in `packs/vertical/<id>/slots.json`.
+
+## Tamil and Thanglish (task T1.11): DRAFT, not reviewed
+
+`packs/lang/ta.json` (Tamil script) and `packs/lang/thanglish.json` (Tamil in Latin letters) both extend `en`,
+because customers mix English words (TV, ticket, budget). They carry Tamil number words (formal and spoken:
+`ஐம்பத்தைந்து` and `அம்பத்தஞ்சு` are 55; `ஐம்பதாயிரம்` is 50,000; `ஒன்றரை லட்சம்` is 150,000), the endings Tamil glues
+to a number ("within 50,000" is one word, handled with aliases), yes/no, staff, compare, price and the rest of the
+intents. Reply templates, chip labels and station and use-case names carry `ta` and `thanglish` entries in every
+pack's `replies.json` and `slots.json`.
+
+**Written without a Tamil reviewer.** Both packs say `"reviewed": false`. Do not add Tamil or Thanglish to the language
+picker until a Tamil speaker has read the packs and the fixtures in `tests/fixtures` (every Tamil sentence there is
+mine, not recorded speech). The tables are generated, so the reviewer fixes word lists, not code. Thanglish spelling
+varies a lot between speakers; grow it from real transcripts (task 0.4a).
 
 ## Known limits
 

@@ -336,7 +336,7 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
     events.push({ type: "recovery.options_shown", slot: up.slot });
     if (h.kind === "critical" && spec) {
       return finish(say("confirm_critical", {
-        label: spec.chip?.label?.[replyLang(lang)] ?? up.slot,
+        label: spec.chip?.label?.[replyLang(lang)] ?? spec.chip?.label?.en ?? up.slot,
         value: displayValue(spec, up.value, lang),
       }));
     }

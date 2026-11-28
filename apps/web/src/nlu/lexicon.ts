@@ -66,13 +66,13 @@ export const LangPackSchema = z
 
 export type LangPack = z.infer<typeof LangPackSchema>;
 
-/** Which pack each language starts from. Tamil and Thanglish use English words until a Tamil lexicon is reviewed. */
+/** Which pack each language starts from. Tamil and Thanglish are drafts until a Tamil speaker signs off (PLAN T1.11). */
 const ROOT_PACK: Record<LangCode, string> = {
   en: "en",
   hi: "hi",
   hinglish: "hinglish",
-  ta: "en",
-  thanglish: "en",
+  ta: "ta",
+  thanglish: "thanglish",
 };
 
 export function readPack(code: string, dir: string = PACKS_DIR): LangPack {

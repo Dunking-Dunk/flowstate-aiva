@@ -4,7 +4,8 @@ import { limitSentences } from "@/engine/replies";
 import { MockCatalog } from "@/engine/testing/mocks";
 
 const PACKS = ["ticketing", "tv-retail"] as const;
-const LANGS = ["en", "hi", "hinglish"] as const;
+const LANGS = ["en", "hi", "hinglish", "ta", "thanglish"] as const;
+const TAMIL = /[஀-௿]/;
 const ALWAYS = [
   "greet", "sorry", "options", "did_you_mean", "reprompt", "staff", "upsell", "confirm",
   "need_yes", "pay", "bill", "bill_sent", "end", "results", "no_results", "price", "card_sub",
@@ -32,6 +33,26 @@ describe.each(PACKS)("pack data: %s", (id) => {
       for (const [lang, text] of Object.entries(byLang)) {
         expect(limitSentences(text, 2), `${key} (${lang})`).toBe(text.trim());
       }
+    }
+  });
+
+  it("Tamil replies are in Tamil script and Thanglish replies in Latin letters, with the same variables as English", () => {
+    for (const [key, byLang] of Object.entries(pack.replies)) {
+      const vars = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
+      expect(TAMIL.test(byLang.ta), `${key} (ta) should contain Tamil letters`).toBe(true);
+      expect(TAMIL.test(byLang.thanglish), `${key} (thanglish) should be Latin letters only`).toBe(false);
+      expect(vars(byLang.ta), `${key} (ta) variables`).toEqual(vars(byLang.en));
+      expect(vars(byLang.thanglish), `${key} (thanglish) variables`).toEqual(vars(byLang.en));
+    }
+  });
+
+  it("every slot has a Tamil and a Thanglish label and format for its chip", () => {
+    for (const [name, spec] of Object.entries(pack.slots.slots)) {
+      for (const lang of ["ta", "thanglish"] as const) {
+        expect(spec.chip?.label?.[lang], `${name} label (${lang})`).toBeTruthy();
+        if (spec.chip?.format) expect(spec.chip.format[lang], `${name} format (${lang})`).toBeTruthy();
+      }
+      if (spec.type === "entity") for (const v of spec.values) expect(v.names?.ta, `${name}/${v.id} Tamil name`).toBeTruthy();
     }
   });
 

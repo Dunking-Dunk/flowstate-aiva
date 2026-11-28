@@ -14,9 +14,12 @@ export function limitSentences(text: string, max: number = SENTENCE_LIMIT): stri
   return text.trim().split(/(?<=[.!?।])\s+/).slice(0, max).join(" ");
 }
 
-/** Tamil and Thanglish use English text until their packs are reviewed. */
-export function replyLang(lang: LangCode): "en" | "hi" | "hinglish" {
-  return lang === "hi" || lang === "hinglish" ? lang : "en";
+/**
+ * The key a language uses in `replies.json`, `slots.json` names, labels and formats. Every language has its own
+ * key; a template or label missing in it falls back to English (see `renderReply`, `chipsFor`, `displayValue`).
+ */
+export function replyLang(lang: LangCode): LangCode {
+  return lang;
 }
 
 export const hasReply = (replies: Replies, key: string): boolean => key in replies;
