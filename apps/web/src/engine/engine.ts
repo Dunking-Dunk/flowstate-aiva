@@ -241,7 +241,7 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
     const rank = flow.catalog.rank;
     const byMotion = rank && when(rank.when, slots);
     items.sort((a, c) => (byMotion ? Number(c.attrs[rank.highest] ?? 0) - Number(a.attrs[rank.highest] ?? 0) : 0) || a.price - c.price);
-    return items.slice(0, 3).map((it, i) => toCard(it, i, slots));
+    return items.slice(0, flow.catalog.maxCards).map((it, i) => toCard(it, i, slots));
   };
 
   const rebuildCart = async () => {

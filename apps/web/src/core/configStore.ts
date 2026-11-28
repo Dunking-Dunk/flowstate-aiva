@@ -15,6 +15,8 @@ export const ConfigPatchSchema = z.strictObject({
   activePack: z.enum(["ticketing", "tv-retail"]).optional(),
   languages: z.array(LangSchema).min(1).optional(),
   turnMode: z.enum(["manual", "stt"]).optional(),
+  handsFree: z.boolean().optional(),
+  saveConversations: z.boolean().optional(),
   thresholds: z
     .strictObject({
       sttConfidence: z.number().min(0).max(1),

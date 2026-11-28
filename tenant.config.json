@@ -2,6 +2,8 @@
   "tenant": "demo",
   "activePack": "ticketing",
   "languages": ["en", "hinglish", "hi"],
+  "handsFree": true,
+  "saveConversations": true,
   "thresholds": {
     "sttConfidence": 0.7,
     "repromptMs": 8000,

@@ -134,6 +134,17 @@ describe("the same confidence and confirmation rules apply to what the model fin
   });
 });
 
+describe("a model can not throw the customer's order away", () => {
+  it('a model that answers "restart" to vague words is invalid: nothing is cleared', async () => {
+    const { h } = setup((c) => (c.user.includes("Central") ? reply({}) : reply({}, "restart" as never, 0.9)));
+    await h.say("Central tak do ticket");
+    const r = await h.say("kuch aur");
+    expect(r.view.state).toBe("BROWSE");
+    expect(r.view.chips.map((c) => c.value)).toContain("Central");
+    expect(types(r)).not.toContain("session.closed");
+  });
+});
+
 describe("when the model fails, the customer gets the rules' answer", () => {
   it("an error, a timeout and a bad reply each fall back and are reported", async () => {
     const cases: [() => unknown, string][] = [

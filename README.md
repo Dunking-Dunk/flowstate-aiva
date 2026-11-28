@@ -63,17 +63,21 @@ Stations you can say: Central, Central Park, Sector 12, Airport, Old Fort, Unive
 To pick a ticket or TV by voice, say its position ("the first one"), a word only that one has
 ("single"), or tap it.
 
-## Settings (the admin)
+## The admin (store manager)
 
-Open **http://localhost:3000/admin**. Under **Change settings** you can set the active pack, the
-languages offered, the speech-confidence threshold, the two silence timers, the question limit and
-the optional features (language model, live voice, avatar). A value that is not allowed is refused
-with a reason and nothing changes. A change applies from the next customer: the kiosk reads it when
-it starts a new customer, with no restart. **Back to defaults** removes your changes.
+Open **http://localhost:3000/admin**. A sidebar leads to five pages:
 
-Changes are saved to `data/config.override.json` (not committed). Defaults are in
-`tenant.config.json`; a change there needs `docker compose up --build`. You can also write
-`data/config.override.json` by hand, for example `{ "activePack": "tv-retail" }`.
+- **Overview**: sessions, conversion, how far shoppers got, languages, what they asked for, where the kiosk struggled, latest chats.
+- **Conversations**: every chat in detail, turn by turn (what was said or tapped, the kiosk's answer, what was on screen, order and outcome). Filter by outcome, language or words; **Delete all conversations** wipes them. Phone numbers and emails are hidden before saving, and a receipt number typed on the keypad is never stored.
+- **What you sell**: the tickets or TVs and their prices. Add, change, take out of stock, remove. The kiosk only ever says prices from here.
+- **Places and choices**: where customers can go (stations) and what they can pick (travel day, TV use), with the Hindi and Tamil names and the spellings people use. Add a station and the kiosk understands it from the next customer.
+- **Settings**: status of the optional features, and **Change settings**: pack, languages, hands-free listening, saving conversations, speech-confidence threshold, the two silence timers, the question limit, language model, live voice, avatar. A value that is not allowed is refused with a reason and nothing changes.
+
+Every edit is checked with the same rules the app loads the files with, saved to the `data/` folder (kept across updates, not committed) and reaches the next customer with no restart. The shipped demo files are never changed; each page has **Back to the demo list**. Settings go to `data/config.override.json`, catalog and places to `data/packs/<pack>/`. `tenant.config.json` holds the defaults (a change there needs `docker compose up --build`).
+
+**Hands-free.** After the customer taps the microphone once, the kiosk listens again by itself after every answer (switch off in Settings). It stops after two silences in a row, and the next customer taps to begin.
+
+To check every admin page renders while signed in: `ADMIN_PIN=... node scripts/admin-smoke.mjs`.
 
 **Login.** Set `ADMIN_PIN` (in `.env`) and the whole admin needs the PIN: a signed cookie keeps you
 signed in for 12 hours and five wrong PINs a minute lock that client out for a minute. With no

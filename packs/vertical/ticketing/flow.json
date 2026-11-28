@@ -10,6 +10,7 @@
   "catalog": {
     "kind": "fare",
     "filters": {},
+    "maxCards": 6,
     "quantityFrom": "passengers"
   },
   "states": {

@@ -1,0 +1,37 @@
+import { isPack, readCatalog } from "@/core/packData";
+import CatalogEditor from "@/modules/admin/CatalogEditor";
+import { Card, Empty, PackTabs, PageHeader, PACKS, packName } from "@/modules/admin/ui";
+
+export default async function CatalogPage({ searchParams }: { searchParams: Promise<{ pack?: string | string[] }> }) {
+  const asked = (await searchParams).pack;
+  const pack = isPack(asked) ? asked : "ticketing";
+
+  let content;
+  try {
+    const { file, edited } = readCatalog(pack);
+    const kinds = [...new Set(file.items.map((i) => String(i.attrs.kind ?? "")).filter((k) => k && k !== "addon"))];
+    content = <CatalogEditor pack={pack} items={file.items} edited={edited} kinds={kinds.length ? kinds : ["fare"]} />;
+  } catch (err) {
+    console.error(err);
+    content = <Empty>The catalog file is not valid, so it cannot be shown. See the server log, or go back to the demo list by deleting data/packs/{pack}/catalog.json.</Empty>;
+  }
+
+  return (
+    <>
+      <PageHeader
+        title="What you sell"
+        subtitle={`${PACKS.find((p) => p.id === pack)?.does ?? packName(pack)}. These are the only prices the kiosk will ever say. A change reaches the next customer straight away.`}
+        actions={<PackTabs base="/admin/catalog" current={pack} />}
+      />
+      <Card className="mb-5" title="How it works">
+        <ul className="list-disc space-y-1 pl-5 text-[15px]">
+          <li>The kiosk reads every name and price from this list; it cannot invent one.</li>
+          <li>An item marked out of stock is never offered or chosen.</li>
+          <li>An add-on is offered once after a choice, and only the add-ons the pack's offer rule points at are offered. Those can be changed (name, price) but not removed.</li>
+          <li>Ticket fares are the same for every station.</li>
+        </ul>
+      </Card>
+      {content}
+    </>
+  );
+}

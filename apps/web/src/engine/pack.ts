@@ -3,7 +3,7 @@ import path from "node:path";
 import { z } from "zod";
 import { PACKS_DIR } from "@/core/paths";
 import { buildMachine, loadFlow, type FlowMachine, type FlowSpec } from "@/flow";
-import { loadSlots, type SlotsFile } from "@/nlu";
+import { loadSlots, slotsStamp, type SlotsFile } from "@/nlu";
 import type { Replies } from "./replies";
 
 /**
@@ -44,7 +44,7 @@ function readJson(dir: string, packId: string, file: string): unknown {
 }
 
 export function loadPack(packId: string, dir: string = PACKS_DIR): PackBundle {
-  const key = `${dir}|${packId}`;
+  const key = `${dir}|${packId}|${slotsStamp(packId, dir)}`; // an edit of the places in the admin reloads it
   const hit = cache.get(key);
   if (hit) return hit;
   const flow = loadFlow(packId, dir);

@@ -10,7 +10,7 @@ export { loadLangData, withAliases } from "./langdata";
 export type { LangData } from "./langdata";
 export { detectIntents, INTENT_PRIORITY } from "./intents";
 export type { Intent, IntentHit, IntentResult } from "./intents";
-export { applySlotUpdates, extractSlots, loadSlots, missingRequired, SlotsFileSchema } from "./slots";
+export { applySlotUpdates, extractSlots, loadSlots, missingRequired, slotsFileFor, slotsStamp, SlotsFileSchema } from "./slots";
 export type { ExtractContext, ExtractResult, SlotSpec, SlotsFile, SlotUpdate } from "./slots";
 export { understand } from "./understand";
 export type { Understanding } from "./understand";

@@ -38,6 +38,8 @@ export default function ConfigEditor({ initial, overridden }: { initial: AppConf
   const [pack, setPack] = useState(initial.activePack);
   const [languages, setLanguages] = useState<Lang[]>(initial.languages);
   const [turnMode, setTurnMode] = useState(initial.turnMode);
+  const [handsFree, setHandsFree] = useState(initial.handsFree);
+  const [saveConvos, setSaveConvos] = useState(initial.saveConversations);
   const [confidence, setConfidence] = useState(String(initial.thresholds.sttConfidence));
   const [repromptS, setRepromptS] = useState(String(initial.thresholds.repromptMs / 1000));
   const [resetS, setResetS] = useState(String(initial.thresholds.resetMs / 1000));
@@ -79,6 +81,8 @@ export default function ConfigEditor({ initial, overridden }: { initial: AppConf
         setPack(c.activePack);
         setLanguages(c.languages);
         setTurnMode(c.turnMode);
+        setHandsFree(c.handsFree);
+        setSaveConvos(c.saveConversations);
         setConfidence(String(c.thresholds.sttConfidence));
         setRepromptS(String(c.thresholds.repromptMs / 1000));
         setResetS(String(c.thresholds.resetMs / 1000));
@@ -99,6 +103,8 @@ export default function ConfigEditor({ initial, overridden }: { initial: AppConf
     if (pack !== initial.activePack) patch.activePack = pack;
     if (languages.join() !== initial.languages.join()) patch.languages = languages;
     if (turnMode !== initial.turnMode) patch.turnMode = turnMode;
+    if (handsFree !== initial.handsFree) patch.handsFree = handsFree;
+    if (saveConvos !== initial.saveConversations) patch.saveConversations = saveConvos;
     const t = initial.thresholds;
     const thresholds: Record<string, number> = {};
     if (Number(confidence) !== t.sttConfidence || confidence.trim() === "") thresholds.sttConfidence = Number(confidence);
@@ -182,6 +188,24 @@ export default function ConfigEditor({ initial, overridden }: { initial: AppConf
           <input id="reset" inputMode="numeric" value={resetS} onChange={(e) => setResetS(e.target.value)} className={`${field} w-32`} />
           <p className={hint}>Must be longer than the time above.</p>
         </div>
+
+        <fieldset className="md:col-span-2">
+          <legend className={label}>Kiosk behaviour</legend>
+          <label className="mb-2 flex items-start gap-2 text-[15px]">
+            <input type="checkbox" checked={handsFree} onChange={(e) => setHandsFree(e.target.checked)} className="mt-0.5 h-5 w-5" />
+            <span>
+              <span className="font-semibold">Keep listening (hands-free)</span>
+              <span className="block text-sm text-[#5B6270]">After the first tap on the microphone the kiosk listens again by itself after each answer, so customers just talk.</span>
+            </span>
+          </label>
+          <label className="flex items-start gap-2 text-[15px]">
+            <input type="checkbox" checked={saveConvos} onChange={(e) => setSaveConvos(e.target.checked)} className="mt-0.5 h-5 w-5" />
+            <span>
+              <span className="font-semibold">Save conversations</span>
+              <span className="block text-sm text-[#5B6270]">Keeps what customers say (phone numbers and emails hidden) for the Conversations page. Switch off to stop recording.</span>
+            </span>
+          </label>
+        </fieldset>
 
         <div>
           <label htmlFor="turn" className={label}>

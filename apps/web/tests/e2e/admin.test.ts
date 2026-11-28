@@ -182,3 +182,73 @@ describe("the limit on /api/turn", () => {
     for (let i = 0; i < 50; i++) expect((await a.turnAs("r3", "hello")).res.status).toBe(200);
   });
 });
+
+describe("catalog, places and conversations through the routes", () => {
+  const conversationsFile = path.join(dir, "conversations.jsonl");
+  const packDir = path.join(dir, "packs");
+  beforeEach(() => {
+    fs.rmSync(conversationsFile, { force: true });
+    fs.rmSync(packDir, { recursive: true, force: true });
+  });
+
+  async function routes(env: Record<string, string> = {}) {
+    const a = await boot(env);
+    const catalog = await import("@/app/api/admin/catalog/route");
+    const places = await import("@/app/api/admin/places/route");
+    const convos = await import("@/app/api/admin/conversations/route");
+    const call = (h: (r: Request) => Promise<Response>, method: string, body?: unknown, url = "http://x/api/admin/x", cookie = "") =>
+      h(new Request(url, { method, headers: { "content-type": "application/json", ...(cookie ? { cookie } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) }));
+    return { ...a, catalog, places, convos, call };
+  }
+
+  it("all three need the sign-in when a PIN is set", async () => {
+    const r = await routes({ ADMIN_PIN: PIN });
+    expect((await r.call(r.catalog.POST, "POST", { pack: "ticketing", item: {} })).status).toBe(401);
+    expect((await r.call(r.catalog.GET, "GET", undefined, "http://x/api/admin/catalog?pack=ticketing")).status).toBe(401);
+    expect((await r.call(r.places.POST, "POST", { pack: "ticketing", slot: "destination", place: {} })).status).toBe(401);
+    expect((await r.call(r.places.DELETE, "DELETE", { pack: "ticketing", slot: "destination", id: "airport" })).status).toBe(401);
+    expect((await r.call(r.convos.DELETE, "DELETE")).status).toBe(401);
+    expect(fs.existsSync(packDir)).toBe(false);
+    const cookie = r.cookieOf(await r.signIn());
+    expect((await r.call(r.catalog.POST, "POST", { pack: "ticketing", item: { id: "weekly_pass", label: "Weekly pass", price: 500, attrs: { kind: "fare" } } }, undefined, cookie)).status).toBe(200);
+  });
+
+  it("a new fare is on the next customer's screen; a new station is understood", async () => {
+    const r = await routes();
+    await r.call(r.catalog.POST, "POST", { pack: "ticketing", item: { id: "weekly_pass", label: "Weekly pass", price: 500, attrs: { kind: "fare" } } });
+    await r.call(r.places.POST, "POST", { pack: "ticketing", slot: "destination", place: { id: "zoo-gate", label: "Zoo Gate", aliases: ["zoo"] } });
+    const t = await r.turnAs("n1", "two tickets to the zoo");
+    expect(t.body.view.chips.map((c: { value: string }) => c.value)).toContain("Zoo Gate");
+    expect(t.body.view.cards.map((c: { title: string; price: number }) => [c.title, c.price])).toContainEqual(["Weekly pass", 1000]);
+  });
+
+  it("refuses bad edits with a reason", async () => {
+    const r = await routes();
+    const bad = await r.call(r.catalog.POST, "POST", { pack: "ticketing", item: { id: "x", label: "X", price: -1, attrs: {} } });
+    expect(bad.status).toBe(400);
+    expect((await bad.json()).message).toBeTruthy();
+    expect((await r.call(r.catalog.POST, "POST", { pack: "casino", item: {} })).status).toBe(400);
+    expect((await r.call(r.catalog.DELETE, "DELETE", { pack: "ticketing", id: "addon_return" })).status).toBe(400);
+    expect((await r.call(r.places.POST, "POST", { pack: "ticketing", slot: "passengers", place: { id: "x", label: "X", aliases: [] } })).status).toBe(400);
+    expect(fs.existsSync(packDir)).toBe(false);
+  });
+
+  it("saves conversations with numbers and emails hidden, switches off, and deletes", async () => {
+    const r = await routes();
+    await r.turnAs("v1", "my mail is a@b.co and 9876543210");
+    await r.turnAs("v1", "two tickets to Central");
+    let saved = fs.readFileSync(conversationsFile, "utf8");
+    expect(saved).toContain("two tickets to Central");
+    expect(saved).not.toMatch(/a@b\.co|9876543210/);
+
+    await r.save({ saveConversations: false });
+    await r.turnAs("v2", "hello there");
+    expect(fs.readFileSync(conversationsFile, "utf8")).not.toContain("hello there");
+
+    const del = await r.call(r.convos.DELETE, "DELETE");
+    expect((await del.json()).removed).toBeGreaterThan(0);
+    expect(fs.existsSync(conversationsFile)).toBe(false);
+    saved = "";
+    expect(saved).toBe("");
+  });
+});

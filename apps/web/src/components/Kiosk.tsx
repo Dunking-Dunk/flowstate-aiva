@@ -35,7 +35,7 @@ import { useIdleClock } from "./kiosk/useIdleClock";
 type Health = { ok: boolean; keys: { sarvam: boolean; llm: boolean; livekit: boolean } };
 
 /** What the store has chosen in the admin (GET /api/config). Read at load and for every new customer. */
-type KioskConfig = { activePack: "ticketing" | "tv-retail"; languages: LangCode[]; thresholds: { repromptMs: number; resetMs: number } };
+type KioskConfig = { activePack: "ticketing" | "tv-retail"; languages: LangCode[]; handsFree?: boolean; thresholds: { repromptMs: number; resetMs: number } };
 const DEFAULT_LANGUAGES: LangCode[] = ["en", "hi", "hinglish"];
 
 const newSessionId = () => `s_${Math.random().toString(36).slice(2, 10)}`;
@@ -58,6 +58,10 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
   const [stubMode, setStubMode] = useState(false);
   const [micNotice, setMicNotice] = useState<"noSpeech" | "network" | null>(null);
   const [cfg, setCfg] = useState<KioskConfig | null>(null);
+  /** Hands-free: after the customer taps the microphone once, it listens again by itself after every answer. */
+  const [keepListening, setKeepListening] = useState(false);
+  const noSpeechRuns = useRef(0);
+  const handsFree = cfg?.handsFree ?? true;
   const sessionId = useRef(newSessionId());
   const stt = useMemo(() => new BrowserSTT(), []);
   const tts = useMemo(() => new BrowserTTS(), []);
@@ -88,8 +92,14 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
     stt.onError = (f) => {
       setListening(false);
       if (f === "not-allowed" || f === "unsupported") setMicBlocked(true);
-      else if (f === "no-speech") setMicNotice("noSpeech");
-      else if (f === "network") setMicNotice("network");
+      else if (f === "no-speech") {
+        setMicNotice("noSpeech");
+        // Two silences in a row: stop re-opening the microphone until the customer taps it again.
+        if (++noSpeechRuns.current >= 2) setKeepListening(false);
+      } else if (f === "network") {
+        setMicNotice("network");
+        setKeepListening(false); // do not loop on a failing connection
+      }
     };
     void stt.available().then((ok) => setMicBlocked(ok !== true));
     fetch("/api/health")
@@ -130,6 +140,8 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
     setPartial("");
     setOrderId(undefined);
     setTyped("");
+    setKeepListening(false); // the next customer taps the microphone to begin
+    noSpeechRuns.current = 0;
     loadConfig(); // a change made in the admin applies to the next customer
   }, [stt, tts, loadConfig]);
 
@@ -149,6 +161,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
     (text: string, source: "voice" | "typed", sttConfidence?: number) => {
       if (!text.trim()) return;
       setCustomerActs((n) => n + 1);
+      if (source === "voice") noSpeechRuns.current = 0;
       setHeard(text.trim());
       setPartial("");
       void send({ source, text: text.trim(), sttConfidence });
@@ -156,12 +169,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
     [send],
   );
 
-  const toggleMic = useCallback(() => {
-    if (listening) {
-      stt.stop();
-      return;
-    }
-    tts.stop(); // tapping while it talks interrupts it
+  const startListening = useCallback(() => {
     setPartial("");
     setMicNotice(null);
     setListening(true);
@@ -177,12 +185,32 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
       },
       onFinal: (r) => sayText(r.text, "voice", r.confidence),
     });
-  }, [lang, listening, send, sayText, stt, tts]);
+  }, [lang, send, sayText, stt]);
+
+  const toggleMic = useCallback(() => {
+    if (listening) {
+      setKeepListening(false); // the customer turned it off: stay off until they tap again
+      stt.stop();
+      return;
+    }
+    tts.stop(); // tapping while it talks interrupts it
+    noSpeechRuns.current = 0;
+    setKeepListening(true);
+    startListening();
+  }, [listening, startListening, stt, tts]);
 
   const view = result?.view;
   const state = view?.state ?? "IDLE";
   const onGreeting = !result || state === "IDLE";
   const staff = view?.banner === "staff_requested";
+
+  // Hands-free: once the assistant has finished talking, listen again without another tap. A short wait first, so
+  // the microphone does not pick up the end of the assistant's own voice.
+  useEffect(() => {
+    if (!handsFree || !keepListening || listening || speaking || thinking || micBlocked || staff || state === "END") return;
+    const id = window.setTimeout(startListening, 600);
+    return () => window.clearTimeout(id);
+  }, [handsFree, keepListening, listening, speaking, thinking, micBlocked, staff, state, startListening]);
 
   // Thank-you screen returns to the greeting by itself.
   useEffect(() => {
@@ -193,7 +221,8 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
 
   const secondsLeft = useIdleClock({
     active: !onGreeting && state !== "END" && !staff,
-    paused: listening || speaking || thinking,
+    // While hands-free keeps the microphone open, "listening" must not stop the idle clock (speech itself restarts it).
+    paused: (handsFree && keepListening ? false : listening) || speaking || thinking,
     activityKey: `${customerActs}|${partial}|${typed}|${poke}`,
     repromptMs: cfg?.thresholds.repromptMs,
     resetMs: cfg?.thresholds.resetMs,
