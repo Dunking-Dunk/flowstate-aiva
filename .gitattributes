@@ -1,0 +1,4 @@
+# Keep LF line endings in the repo and on every checkout (Windows teammates too),
+# so Dockerfiles and scripts behave the same everywhere.
+* text=auto eol=lf
+*.ps1 text eol=crlf
