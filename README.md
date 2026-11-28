@@ -53,11 +53,11 @@ apps/web/                The Next.js app: all web code and its config
 
 ## Three parts, one contract
 
-| Part | Owner (suggested) | Folders |
+| Part | Owner | Folders |
 |---|---|---|
-| 1. Conversation Brain | Sowrerajan N | `apps/web/src/{nlu,flow,engine}`, `packs/lang`, `apps/web/src/modules/{llm,emotion}`, `services/agent` |
+| 1. Conversation Brain | Hursun | `apps/web/src/{nlu,flow,engine}`, `packs/lang`, `apps/web/src/modules/{llm,emotion}`, `services/agent` |
 | 2. Customer Experience | Shivang Kher | `apps/web/src/components`, `apps/web/src/app/page.tsx`, `apps/web/src/modules/{avatar,tts,stt}` |
-| 3. Platform and Business | Hursun | repo root files, `apps/web/src/core`, `apps/web/src/app/api`, `apps/web/src/modules/{catalog,payment,billing,notify,analytics,admin}`, `packs/vertical`, `scripts` |
+| 3. Platform and Business | Sowrerajan N | repo root files, `apps/web/src/core`, `apps/web/src/app/api`, `apps/web/src/modules/{catalog,payment,billing,notify,analytics,admin}`, `packs/vertical`, `scripts` |
 
 The contract between them is [apps/web/src/core/types.ts](apps/web/src/core/types.ts) (`TurnInput`, `TurnResult`, `BusEvent`).
 **Changing it needs a message to the other two before merging.**

@@ -167,6 +167,137 @@ Sketch of `flow.json` (ticketing):
   "global": { "STAFF": "HANDOFF", "RESTART": "IDLE", "TIMEOUT_30S": "END" } }
 ```
 
+## 5a. Tiers in detail: modes, stack, and what must be built
+
+This section is the single reference for what runs in each tier, which services and libraries it uses, and what code each tier needs. Where it differs from section 7.4, **this section wins**. Anything marked **(verify)** must be checked against current vendor docs before coding.
+
+### 5a.1 The rule
+
+- **Tier 0 always works.** It needs no keys and no extra services. Each higher tier only adds to it.
+- **Any keyed feature falls back one step down automatically:** no key, a bad key, a timeout, or no internet all end in the keyless path for that feature, never in an error screen.
+- The UI always shows the active mode (for example "Tier 0: browser speech, rules") and **never** shows key values.
+- `docker compose up` = Tier 0 (plus Tier 1 if keys are in `.env`). `docker compose --profile voice up` = adds the Tier 2 agent service.
+
+### 5a.2 Coverage matrix: what each capability does in each mode
+
+| Capability | Tier 0: no keys | Tier 1: Sarvam and/or LLM keys, same web container | Tier 2: LiveKit keys + agent service | If the keyed part fails |
+|---|---|---|---|---|
+| Speech in | Chrome speech recognition, typed box, tap | Sarvam speech-to-text via our `/api/stt` | LiveKit agent pipeline (VAD, turn detection, Sarvam STT plugin) | Tier 2 -> Tier 1 -> browser -> typed |
+| Voice out | Browser voice, subtitles always | Sarvam Bulbul audio via `/api/tts` | Agent speaks Sarvam TTS into the room | Tier 2 -> Tier 1 -> browser voice -> subtitles |
+| Understanding | Rule parser | Rules first; LLM extracts slots only when unsure | Same engine (one brain) | LLM error -> rules only |
+| Reply wording | Pack templates (2 sentences or fewer) | Same; optional LLM rephrase, off by default | Same | Templates |
+| Avatar | Drawn SVG, timer-driven mouth | Drawn SVG, mouth driven by real audio level | Optional vendor avatar plugin (separate worker) | Drawn avatar |
+| Turn-taking and barge-in | Tap to talk, 8 s reprompt | Tap to talk, 8 s reprompt | LiveKit VAD, turn detection, interruption | Tap to talk |
+| Catalog, prices, fares | Catalog tools in the web app | Same | Agent calls the same tools over HTTP | n/a (single source of truth) |
+| Flow engine | XState in the web app | Same | Same (agent calls `/api/turn`) | n/a |
+| Payment, bill, notify | Demo QR, printable, simulated | Same | Same | n/a |
+| Admin and analytics | Works | Works | Works | n/a |
+| Typed and tap input | Works | Works | Works (always bypasses the agent) | n/a |
+
+### 5a.3 Tier 0 stack (no keys, one container)
+
+- **Runtime:** Next.js 15, React 19, TypeScript, Tailwind 3, XState 5, Zod 4, Vitest, `node:22-alpine` Docker image.
+- **Speech in:** browser `webkitSpeechRecognition` (Chrome), language set from the language button (`en-IN`, `hi-IN`, `ta-IN`).
+- **Voice out:** browser `speechSynthesis`; subtitles always shown.
+- **Understanding:** our own rule parser (`src/nlu`), no model, no network.
+- **Avatar:** SVG with a CSS/timer-driven mouth.
+- **Data:** in memory plus `data/events.jsonl`.
+- **Needs:** Chrome on `localhost` or HTTPS. Browser speech may send audio to the browser vendor, so voice needs internet, while typing and tapping do not.
+
+### 5a.4 Tier 1 stack (keys, still one container)
+
+**Services used:** Sarvam speech-to-text, Sarvam text-to-speech, and one LLM provider. No new containers.
+
+| What must be coded | Stack | Owner part |
+|---|---|---|
+| `/api/stt` route: accept recorded audio, call Sarvam speech-to-text, return text and confidence | Next.js route handler; Sarvam REST with the `api-subscription-key` header **(verify)**; current model is Saaras v4 with `mode="transcribe"`, and Saarika v2.5 is documented as deprecated **(verify)** | Part 1 |
+| Browser recorder: capture mic audio and upload | `MediaRecorder` (webm/opus) **(verify Sarvam accepted formats, convert if needed)** | Part 2 |
+| `/api/tts` route: text and language in, audio out | Next.js route handler; Sarvam Bulbul REST **(verify endpoint, voices, pace/pitch params)** | Part 2 |
+| Lip-sync from real audio | Web Audio `AnalyserNode` amplitude drives the SVG mouth | Part 2 |
+| LLM adapter: structured slot extraction only | Provider SDK behind `LLMProvider`; model id from `LLM_MODEL`; JSON-schema constrained output; **never prices, fares or specs** | Part 1 |
+| Provider resolver and fallback | Reads `tenant.config.json` toggles and env keys, picks adapters, reports status in `/api/health` | Part 3 |
+| Runtime fallback | Any keyed call that errors or exceeds about 3 s falls back to the keyless adapter for that turn | Part 1 and Part 2 |
+
+**Env vars:** `SARVAM_API_KEY`, `LLM_PROVIDER`, `LLM_API_KEY`, `LLM_MODEL`.
+**Cost and quota:** Sarvam and the LLM are billed per use. Server-side keys only; rate limit and a daily cap on any public link.
+
+### 5a.5 Tier 2 stack (LiveKit: several services that must each be built)
+
+Using LiveKit and Sarvam together means more than a plugin: there are several moving parts, each needing code or configuration.
+
+```
+Browser (Chrome)                 LiveKit server (Cloud, or self-hosted)       Agent worker (our container)
+ livekit-client ---- WebRTC ---->  room "aiva-<session>"  <---- WebRTC ---->  Python LiveKit Agent
+ mic track (publish on tap)         audio tracks, data channel                 VAD -> Sarvam STT -> [our brain] -> Sarvam TTS
+ plays agent audio                                                              |
+ shows transcript + view  <---- data/text stream ---- view model (cards, cart)  |  HTTP
+        |                                                                       v
+        | HTTP (typed/tap)                          Next.js app (ours):  /api/turn  /api/tools/*  /api/livekit-token
+        +--------------------------------------------------------------------^
+Optional: avatar worker (vendor plugin) joins the same room publishing video
+```
+
+**Services involved**
+1. **LiveKit server** (Cloud is fastest; self-host is possible). Holds rooms and relays media.
+2. **Token endpoint** in our Next.js app (`/api/livekit-token`): signs a short-lived join token with `LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET`.
+3. **Agent worker** (`services/agent`, Python, LiveKit Agents): registers with the LiveKit server, is dispatched to a room when a customer joins, and runs the voice pipeline. Plugins: Silero VAD, a turn detector, Sarvam STT and TTS **(verify a Sarvam plugin exists and supports Hinglish and streaming; if not, write a thin custom plugin around the REST API, or use the Tier 1 routes and let LiveKit only carry audio)**.
+4. **Browser client**: `livekit-client` and `@livekit/components-react` to join the room, publish the mic, play the agent's audio, and show transcripts.
+5. **Our engine over HTTP**: the web app stays the single brain. The agent calls `/api/turn` for each final transcript and speaks the returned reply; catalog calls go to `/api/tools/*`. This avoids rewriting the flow and prices in Python **(verify the current LiveKit Agents hook for replacing the LLM step, for example overriding the LLM node, or using a function tool)**.
+6. **Optional avatar worker**: a vendor avatar plugin that joins the room and publishes synced video **(verify vendor list, pricing, latency; candidates include Simli, HeyGen, Tavus, Anam)**. The drawn avatar remains the default and the fallback.
+
+| What must be coded | Stack | Owner part |
+|---|---|---|
+| `/api/livekit-token` | `livekit-server-sdk` (Node) in a Next.js route; returns "key not set" with no keys | Part 3 |
+| `/api/tools/*` (search, compare, cart) as HTTP endpoints over the catalog module | Next.js route handlers; same code the engine uses | Part 3 |
+| `services/agent`: worker, Dockerfile, requirements, config | Python, LiveKit Agents, Silero VAD, Sarvam plugin, `ENGINE_URL=http://app:3000` | Part 1 (lead) with Part 2 |
+| Bridge: final transcript -> `/api/turn` -> reply text to TTS | Python `httpx`; returns `TurnResult.reply.text` | Part 1 |
+| Publish the view model (cards, table, cart, chips) to the room | LiveKit data channel or text stream with a topic such as `view` **(verify API)** | Part 1 |
+| Room UI: join, mic gating, audio output, transcript, agent state, view updates | `@livekit/components-react` plus our kiosk components | Part 2 |
+| Voice transport selector with automatic fallback | Order: LiveKit -> Sarvam routes -> browser speech -> typed; falls back if the room does not connect within about 5 s | Part 2 |
+| Compose service `agent` under profile `voice` | `docker-compose.yml`; never started by plain `docker compose up` | Part 3 |
+| Avatar plugin integration (optional) | Vendor plugin; behind `AvatarModule` | Part 2 |
+| Deployment of the agent for a live link | Needs a long-running container host, not a serverless function **(decide host)** | Part 3 |
+
+**One voice turn in Tier 2:** customer taps to talk (mic track published) -> VAD and turn detection find the end of speech -> Sarvam STT -> agent posts the transcript to `/api/turn` -> engine returns reply text, view model and events -> agent speaks the reply with Sarvam TTS and publishes the view model -> kiosk updates cards and subtitles. Typed and tap input skip the agent and go straight to `/api/turn`.
+
+**Env vars:** `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, `SARVAM_API_KEY`, plus the avatar vendor's key if used. The agent also needs `ENGINE_URL`.
+**Target latency:** about 1.5 s from end of speech to first audio **(measure in the spike)**.
+**Spike first:** 2 hours, capped. If a Sarvam plugin or the Hinglish round trip does not work, drop Tier 2 and keep Tiers 0 and 1.
+
+### 5a.6 How the app picks a mode
+
+- Each keyed module has a toggle in `tenant.config.json`: `true` (require it), `false` (force off), or `"auto"` (on when its key is present). Keyed modules default to `"auto"`.
+- An empty or whitespace key counts as **not set**. Compose passes empty strings by default, so this is required.
+- Status per capability (stt, tts, nlu, agent): `ok`, `key_not_set` (wanted or half-configured but missing keys), or `disabled`. `/api/health` returns it and **never** returns key values.
+- Tier summary: 0 if no keyed module is active, 1 if Sarvam or the LLM is active, 2 if the LiveKit agent is configured and reachable.
+- The kiosk shows the current mode and any `key_not_set` notices in plain words.
+- Runtime failure of a keyed call falls back for that turn and is logged (a `module.degraded` event is added when this is built).
+
+### 5a.7 Mode test matrix (every mode must pass the typed and the voice acceptance test)
+
+| Mode | Keys set | Expected |
+|---|---|---|
+| M0 | none (clean clone, no `.env`) | Tier 0; kiosk loads; purchase finishes by typing and by Chrome voice |
+| M1 | Sarvam only | Sarvam speech in and out; rules for understanding |
+| M2 | LLM only | Browser speech; rules, then LLM when unsure; prices still only from catalog |
+| M3 | Sarvam and LLM | Tier 1 fully on |
+| M4 | LiveKit and Sarvam (and LLM) with the agent running | Tier 2 voice through the room; typed input still works |
+| M5 | A bad or expired key | Falls back for that feature; no error screen; notice shown |
+| M6 | Offline or no mic | Typed and tap path completes the purchase |
+| M7 | Empty-string env vars (Compose defaults) | Treated as M0 |
+
+Unit tests cover the resolver for every combination (including partial LiveKit and `false`/`true` toggles). The clean-clone Docker test covers M0. M1 to M5 are checked by hand before the video.
+
+### 5a.8 Env vars by tier
+
+| Tier | Variables |
+|---|---|
+| 0 | none |
+| 1 | `SARVAM_API_KEY`, `LLM_PROVIDER`, `LLM_API_KEY`, `LLM_MODEL` |
+| 2 | `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, `ENGINE_URL` (agent only), plus the avatar vendor key if used |
+
+All are listed with empty placeholders in `.env.example`; none is required to start.
+
 ## 6. Understanding layer (rule parser)
 
 Order of operations per utterance: normalise text -> apply aliases -> convert number words -> detect intent -> fill/correct slots -> score confidence -> (Tier 1 only, if unsure) LLM extraction -> flow event.
@@ -367,7 +498,7 @@ The project is split into **three self-contained parts**. Each part has a clear 
                           (Docker gate, data, packs, payment, admin, ship)
 ```
 
-### Part 1: Conversation Brain (suggested: Sowrerajan N)
+### Part 1: Conversation Brain (owner: Hursun)
 **Purpose:** understand what the customer said and decide what happens next.
 **Includes:** number-word normaliser and lexicon (1.2), aliases, intents, slot filling and corrections (1.3), the flow engine from JSON (1.4), confidence, recovery and critical-slot confirmation (1.5), timers (1.6), language packs and reply templates (2.9), Sarvam STT (4.2), LLM extraction (4.3), Tamil/Thanglish only with a reviewer (4.4).
 **Owns files:** `src/nlu/`, `src/flow/`, `packs/lang/`, `src/modules/llm/`, `src/modules/stt/sarvam*`, `tests/nlu/`, `tests/flow/`.
@@ -376,7 +507,7 @@ The project is split into **three self-contained parts**. Each part has a clear 
 **Done when:** all table cases in 6.1 pass; a typed purchase finishes in both packs; two misses always give tappable options.
 **Contract it exposes:** the `TurnResult` and event types in 5.6.
 
-### Part 2: Customer Experience (suggested: Shivang Kher)
+### Part 2: Customer Experience (owner: Shivang Kher)
 **Purpose:** everything the customer sees and hears.
 **Includes:** greeting and language buttons, subtitles, transcript, cards, editable chips, compare table, misheard screen, confirm, staff handoff (2.3, 2.4); drawn avatar and moods (2.5); browser speech in and out with mic-denied fallback (2.6); Sarvam TTS with lip-sync from audio level (4.1); the video (5.1); live link (5.4); LiveKit spike, 2 h cap (4.5).
 **Owns files:** `src/app/` kiosk page and components, `src/modules/avatar/`, `src/modules/tts/`, `src/modules/stt/browser*`, styling, the video.
@@ -385,7 +516,7 @@ The project is split into **three self-contained parts**. Each part has a clear 
 **Done when:** every screen in section 8 follows the selected language; the typed path completes a purchase with no mic; subtitles always show.
 **Contract it consumes:** `TurnResult`; it never contains business logic or prices.
 
-### Part 3: Platform and Business (suggested: Hursun)
+### Part 3: Platform and Business (owner: Sowrerajan N)
 **Purpose:** everything around the conversation: running it, the data, the money, and shipping.
 **Includes:** repo, Docker gate and clean-clone script (0.1, 0.2, 3.3); event bus, module registry, config loader, session store (1.1); catalog, CSV import and tools (1.7); both pack datasets, personas and upsell rules (2.1, 2.2); `/api/turn` wiring; demo payment QR, receipt and simulated sending (2.7); admin page (2.8); pack config switch (3.2); field interviews, deck, README and the final test (5.2, 5.3, 5.5).
 **Owns files:** repo root (`Dockerfile`, `docker-compose.yml`, `.env.example`, `.gitignore`, `tenant.config.json`), `src/core/`, `src/modules/{catalog,payment,billing,notify,analytics}/`, `packs/vertical/`, `src/app/admin/`, `src/app/api/`, `scripts/`, `README.md`, the deck.
@@ -572,3 +703,7 @@ Record one usable quote for the video and deck.
 - [ ] Confirm the current Sarvam STT model and the LLM provider/model to use.
 - [ ] Decide whether to host a live link (and where, with HTTPS).
 - [ ] Choose the avatar plugin vendor only if the LiveKit spike goes ahead.
+- [ ] Pick the LLM provider and model (`LLM_PROVIDER`, `LLM_MODEL`).
+- [ ] Verify the items marked (verify) in section 5a against current Sarvam and LiveKit docs before coding Tier 1 and Tier 2.
+- [ ] Decide where the Tier 2 agent worker is hosted for a live link (needs a long-running container host).
+- [ ] Add the provider resolver, config schema and mode tests (section 5a.6 and 5a.7) as Part 3 tasks.
