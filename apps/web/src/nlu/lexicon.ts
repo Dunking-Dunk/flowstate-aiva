@@ -45,12 +45,22 @@ const NumbersSchema = z.object({
   ambiguous: z.array(z.string()).optional(),
 });
 
-/** Other sections of a pack (ui strings, templates, aliases) are added by their own tasks. */
+/**
+ * Sections of a language pack the parser reads. Other sections (reply templates, voice hints)
+ * are added by their own tasks and pass through untouched.
+ *  - numbers  number words (this file)
+ *  - words    named word lists the slot filler uses: inch, money_cue, count_noun, negation, correction_cue
+ *  - intents  phrases per intent: affirm, deny, staff, compare, restart, repeat, ask_price, choose
+ *  - aliases  mispronunciations and spelling variants -> one canonical word ("sam-sang" -> "samsung")
+ */
 export const LangPackSchema = z
   .object({
     code: z.string().min(1),
     extends: z.array(z.string()).optional(),
     numbers: NumbersSchema.optional(),
+    words: z.record(z.string(), z.array(z.string())).optional(),
+    intents: z.record(z.string(), z.array(z.string())).optional(),
+    aliases: z.record(z.string(), z.string()).optional(),
   })
   .passthrough();
 

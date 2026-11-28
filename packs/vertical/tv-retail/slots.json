@@ -1,0 +1,16 @@
+{
+  "pack": "tv-retail",
+  "slots": {
+    "size": { "type": "number", "unit": "inch", "allowed": [32, 43, 50, 55, 65, 75] },
+    "budget": { "type": "money", "min": 1000 },
+    "use_case": {
+      "type": "choice",
+      "values": [
+        { "id": "cricket", "label": "Cricket", "aliases": ["match", "matches", "sports", "sport", "ipl", "क्रिकेट", "खेल"] },
+        { "id": "movies", "label": "Movies", "aliases": ["movie", "film", "films", "cinema", "netflix", "ott", "फिल्म", "सिनेमा"] },
+        { "id": "gaming", "label": "Gaming", "aliases": ["game", "games", "ps5", "playstation", "xbox", "गेम", "गेमिंग"] },
+        { "id": "general", "label": "General", "aliases": ["news", "serial", "serials", "daily", "family", "normal", "समाचार", "सीरियल"] }
+      ]
+    }
+  }
+}

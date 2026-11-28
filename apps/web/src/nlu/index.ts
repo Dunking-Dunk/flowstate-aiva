@@ -3,3 +3,14 @@ export { buildLexicon, loadLexicon, readPack, resolvePacks, LangPackSchema } fro
 export type { AtomKind, LangPack, NumberAtom, NumberLexicon } from "./lexicon";
 export { extractNumbers, parseNumbers, replaceNumbers } from "./numbers";
 export type { NumberSpan, ParsedNumbers } from "./numbers";
+export { findPhrases, hasAny, tokenize } from "./match";
+export { applyAliases, buildAliases } from "./aliases";
+export type { AliasEntry } from "./aliases";
+export { loadLangData, withAliases } from "./langdata";
+export type { LangData } from "./langdata";
+export { detectIntents, INTENT_PRIORITY } from "./intents";
+export type { Intent, IntentHit, IntentResult } from "./intents";
+export { applySlotUpdates, extractSlots, loadSlots, missingRequired, SlotsFileSchema } from "./slots";
+export type { ExtractContext, ExtractResult, SlotSpec, SlotsFile, SlotUpdate } from "./slots";
+export { understand } from "./understand";
+export type { Understanding } from "./understand";

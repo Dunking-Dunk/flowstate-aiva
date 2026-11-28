@@ -1,0 +1,24 @@
+{
+  "pack": "ticketing",
+  "slots": {
+    "destination": {
+      "type": "entity",
+      "values": [
+        { "id": "central", "label": "Central", "aliases": ["central station", "sentral", "centrel", "सेंट्रल"] },
+        { "id": "central-park", "label": "Central Park", "aliases": ["sentral park", "सेंट्रल पार्क"] },
+        { "id": "sector-12", "label": "Sector 12", "aliases": ["sector twelve", "sector barah", "सेक्टर 12", "सेक्टर बारह"] },
+        { "id": "airport", "label": "Airport", "aliases": ["eyarport", "airport station", "एयरपोर्ट", "हवाई अड्डा"] },
+        { "id": "old-fort", "label": "Old Fort", "aliases": ["purana qila", "purana kila", "पुराना किला"] },
+        { "id": "university", "label": "University", "aliases": ["univarsity", "यूनिवर्सिटी", "विश्वविद्यालय"] }
+      ]
+    },
+    "passengers": { "type": "count", "min": 1, "max": 10 },
+    "date_time": {
+      "type": "choice",
+      "values": [
+        { "id": "today", "label": "Today", "aliases": ["aaj", "abhi", "now", "right now", "आज", "अभी"] },
+        { "id": "tomorrow", "label": "Tomorrow", "aliases": ["kal", "कल"], "confidence": 0.6 }
+      ]
+    }
+  }
+}

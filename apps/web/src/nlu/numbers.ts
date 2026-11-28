@@ -57,7 +57,8 @@ function toUnits(text: string, lex: NumberLexicon): Unit[] {
       continue;
     }
     const last = units[units.length - 1];
-    if (last && last.kind === "digits" && last.end === start && lex.kSuffix.has(token)) {
+    // "50k" is 50000, but "4k" is a TV resolution, not a thousand: only fold a suffix after 10 or more.
+    if (last && last.kind === "digits" && last.end === start && lex.kSuffix.has(token) && last.value >= 10) {
       last.value *= 1000;
       last.end = end;
       continue;

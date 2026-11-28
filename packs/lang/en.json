@@ -1,6 +1,6 @@
 {
   "code": "en",
-  "note": "Seed number lexicon for English. Keys are matched after normalisation (lowercase).",
+  "note": "Seed lexicon for English: number words, word lists, intent phrases and aliases. Grow it from real transcripts (task 0.4a). Phrases are matched after normalisation (lowercase).",
   "numbers": {
     "kSuffix": ["k"],
     "ones": {
@@ -22,5 +22,28 @@
       "crore": 10000000, "crores": 10000000
     },
     "ambiguous": []
+  },
+  "words": {
+    "inch": ["inch", "inches"],
+    "money_cue": ["budget", "under", "below", "within", "upto", "up to", "around", "about", "rupees", "rupee", "rs", "inr", "max", "maximum"],
+    "count_noun": ["ticket", "tickets", "adult", "adults", "people", "persons", "passenger", "passengers", "seat", "seats", "child", "children", "senior", "seniors"],
+    "negation": ["no", "not", "nope", "wrong", "never"],
+    "correction_cue": ["actually", "i mean", "sorry", "wait", "instead", "rather"]
+  },
+  "intents": {
+    "affirm": ["yes", "yeah", "yep", "yup", "sure", "ok", "okay", "correct", "right", "confirm", "go ahead", "that is right", "sounds good"],
+    "deny": ["no", "nope", "not now", "cancel", "wrong"],
+    "staff": ["staff", "salesperson", "sales person", "human", "real person", "manager", "help desk", "call staff", "talk to a person", "speak to someone", "talk to someone"],
+    "compare": ["compare", "comparison", "difference between", "which is better", "versus", "vs"],
+    "restart": ["start over", "restart", "begin again", "from the beginning", "reset"],
+    "repeat": ["repeat", "say that again", "say again", "pardon", "come again", "what did you say"],
+    "ask_price": ["price", "cost", "how much", "what does it cost", "fare"],
+    "choose": ["first", "second", "third", "the first one", "the second one", "this one", "that one"]
+  },
+  "aliases": {
+    "sam sang": "samsung", "sam sung": "samsung", "samsang": "samsung", "samsong": "samsung", "sumsung": "samsung",
+    "four k": "4k", "for k": "4k", "ultra hd": "4k",
+    "el g": "lg", "l g": "lg",
+    "tee vee": "tv", "t v": "tv"
   }
 }

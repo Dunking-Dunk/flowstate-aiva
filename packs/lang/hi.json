@@ -369,5 +369,178 @@
       "saath",
       "sath"
     ]
+  },
+  "words": {
+    "inch": [
+      "inch",
+      "इंच"
+    ],
+    "money_cue": [
+      "budget",
+      "bajet",
+      "tak",
+      "ke andar",
+      "andar",
+      "rupaye",
+      "rupees",
+      "rs",
+      "se kam",
+      "बजट",
+      "तक",
+      "के अंदर",
+      "रुपये",
+      "रुपए",
+      "से कम"
+    ],
+    "count_noun": [
+      "ticket",
+      "tickets",
+      "टिकट",
+      "log",
+      "लोग",
+      "aadmi",
+      "आदमी",
+      "bachche",
+      "बच्चे",
+      "vyakti",
+      "व्यक्ति"
+    ],
+    "negation": [
+      "nahi",
+      "nahin",
+      "mat",
+      "नहीं",
+      "नही",
+      "मत"
+    ],
+    "correction_cue": [
+      "matlab",
+      "mera matlab",
+      "sorry",
+      "ruko",
+      "rukiye",
+      "actually",
+      "मतलब",
+      "मेरा मतलब",
+      "रुको",
+      "रुकिए"
+    ]
+  },
+  "intents": {
+    "affirm": [
+      "haan",
+      "han",
+      "haanji",
+      "haan ji",
+      "ji haan",
+      "ji",
+      "theek hai",
+      "thik hai",
+      "sahi",
+      "sahi hai",
+      "bilkul",
+      "kar do",
+      "chalega",
+      "ok",
+      "okay",
+      "हाँ",
+      "हां",
+      "जी हाँ",
+      "जी",
+      "ठीक है",
+      "सही",
+      "सही है",
+      "बिल्कुल",
+      "कर दो",
+      "चलेगा"
+    ],
+    "deny": [
+      "nahi",
+      "nahin",
+      "mat karo",
+      "rehne do",
+      "cancel",
+      "नहीं",
+      "नही",
+      "मत करो",
+      "रहने दो"
+    ],
+    "staff": [
+      "staff",
+      "staff se baat",
+      "staff se baat karni hai",
+      "insaan se baat",
+      "kisi se baat",
+      "manager",
+      "स्टाफ",
+      "स्टाफ से बात",
+      "इंसान से बात",
+      "किसी से बात",
+      "मैनेजर"
+    ],
+    "compare": [
+      "compare",
+      "compare karo",
+      "tulna",
+      "fark",
+      "farak",
+      "kaun sa behtar",
+      "तुलना",
+      "फर्क",
+      "कौन सा बेहतर"
+    ],
+    "restart": [
+      "phir se shuru",
+      "shuru se",
+      "dobara shuru",
+      "naya shuru",
+      "फिर से शुरू",
+      "दोबारा शुरू",
+      "शुरू से"
+    ],
+    "repeat": [
+      "dobara bolo",
+      "phir se bolo",
+      "kya kaha",
+      "ek baar aur",
+      "दोबारा बोलो",
+      "फिर से बोलो",
+      "क्या कहा",
+      "एक बार और"
+    ],
+    "ask_price": [
+      "kitna",
+      "kitne ka",
+      "kimat",
+      "daam",
+      "rate kya",
+      "कितना",
+      "कितने का",
+      "कीमत",
+      "दाम"
+    ],
+    "choose": [
+      "pehla",
+      "pahla",
+      "pehle wala",
+      "dusra",
+      "doosra",
+      "dusre wala",
+      "teesra",
+      "पहला",
+      "पहले वाला",
+      "दूसरा",
+      "तीसरा"
+    ]
+  },
+  "aliases": {
+    "सैमसंग": "samsung",
+    "एलजी": "lg",
+    "एल जी": "lg",
+    "सोनी": "sony",
+    "टीवी": "tv",
+    "टी वी": "tv",
+    "टेलीविजन": "tv",
+    "फोर के": "4k"
   }
 }

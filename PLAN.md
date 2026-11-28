@@ -154,7 +154,7 @@ Global transitions from any state: `STAFF` (human handoff), `RESTART`, `RECOVERY
 |---|---|---|---|---|
 | Tenant config | `tenant.config.json` | Active pack, languages offered, thresholds (STT confidence 0.7, reprompt 8 s, reset 30 s, max 3 questions), turn-taking mode (`manual` or `stt`), module toggles | Developer (file), manager (admin, Tier 1) | Next session |
 | Module toggle | `modules.<id>.enabled` | `true` = require, `false` = force off, `"auto"` = on when its key is present (keyed modules `agent.livekit`, `nlu.llm`, `avatar.vendor` default to `"auto"`) | Manager in admin | Next session |
-| Vertical pack | `packs/vertical/<id>/` | `flow.json` (states, required and critical slots), catalog, `persona.json` (name, tone, greeting per language, max sentences), `upsell.json` (rules, never repeat), `visual.json` (template, card count up to 3, compare columns, labels, branding) | Developer; persona, upsell and visual editable in admin (Tier 1) | Next session |
+| Vertical pack | `packs/vertical/<id>/` | `flow.json` (states, required and critical slots), `slots.json` (how each slot is read from speech), catalog, `persona.json` (name, tone, greeting per language, max sentences), `upsell.json` (rules, never repeat), `visual.json` (template, card count up to 3, compare columns, labels, branding) | Developer; persona, upsell and visual editable in admin (Tier 1) | Next session |
 | Language pack | `packs/lang/<code>.json` | UI strings, reply templates, number lexicon, aliases, STT locale, TTS voice hints | Developer | On restart |
 | Emotion mapping | `tenant.config.json` | Emotion to behavior (confused: simpler reply; frustrated: offer staff), TTS pace | Developer | Next session |
 | Secrets | `.env` | API keys only | Operator, never committed | On restart |
@@ -545,7 +545,7 @@ Data: all metrics come from the event bus and `data/events.jsonl`; the dashboard
 
 ### Part 1: Conversation Brain (owner: Hursun)
 Understands what the customer said and decides what happens next, including the LLM.
-- **Owns:** `apps/web/src/{nlu,flow,engine}`, `apps/web/src/modules/{llm,emotion}`, `packs/lang/`, and per pack the behavior files `flow.json`, `persona.json`, `upsell.json` and aliases (`packs/vertical/<id>/`).
+- **Owns:** `apps/web/src/{nlu,flow,engine}`, `apps/web/src/modules/{llm,emotion}`, `packs/lang/`, and per pack the behavior files `flow.json`, `persona.json`, `upsell.json` and `slots.json` (how each slot is read from speech, with place and choice aliases) (`packs/vertical/<id>/`).
 - **Consumes:** the ports (catalog, payment, notify, session store) and the event bus, injected, never imported from Part 3.
 - **Ships for others:** `engine/testing/` in-memory mocks for every port, contract tests that check engine output against the `TurnResult` schema.
 - **Tasks:** Tier 0: 0.4a, 1.0, 1.2, 1.3, 1.4, 1.5, 1.6, 2.1b, 2.2b, 2.9. Tier 1: T1.8, T1.11.
