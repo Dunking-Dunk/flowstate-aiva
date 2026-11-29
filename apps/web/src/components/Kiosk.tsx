@@ -138,6 +138,18 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
       .catch(() => setHealth(null));
   }, [stt, tts, loadConfig]);
 
+  // The kiosk stays open for days and the agent restarts: keep what we know about live voice and auto language fresh.
+  useEffect(() => {
+    const healthTimer = window.setInterval(() => {
+      if (document.hidden) return;
+      fetch("/api/health")
+        .then((r) => r.json())
+        .then((h) => h && setHealth(h))
+        .catch(() => {});
+    }, 20000);
+    return () => window.clearInterval(healthTimer);
+  }, []);
+
   /** Shows an answer from the brain. `speak` is false when the voice agent is already speaking it. */
   const applyTurn = useCallback(
     (r: TurnResult, speak: boolean) => {
@@ -338,7 +350,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
     }
     setKeepListening(true);
     startListening();
-  }, [live, lang, liveHandlers, startListening]);
+  }, [live, lang, autoLang, liveHandlers, startListening]); // autoLang must be here: without it the connection kept asking for a fixed language
 
   const toggleMic = useCallback(() => {
     if (liveOn) {
