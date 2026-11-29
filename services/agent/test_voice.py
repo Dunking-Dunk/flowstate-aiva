@@ -26,10 +26,53 @@ def test_languages():
     assert SPEAKS == {"en"}  # Deepgram has no Hindi or Tamil voice
 
 
+def _without_sarvam():
+    import os
+
+    for k in ("SARVAM_API_KEY", "SARVAM_KEY"):
+        os.environ.pop(k, None)
+
+
 def test_who_has_a_voice():
+    _without_sarvam()
     assert speaks("en") and speaks("en", "gemini")
     assert not speaks("hi") and not speaks("ta") and not speaks("hinglish")  # brain alone: the browser voice reads them
     assert speaks("hi", "gemini") and speaks("hinglish", "gemini") and speaks("ta", "gemini")  # Gemini's voice covers them
+
+
+def test_sarvam_voices_hindi_and_tamil_with_its_key_under_either_name():
+    import os
+
+    from voice import tts_for
+    from livekit.plugins import sarvam
+
+    _without_sarvam()
+    try:
+        for name in ("SARVAM_KEY", "SARVAM_API_KEY"):
+            os.environ[name] = "test-key"
+            for lang in ("hi", "hinglish", "ta", "thanglish"):
+                assert speaks(lang), f"{lang} should be spoken with {name}"  # no Gemini needed
+                assert isinstance(tts_for(lang), sarvam.TTS)
+            assert speaks("en")
+            _without_sarvam()
+        assert not speaks("hi") and tts_for("hi") is None
+    finally:
+        _without_sarvam()
+
+
+def test_sarvam_first_gemini_as_the_backup_when_both_are_there():
+    import os
+
+    from voice import tts_for
+    from livekit.agents import tts as lk_tts
+
+    os.environ["SARVAM_KEY"], os.environ["LLM_API_KEY"] = "test-key", "test-key"
+    try:
+        assert isinstance(tts_for("hi", "gemini"), lk_tts.FallbackAdapter)  # Sarvam first, Gemini behind it
+        assert not isinstance(tts_for("hi", "brain"), lk_tts.FallbackAdapter)  # no Gemini in brain mode: Sarvam alone
+    finally:
+        _without_sarvam()
+        os.environ.pop("LLM_API_KEY", None)
 
 
 if __name__ == "__main__":
