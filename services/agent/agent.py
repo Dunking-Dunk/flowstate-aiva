@@ -15,6 +15,7 @@ from livekit import rtc
 from livekit.agents import Agent, AgentServer, AgentSession, JobContext, JobProcess, cli, llm
 from livekit.plugins import silero
 
+import avatar as avatar_worker
 import chat
 from brain import Brain, fetch_keyterms, heartbeat_loop, log_chat, understood
 from voice import BRAIN_LANGUAGE, speaks, stt_for, tts_for
@@ -138,6 +139,7 @@ async def entrypoint(ctx: JobContext) -> None:
     lang = meta.get("lang", "en")
     pack = meta.get("pack", "ticketing")
     mode = meta.get("mode", "brain")
+    want_avatar = bool(meta.get("avatar"))  # the admin switched on the talking face video
     log.info("room %s: session=%s lang=%s pack=%s mode=%s", ctx.room.name, session_id, lang, pack, mode)
 
     await ctx.connect()
@@ -186,6 +188,10 @@ async def entrypoint(ctx: JobContext) -> None:
     ctx.room.register_text_stream_handler(TOPIC_INPUT, lambda r, who: asyncio.create_task(on_input(r, who)))
 
     await session.start(agent=agent, room=ctx.room)
+    if want_avatar:
+        # The face: a second participant plays the agent's voice with moving video. If it cannot start, the agent simply keeps
+        # speaking directly and the kiosk keeps its drawn face.
+        await avatar_worker.start_avatar(ctx, session)
     if not speaks(lang, mode):
         # No voice for this language (Deepgram speaks English only, and Gemini's voice is off): the kiosk's browser voice reads
         # the reply, so the agent sends text and stays silent. Without this LiveKit raised "tts_node called but no TTS node is available" on every turn.

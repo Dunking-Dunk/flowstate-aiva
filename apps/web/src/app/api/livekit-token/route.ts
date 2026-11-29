@@ -67,7 +67,7 @@ export async function POST(req: Request) {
     emptyTimeout: 30,
     departureTimeout: 20,
     // mode: "gemini" lets Gemini answer what the rules do not understand (under guardrails); "brain" is the brain alone.
-    agents: [new RoomAgentDispatch({ agentName: AGENT_NAME, metadata: JSON.stringify({ sessionId, lang, pack, mode: modes.capabilities.chat.status === "ok" ? "gemini" : "brain" }) })],
+    agents: [new RoomAgentDispatch({ agentName: AGENT_NAME, metadata: JSON.stringify({ sessionId, lang, pack, mode: modes.capabilities.chat.status === "ok" ? "gemini" : "brain", avatar: modes.avatarVideo }) })],
   });
 
   return NextResponse.json({ url: LIVEKIT_URL.trim(), token: await token.toJwt(), room });

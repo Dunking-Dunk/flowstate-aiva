@@ -18,6 +18,8 @@ export interface LiveHandlers {
   onTurn(result: TurnResult, spoken: boolean): void;
   onCaption(text: string, final: boolean): void;
   onState(state: "listening" | "thinking" | "speaking" | string): void;
+  /** The agent's talking-face video arrived (a stream to show), or went away (null: back to the drawn face). */
+  onVideo(stream: MediaStream | null): void;
   /** The room dropped after it had connected. */
   onDropped(): void;
 }
@@ -80,14 +82,21 @@ export class LiveVoice {
       listen("aiva.caption", (d: { text: string; final: boolean }) => handlers.onCaption(d.text, d.final));
       listen("aiva.status", (d: { state: string }) => handlers.onState(d.state));
 
-      room.on(RoomEvent.TrackSubscribed, (track) => {
+      room.on(RoomEvent.TrackSubscribed, (track, _pub, participant) => {
         if (track.kind === Track.Kind.Audio) {
           const el = track.attach(); // plays the agent's voice
           document.body.appendChild(el);
           this.audio.push(el);
+        } else if (track.kind === Track.Kind.Video && participant.attributes?.["lk.publish_on_behalf"]) {
+          // The avatar worker publishes on the agent's behalf; its video replaces the drawn face.
+          handlers.onVideo(new MediaStream([track.mediaStreamTrack]));
         }
       });
+      room.on(RoomEvent.TrackUnsubscribed, (track) => {
+        if (track.kind === Track.Kind.Video) handlers.onVideo(null);
+      });
       room.on(RoomEvent.Disconnected, () => {
+        handlers.onVideo(null);
         if (!this.closing) handlers.onDropped();
       });
 

@@ -23,6 +23,7 @@
     "nlu.llm": { "enabled": "auto" },
     "agent.livekit": { "enabled": "auto" },
     "agent.gemini": { "enabled": false },
-    "avatar.vendor": { "enabled": "auto" }
+    "avatar.vendor": { "enabled": "auto" },
+    "avatar.video": { "enabled": false }
   }
 }

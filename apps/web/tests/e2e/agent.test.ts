@@ -10,17 +10,17 @@ const repoConfig = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../../../
 const SECRET = "lk-secret-for-tests-0123456789abcdef";
 const KEYS = { LIVEKIT_URL: "wss://example.livekit.cloud", LIVEKIT_API_KEY: "APItestkey", LIVEKIT_API_SECRET: SECRET, DEEPGRAM_API_KEY: "dg-test" };
 
-const writeConfig = (agent: boolean | "auto", gemini = false) =>
+const writeConfig = (agent: boolean | "auto", gemini = false, avatar = false) =>
   fs.writeFileSync(
     configFile,
-    JSON.stringify({ ...repoConfig, modules: { ...repoConfig.modules, "agent.livekit": { enabled: agent }, "agent.gemini": { enabled: gemini } } }),
+    JSON.stringify({ ...repoConfig, modules: { ...repoConfig.modules, "agent.livekit": { enabled: agent }, "agent.gemini": { enabled: gemini }, "avatar.video": { enabled: avatar } } }),
   );
 const GEMINI = { LLM_PROVIDER: "gemini", LLM_API_KEY: "gm-secret-for-tests", LLM_MODEL: "gemini-test" };
 
-async function boot(env: Record<string, string> = KEYS, agent: boolean | "auto" = "auto", gemini = false) {
+async function boot(env: Record<string, string> = KEYS, agent: boolean | "auto" = "auto", gemini = false, avatar = false) {
   for (const k of ["LIVEKIT_URL", "LIVEKIT_API_KEY", "LIVEKIT_API_SECRET", "DEEPGRAM_API_KEY", "SARVAM_API_KEY", "TOKEN_RATE_PER_MIN", "LLM_PROVIDER", "LLM_API_KEY", "LLM_MODEL"]) delete process.env[k];
   Object.assign(process.env, env, { DATA_DIR: dir, TENANT_CONFIG: configFile });
-  writeConfig(agent, gemini);
+  writeConfig(agent, gemini, avatar);
   for (const k of ["__aivaPlatform", "__aivaBus", "__aivaTokenLimiter", "__aivaAgentBeat"]) delete (globalThis as Record<string, unknown>)[k];
   vi.resetModules();
   const beat = (await import("@/app/api/agent/heartbeat/route")).POST;
@@ -135,7 +135,7 @@ describe("the room token", () => {
     expect(c.video.roomAdmin).toBeFalsy();
     const dispatch = c.roomConfig.agents[0];
     expect(dispatch.agentName).toBe("aiva");
-    expect(JSON.parse(dispatch.metadata)).toEqual({ sessionId: "s_abc12345", lang: "hinglish", pack: "ticketing", mode: "brain" });
+    expect(JSON.parse(dispatch.metadata)).toEqual({ sessionId: "s_abc12345", lang: "hinglish", pack: "ticketing", mode: "brain", avatar: false });
     expect(c.roomConfig).toMatchObject({ emptyTimeout: 30, departureTimeout: 20 });
   });
 
@@ -265,5 +265,32 @@ describe("chats the conversation model answered are logged for the admin", () =>
   it("refuses a bad session id", async () => {
     const a = await boot();
     expect((await a.chatLog(a.post("/api/agent/chat-log", { sessionId: "../x", lang: "en", said: "a", reply: "b" }, a.bearer()))).status).toBe(400);
+  });
+});
+
+describe("the talking face (avatar video) is its own switch", () => {
+  const meta = async (a: Awaited<ReturnType<typeof boot>>) => {
+    await a.agentIsUp();
+    return JSON.parse(claims((await (await a.getToken()).json()).token).roomConfig.agents[0].metadata);
+  };
+
+  it("is off by default, and asks the agent for a face only when switched on", async () => {
+    expect((await meta(await boot())).avatar).toBe(false);
+    expect((await meta(await boot(KEYS, "auto", false, true))).avatar).toBe(true);
+  });
+
+  it("needs no key, but does need live voice: on without it is refused as a configuration", async () => {
+    const off = await boot(KEYS, false, false, true);
+    await off.agentIsUp();
+    expect((await off.getToken()).status).toBe(500);
+  });
+
+  it("shows in the status as a stand-in, and the drawn face is the fallback when it is off", async () => {
+    const on = await boot(KEYS, "auto", false, true);
+    await on.agentIsUp();
+    expect((await (await on.health()).json()).capabilities.avatar).toEqual({ status: "ok", using: "talking face from the agent (stand-in)" });
+    const off = await boot();
+    await off.agentIsUp();
+    expect((await (await off.health()).json()).capabilities.avatar.using).toBe("drawn avatar");
   });
 });

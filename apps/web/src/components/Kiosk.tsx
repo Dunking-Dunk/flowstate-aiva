@@ -67,6 +67,8 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
   /** Live voice (Tier 1): the customer's room with the voice agent. Idle until the microphone is tapped and the room connects. */
   const live = useMemo(() => new LiveVoice(), []);
   const [liveOn, setLiveOn] = useState(false);
+  /** The talking-face video from the agent. Null (the default, and whenever it drops) means the drawn face. */
+  const [faceStream, setFaceStream] = useState<MediaStream | null>(null);
   const agentSpeaking = useRef(false);
   const browserSpeaking = useRef(false);
   const liveWatchdog = useRef<number | undefined>(undefined);
@@ -167,6 +169,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
     stt.abort(); // discard words already heard so they can't reach the next session
     void live.disconnect(); // the next customer gets a new room
     setLiveOn(false);
+    setFaceStream(null);
     window.clearTimeout(liveWatchdog.current);
     setListening(false);
     tts.stop();
@@ -246,6 +249,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
         if (s === "thinking") setThinking(true);
         else if (s === "listening") setThinking(false);
       },
+      onVideo: (stream) => setFaceStream(stream),
       onDropped: () => {
         // The room dropped mid-session: back to browser speech (Tier 0); the screen and the conversation stay.
         setLiveOn(false);
@@ -311,6 +315,9 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
   }, [lang]);
 
   useEffect(() => () => void live.disconnect(), [live]);
+
+  // The agent's talking-face video when there is one, else what the page was given (the drawn face by default).
+  const face: FaceSource = faceStream ? { kind: "live", stream: faceStream } : faceSource;
 
   const view = result?.view;
   const state = view?.state ?? "IDLE";
@@ -458,7 +465,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
         {header}
         <div className="flex min-h-0 flex-1 gap-10 px-10 py-8 portrait:flex-col portrait:px-14">
           <FaceStage
-            source={faceSource}
+            source={face}
             expression={expression}
             activity={activity}
             caption={caption}
@@ -536,7 +543,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
         <div className="flex min-h-0 flex-1 portrait:flex-col">
           <aside className="flex shrink-0 flex-col gap-4 landscape:w-[420px] landscape:py-6 landscape:pl-10 landscape:pr-6 portrait:px-14 portrait:pt-8">
             <FaceStage
-              source={faceSource}
+              source={face}
               expression={expression}
               activity={activity}
               caption={caption}

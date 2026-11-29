@@ -84,12 +84,24 @@ async def join(body: dict, turns: asyncio.Queue, audio: dict, extra: list[str]) 
     @room.on("track_subscribed")
     def _track(track: rtc.Track, pub, participant) -> None:  # noqa: ANN001
         if track.kind == rtc.TrackKind.KIND_AUDIO:
+            audio["audio_from"] = participant.identity  # who is speaking: the agent, or the avatar worker on its behalf
+
             async def count() -> None:
                 async for _ in rtc.AudioStream(track):
                     audio["n"] += 1
                     audio["first"] = audio["first"] or time.time()
 
             asyncio.create_task(count())
+        elif track.kind == rtc.TrackKind.KIND_VIDEO:
+            audio["video_from"] = participant.identity
+            audio["video_attrs"] = dict(participant.attributes)
+
+            async def count_video() -> None:
+                async for ev in rtc.VideoStream(track):
+                    audio["video"] = audio.get("video", 0) + 1
+                    audio["video_size"] = (ev.frame.width, ev.frame.height)
+
+            asyncio.create_task(count_video())
 
     await room.connect(body["url"], body["token"])
     source = rtc.AudioSource(SAMPLE_RATE, 1)
@@ -178,7 +190,11 @@ async def main() -> int:
         print(f"answer arrived {answered - ended:.1f} s after the words ended (spoke for {spoke_for:.1f} s)")
         if data["spoken"]:
             await asyncio.sleep(6)
-            print(f"agent audio frames: {audio['n']}")
+            print(f"agent audio frames: {audio['n']}  (audio comes from: {audio.get('audio_from')})")
+        if audio.get("video_from"):
+            print(f"avatar video: {audio.get('video', 0)} frames at {audio.get('video_size')} from {audio['video_from']!r}, attributes {audio['video_attrs']}")
+        else:
+            print("avatar video: none (the kiosk keeps its drawn face)")
         await room.disconnect()
         return 0
 

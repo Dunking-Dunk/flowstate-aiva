@@ -3,4 +3,5 @@ livekit-agents[deepgram,silero]~=1.9
 livekit-api~=1.2
 aiohttp>=3.9
 livekit-plugins-google~=1.9   # Gemini voice for Hindi and Tamil (hybrid mode)
-httpx>=0.27                  # the Google plugin imports it but does not list it
+httpx>=0.27
+pillow>=10                  # draws the stand-in avatar face                  # the Google plugin imports it but does not list it

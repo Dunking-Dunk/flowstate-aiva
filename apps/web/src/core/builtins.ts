@@ -20,6 +20,7 @@ const BUILTINS: [id: string, type: ModuleManifest["type"], dependsOn?: string[]]
   ["agent.livekit", "agent"],
   ["agent.gemini", "agent", ["agent.livekit"]],
   ["avatar.vendor", "avatar"],
+  ["avatar.video", "avatar", ["agent.livekit"]],
 ];
 
 export function createRegistry(): ModuleRegistry {
