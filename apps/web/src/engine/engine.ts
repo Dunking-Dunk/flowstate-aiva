@@ -27,7 +27,7 @@ import {
   type Understanding,
 } from "@/nlu";
 import { loadPack } from "./pack";
-import { hasReply, inr, renderReply, replyLang } from "./replies";
+import { hasReply, inr, limitSentences, renderReply, replyLang } from "./replies";
 import { chipsFor, displayValue, plainValue } from "./view";
 
 /**
@@ -657,6 +657,35 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
   }
 
   if (intents.includes("repeat") && b.lastReply) return finish(b.lastReply);
+
+  // Small talk ("hello", "can you hear me", "what are the options", "thanks"): answer it, then ask the current question
+  // again. It is not a miss, so it never leads to "Sorry" or to the tap-one-below screen, and it changes nothing.
+  const talk =
+    !b.pending && !tap && u && u.updates.length === 0
+      ? (["hear", "help", "thanks", "greet"] as const).find((k) => intents.includes(k))
+      : undefined;
+  if (talk) {
+    if (s.state === "IDLE") go("START");
+    const missing = missingRequired(flow.slots, s.slots);
+    const lastSentence = (text?: string) => text?.trim().split(/(?<=[.!?।])\s+/).pop();
+    if (s.state === "DISCOVER" && missing[0]) b.expecting = missing[0];
+    // The question to ask again: the next missing detail, or the last sentence of what was said (usually its question).
+    const question =
+      s.state === "DISCOVER" && missing[0] && hasReply(replies, `ask_${missing[0]}`) ? say(`ask_${missing[0]}`) : (lastSentence(b.lastReply) ?? say("greet"));
+    if (talk === "help") {
+      const slot = s.state === "DISCOVER" ? missing[0] : undefined;
+      const choices = slot ? optionsFor(slot) : [];
+      if (slot && choices.length) {
+        b.optionsFor = slot;
+        b.options = choices;
+        events.push({ type: "recovery.options_shown", slot });
+        return finish(say("smalltalk_help"));
+      }
+      return finish(say("smalltalk_help_choose"));
+    }
+    const first = say(talk === "hear" ? "smalltalk_hear" : talk === "thanks" ? "smalltalk_thanks" : "smalltalk_hello");
+    return finish(limitSentences(`${first} ${question}`));
+  }
 
   // --- one step of the flow, by state ----------------------------------------------------------
   if (s.state === "IDLE") {

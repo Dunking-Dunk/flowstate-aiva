@@ -41,6 +41,41 @@
     "ta": "எப்போது போக வேண்டும்?",
     "thanglish": "Eppo ponum?"
   },
+  "smalltalk_hello": {
+    "en": "Hello!",
+    "hi": "नमस्ते!",
+    "hinglish": "Namaste!",
+    "ta": "வணக்கம்!",
+    "thanglish": "Vanakkam!"
+  },
+  "smalltalk_hear": {
+    "en": "Yes, I can hear you.",
+    "hi": "जी, मुझे सुनाई दे रहा है।",
+    "hinglish": "Ji, mujhe sunai de raha hai.",
+    "ta": "ஆம், எனக்குக் கேட்கிறது.",
+    "thanglish": "Aama, enakku ketkudhu."
+  },
+  "smalltalk_help": {
+    "en": "You can just tell me, or tap one below.",
+    "hi": "आप बोल सकते हैं, या नीचे से चुनें।",
+    "hinglish": "Aap bol sakte hain, ya neeche se chuniye.",
+    "ta": "நீங்கள் சொல்லலாம், அல்லது கீழே தட்டலாம்.",
+    "thanglish": "Neenga sollalam, illa keezha tap pannalam."
+  },
+  "smalltalk_help_choose": {
+    "en": "Say the name of one, or tap it.",
+    "hi": "किसी का नाम बोलिए, या उसे टैप कीजिए।",
+    "hinglish": "Kisi ka naam boliye, ya use tap kariye.",
+    "ta": "ஒன்றின் பெயரைச் சொல்லுங்கள், அல்லது தட்டுங்கள்.",
+    "thanglish": "Onnoda peyara sollunga, illa tap pannunga."
+  },
+  "smalltalk_thanks": {
+    "en": "You are welcome!",
+    "hi": "आपका स्वागत है!",
+    "hinglish": "Aapka swagat hai!",
+    "ta": "மகிழ்ச்சி!",
+    "thanglish": "Parava illa!"
+  },
   "no_results": {
     "en": "Sorry, I have no tickets for that right now. Please call staff.",
     "hi": "माफ़ कीजिए, अभी इसके लिए टिकट नहीं हैं। कृपया स्टाफ़ को बुलाएँ।",

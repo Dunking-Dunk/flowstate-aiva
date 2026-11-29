@@ -10,6 +10,7 @@ const ALWAYS = [
   "greet", "sorry", "options", "did_you_mean", "reprompt", "staff", "upsell", "confirm",
   "need_yes", "pay", "bill", "bill_sent", "end", "results", "no_results", "price", "card_sub",
   "confirm_critical", "yes_value", "no_label",
+  "smalltalk_hello", "smalltalk_hear", "smalltalk_help", "smalltalk_help_choose", "smalltalk_thanks",
 ];
 
 describe.each(PACKS)("pack data: %s", (id) => {

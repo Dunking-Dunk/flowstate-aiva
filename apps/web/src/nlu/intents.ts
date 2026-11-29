@@ -13,13 +13,18 @@ export type Intent =
   | "repeat"
   | "ask_price"
   | "choose"
+  | "hear"
+  | "help"
+  | "thanks"
+  | "greet"
   | "deny"
   | "affirm"
   | "inform"
   | "unknown";
 
 /** Highest priority first. */
-export const INTENT_PRIORITY: Intent[] = ["staff", "restart", "compare", "repeat", "ask_price", "choose", "deny", "affirm"];
+// The four small-talk intents (hear, help, thanks, greet) come after the real requests, so "hello, I want a ticket" is a request.
+export const INTENT_PRIORITY: Intent[] = ["staff", "restart", "compare", "repeat", "ask_price", "choose", "hear", "help", "thanks", "greet", "deny", "affirm"];
 
 export interface IntentHit {
   intent: Intent;

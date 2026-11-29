@@ -25,12 +25,16 @@
   "intents": {
     "affirm": ["aama", "aamam", "aamaam", "aamanga", "ama", "amam", "sari", "seri", "sarithaan", "sariyaa irukku", "sariya irukku", "sariyaana", "ok", "okay", "confirm", "urudhi", "thodaralam", "pannunga", "seiyunga", "kandippa", "kandippaa"],
     "deny": ["illa", "illai", "illainga", "vendam", "venam", "venaam", "venda", "ippo vendam", "ippo venam", "cancel", "ratthu", "thappu", "sari illa", "sariya illa", "sari illai", "seri illa"],
-    "staff": ["staff", "manager", "oruthar", "oruthara", "yaaravadhu", "yaaravathu", "aal venum", "aala koopdunga", "help", "udhavi", "uthavi", "pesanum", "pesa vendum", "oruthar kitta pesanum"],
+    "staff": ["staff", "manager", "oruthar", "oruthara", "yaaravadhu", "yaaravathu", "aal venum", "aala koopdunga", "pesanum", "pesa vendum", "oruthar kitta pesanum"],
     "compare": ["compare", "compare pannu", "compare pannunga", "oppidu", "oppidunga", "vithyasam", "vithiyasam", "ethu nalladhu", "edhu nalladhu", "ethu nalla", "edhu best", "rendukum vithyasam"],
     "restart": ["restart", "reset", "marupadi aarambi", "marubadi aarambi", "meendum aarambi", "mudhal la irundhu", "mudhalla irundhu", "first la irundhu", "pudhusa aarambi", "pudhusa start pannu"],
     "repeat": ["repeat", "marupadi sollunga", "marubadi sollunga", "meendum sollunga", "thirumba sollunga", "again sollunga", "enna sonneenga", "enna sonninga", "enna sonna", "oru thadava sollunga"],
     "ask_price": ["evlo", "evvalavu", "evlavu", "evlo aagum", "evvalavu aagum", "vilai", "vila", "vilai enna", "rate", "price", "cost", "kattanam", "ethanai rooba", "ethana rubai"],
-    "choose": ["mudhal", "mudhalavadhu", "mudhal onnu", "irandavadhu", "moondravadhu", "idhu", "idhuthaan", "indha onnu", "adhu", "adhuthaan"]
+    "choose": ["mudhal", "mudhalavadhu", "mudhal onnu", "irandavadhu", "moondravadhu", "idhu", "idhuthaan", "indha onnu", "adhu", "adhuthaan"],
+    "greet": ["vanakkam", "hello", "hi", "hey", "good morning", "kaalai vanakkam"],
+    "hear": ["ketkutha", "ketkudha", "kekkutha", "en kural ketkutha", "irukeenga", "irukingala", "yaaravathu irukeengala", "can you hear me", "are you there"],
+    "help": ["udhavi", "help", "help pannunga", "enna options", "enna irukku", "enna pannalam", "enna solla", "purila", "puriyala", "eppadi velai seiyum"],
+    "thanks": ["nandri", "romba nandri", "thanks", "thank you", "thank u"]
   },
   "aliases": {
     "orayirathukulla": "orayiram kulla",
