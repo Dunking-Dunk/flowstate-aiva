@@ -142,6 +142,11 @@ sentence the engine does not understand is sent to Google**, except sentences th
 email, a name, an address or a card or code: those go to the engine only. This is a word-and-pattern check, not
 a guarantee, so review it before switching it on for real customers.
 
+**Two agents on one LiveKit project share the customers.** LiveKit hands each new room to any worker registered under the agent's name, so an old copy
+running on another machine (or on LiveKit Cloud) quietly takes some of the customers and answers with its old code. Give each deployment its own name:
+`LIVEKIT_AGENT_NAME=aiva-local` in `.env` (the app and the agent both read it; empty means `aiva`). If a kiosk "does not feel like the new agent", check that the
+agent's log shows a `room ...` line for your session; if it does not, another worker took it.
+
 ## Known problems
 
 - The Gemini free tier has a small daily limit for its voice. When it runs out, Hindi and Tamil replies fall back to the

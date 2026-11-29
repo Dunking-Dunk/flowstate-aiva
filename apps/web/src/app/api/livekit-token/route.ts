@@ -10,7 +10,9 @@ import { liveRuntime } from "@/core/runtime";
 export const dynamic = "force-dynamic";
 
 /** The name the agent worker registers under (services/agent). Explicit dispatch uses it. */
-const AGENT_NAME = "aiva";
+// The name the token asks LiveKit to dispatch. Two workers registered under one name in the same LiveKit project share the customers, so give each deployment
+// its own name (LIVEKIT_AGENT_NAME) when more than one agent may be running (a laptop and a server, an old copy).
+const AGENT_NAME = process.env.LIVEKIT_AGENT_NAME?.trim() || "aiva";
 const TOKEN_TTL = "15m";
 
 // A script minting rooms would cost agent minutes, so this is tighter than /api/turn. One kiosk needs one per customer.

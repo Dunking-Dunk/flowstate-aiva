@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import os
 
 import aiohttp
 from livekit import rtc
@@ -27,7 +28,7 @@ from brain import Brain, fetch_keyterms, heartbeat_loop, log_chat, understood
 from voice import BRAIN_LANGUAGE, detect_language, sarvam_key, speaks, stt_for, to_native_script, tts_for
 
 VERSION = "0.1.0"
-AGENT_NAME = "aiva"  # the name the token asks LiveKit to dispatch (apps/web/src/app/api/livekit-token)
+AGENT_NAME = os.environ.get("LIVEKIT_AGENT_NAME", "").strip() or "aiva"  # the name the token asks LiveKit to dispatch (apps/web/src/app/api/livekit-token); must match the app
 
 # Text-stream topics between the kiosk and the agent.
 TOPIC_TURN = "aiva.turn"  # agent -> kiosk: { result: TurnResult, spoken: bool }
