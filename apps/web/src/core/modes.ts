@@ -40,6 +40,7 @@ type Toggle = boolean | "auto";
 const KEYS = {
   livekit: ["LIVEKIT_URL", "LIVEKIT_API_KEY", "LIVEKIT_API_SECRET"],
   sarvam: ["SARVAM_API_KEY"],
+  deepgram: ["DEEPGRAM_API_KEY"],
   llm: ["LLM_PROVIDER", "LLM_API_KEY", "LLM_MODEL"],
   avatar: ["AVATAR_PROVIDER", "AVATAR_API_KEY"],
 };
@@ -66,10 +67,12 @@ function status(mode: Toggle, complete: boolean, partial: boolean, runs: boolean
 }
 
 export function resolveModes(env: Env, config: AppConfig, runtime: Runtime = RUNTIME): Modes {
+  // Live voice needs LiveKit and one speech provider. Deepgram is what we use; Sarvam is the other option.
+  const voice = hasAll(env, "deepgram") ? "Deepgram" : hasAll(env, "sarvam") ? "Sarvam" : null;
   const agent = status(
     toggle(config, "agent.livekit"),
-    hasAll(env, "livekit") && hasAll(env, "sarvam"),
-    hasAny(env, "livekit") || hasAny(env, "sarvam"),
+    hasAll(env, "livekit") && voice !== null,
+    hasAny(env, "livekit") || hasAny(env, "sarvam") || hasAny(env, "deepgram"),
     runtime.agentReachable,
   );
   const live = agent === "ok";
@@ -84,8 +87,9 @@ export function resolveModes(env: Env, config: AppConfig, runtime: Runtime = RUN
 
   const capabilities: Record<CapabilityName, Capability> = {
     agent: { status: agent, using: live ? "LiveKit agent" : "browser voice session" },
-    stt: { status: agent, using: live ? "Sarvam" : "browser speech" },
-    tts: { status: agent, using: live ? "Sarvam" : "browser voice" },
+    stt: { status: agent, using: live ? (voice ?? "agent") : "browser speech" },
+    // Deepgram speaks English only; for other languages the browser voice reads the reply even in Tier 1.
+    tts: { status: agent, using: live ? (voice === "Deepgram" ? "Deepgram (English), browser voice for the rest" : (voice ?? "agent")) : "browser voice" },
     nlu: { status: nlu, using: nlu === "ok" ? "rules, then language model" : "rules" },
     avatar: { status: avatar, using: avatar === "ok" ? "vendor avatar" : "drawn avatar" },
   };

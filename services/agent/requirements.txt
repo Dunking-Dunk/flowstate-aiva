@@ -1,0 +1,4 @@
+# Python 3.11. The agent is only the voice pipeline; the brain stays in the Next.js app.
+livekit-agents[deepgram,silero]~=1.9
+livekit-api~=1.2
+aiohttp>=3.9

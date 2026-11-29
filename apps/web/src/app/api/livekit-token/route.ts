@@ -1,0 +1,72 @@
+import { AccessToken, RoomAgentDispatch, RoomConfiguration } from "livekit-server-sdk";
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { LangSchema } from "@/core/config";
+import { resolveModes } from "@/core/modes";
+import { checkConfig, getPlatform } from "@/core/platform";
+import { RateLimiter, clientId } from "@/core/rateLimit";
+import { liveRuntime } from "@/core/runtime";
+
+export const dynamic = "force-dynamic";
+
+/** The name the agent worker registers under (services/agent). Explicit dispatch uses it. */
+const AGENT_NAME = "aiva";
+const TOKEN_TTL = "15m";
+
+// A script minting rooms would cost agent minutes, so this is tighter than /api/turn. One kiosk needs one per customer.
+const holder = globalThis as typeof globalThis & { __aivaTokenLimiter?: RateLimiter };
+const limiter = (holder.__aivaTokenLimiter ??= new RateLimiter(Number(process.env.TOKEN_RATE_PER_MIN) || 20));
+
+const BodySchema = z.object({
+  // The kiosk's own session id; it becomes the room name, so it must be plain.
+  sessionId: z.string().regex(/^[A-Za-z0-9_-]{4,64}$/),
+  lang: LangSchema,
+});
+
+/**
+ * POST { sessionId, lang } -> { url, token, room }. Signs a short-lived token to join ONE room, `aiva-<session>-<language>`,
+ * and asks LiveKit to send the voice agent into it when it is created. The browser never gets a key.
+ * Answers 503 with a reason when live voice is not available, and the kiosk then keeps using browser speech.
+ */
+export async function POST(req: Request) {
+  const client = clientId(req);
+  if (!limiter.allow(client)) {
+    return NextResponse.json({ error: "slow_down" }, { status: 429, headers: { "Retry-After": "60" } });
+  }
+
+  const body = BodySchema.safeParse(await req.json().catch(() => null));
+  if (!body.success) return NextResponse.json({ error: "invalid_input" }, { status: 400 });
+  const { sessionId, lang } = body.data;
+
+  let config;
+  try {
+    config = checkConfig();
+  } catch (err) {
+    console.error(err);
+    return NextResponse.json({ error: "config_invalid" }, { status: 500 });
+  }
+
+  // One place decides whether live voice can run: keys, the setting, and a worker that has reported in.
+  const agent = resolveModes(process.env, config, liveRuntime()).capabilities.agent;
+  if (agent.status !== "ok") {
+    const reason = { key_not_set: "key_not_set", disabled: "disabled", unavailable: "agent_not_running", ok: "ok" }[agent.status];
+    return NextResponse.json({ error: reason }, { status: 503 });
+  }
+
+  const { LIVEKIT_URL, LIVEKIT_API_KEY, LIVEKIT_API_SECRET } = process.env as Record<string, string>;
+  // One room per customer and language: changing language starts a fresh room, so the agent is dispatched again with the new language.
+  const room = `aiva-${sessionId}-${lang}`;
+  // A customer already in a session keeps the pack they started with; a new one gets the active pack.
+  const pack = (await getPlatform().sessions.get(sessionId))?.pack ?? config.activePack;
+
+  const token = new AccessToken(LIVEKIT_API_KEY.trim(), LIVEKIT_API_SECRET.trim(), { identity: `kiosk-${sessionId}`, name: "Kiosk", ttl: TOKEN_TTL });
+  token.addGrant({ roomJoin: true, room, canPublish: true, canSubscribe: true, canPublishData: true });
+  token.roomConfig = new RoomConfiguration({
+    // Closes the room soon after the customer leaves, which ends the agent's job and its billing.
+    emptyTimeout: 30,
+    departureTimeout: 20,
+    agents: [new RoomAgentDispatch({ agentName: AGENT_NAME, metadata: JSON.stringify({ sessionId, lang, pack }) })],
+  });
+
+  return NextResponse.json({ url: LIVEKIT_URL.trim(), token: await token.toJwt(), room });
+}

@@ -5,6 +5,7 @@ import { resolveModes } from "@/core/modes";
 import { currentConfig } from "@/core/configStore";
 import { DATA_DIR } from "@/core/paths";
 import { getPlatform } from "@/core/platform";
+import { liveRuntime } from "@/core/runtime";
 import ConfigEditor from "@/modules/admin/ConfigEditor";
 import { Badge, Card, Empty, PageHeader, Table, cell, clock, quiet, when } from "@/modules/admin/ui";
 
@@ -51,7 +52,7 @@ export default async function SettingsPage() {
     console.error(err);
     problem = "The settings file is not valid. See the server log. The app keeps running on its last good settings.";
   }
-  const modes = state ? resolveModes(process.env, state.config) : null;
+  const modes = state ? resolveModes(process.env, state.config, liveRuntime()) : null;
   const usage = modes?.capabilities.nlu.status === "ok" ? getPlatform().llm.stats() : null;
   const changes = recentChanges();
 
