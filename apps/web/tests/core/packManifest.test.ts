@@ -15,7 +15,7 @@ describe("pack manifests (add-on assistants)", () => {
     const all = readManifests();
     expect(all.map((m) => m.id).sort()).toEqual(["chennai-metro", "ticketing", "tv-retail"]);
     expect(readManifest("tv-retail").role).toBe("sales");
-    expect(readManifest("tv-retail").tools).toEqual(["advise", "explain"]);
+    expect(readManifest("tv-retail").tools).toEqual(["screen", "advise", "explain"]);
     expect(readManifest("chennai-metro").tools).toEqual(["guide", "nearest"]);
     for (const m of all) expect(m.prompt.length).toBeGreaterThan(40);
   });
@@ -31,7 +31,7 @@ describe("pack manifests (add-on assistants)", () => {
   it("the admin can switch the web tool off, and a pack without sources never has it", () => {
     expect(effectiveRole("tv-retail", base()).tools).toContain("explain");
     const off = effectiveRole("tv-retail", withRoles({ "tv-retail": { web: false } }));
-    expect(off.tools).toEqual(["advise"]);
+    expect(off.tools).toEqual(["screen", "advise"]);
     expect(off.web.enabled).toBe(false);
     expect(effectiveRole("chennai-metro", base()).web.enabled).toBe(false);
   });

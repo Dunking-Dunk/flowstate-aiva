@@ -21,6 +21,7 @@ import metro as metro_data
 import phrasing
 import role as role_mod
 import sales
+import shopper
 import webexplain
 from brain import Brain, fetch_keyterms, heartbeat_loop, log_chat, understood
 from voice import BRAIN_LANGUAGE, detect_language, sarvam_key, speaks, stt_for, to_native_script, tts_for
@@ -90,6 +91,7 @@ class BrainAgent(Agent):
         self.memory = phrasing.Memory()  # what the agent said recently, so it can vary its wording
         self.flow_question = ""  # the last real question of the ticket flow, not a "sorry, say it again" repair prompt
         self.role: role_mod.Role | None = None  # the pack's assistant: its manner (admin-editable), tools and sources
+        self.history: list[tuple[str, str]] = []  # what the customer said and the assistant answered, last few turns, for the model that drives the screen
         self.here = "central"  # the station this kiosk stands in (admin setting): the guide gives routes and fares from here
         self.voice_pref = "sarvam"  # the admin's choice of who speaks: sarvam | auto | deepgram
         self.voice_failed = False  # the agent's voice broke (a quota, an outage): the kiosk's own voice reads from then on
@@ -109,6 +111,8 @@ class BrainAgent(Agent):
         result = await self.brain.turn(**fields)
         if result is not None:
             result = await self.say_in_own_words(result, fields)
+            if fields.get("text") and not fields.get("partial"):
+                self.remember_turn(str(fields["text"]), result["reply"]["text"])
             self.last_result = result
             if result.get("view", {}).get("banner") not in ("reprompt", "staff_requested"):  # a "say it again" line is not the question to come back to
                 self.flow_question = chat.last_sentence(result["reply"]["text"])
@@ -118,6 +122,44 @@ class BrainAgent(Agent):
             # instead of leaving the customer looking at a silent screen.
             await self.publish(TOPIC_STATUS, {"state": "error"})
         return result
+
+    def remember_turn(self, said: str, reply: str) -> None:
+        self.history = (self.history + [(said, reply)])[-4:]
+
+    async def lead_screen(self, text: str, confidence: float | None) -> str | None:
+        """The sales agent: the model decides what the screen shows by calling tools that the engine runs. Rules keep the moments that must stay exact
+        (confirming, paying, a yes or no, a short answer to the add-on offer), and anything the model does not turn into a tool call goes the usual way."""
+        role = self.role
+        shop = sales.Shop(role) if role else None
+        if self.mode != "gemini" or not role or not role.has("screen") or not shop:
+            return None
+        view = (self.last_result or {}).get("view", {})
+        if view.get("state") in ("CONFIRM", "PAY", "BILL", "END"):
+            return None
+        if any(o.get("id") in ("yes", "no") for o in view.get("options") or []):
+            return None  # an open yes/no question: the rules read the answer
+        if view.get("state") == "UPSELL" and len(text.split()) < 4:
+            return None  # "yes", "no thanks": the add-on offer is answered by the rules
+        question = self.flow_question or (chat.last_sentence(self.last_result["reply"]["text"]) if self.last_result else "")
+        led = await shopper.run(self.http, self.brain, role, shop, text, self.lang, view, question, self.history)
+        if led is None:
+            return None
+        result = led.result
+        reply = led.reply
+        if not led.own_words:
+            result = await self.say_in_own_words(result, {"text": text})  # the model's words were refused: the store's line, worded under the usual guard
+            reply = result["reply"]["text"]
+        else:
+            self.memory.remember(reply)
+        log.info("screen led by the model: %s (%s)", result.get("view", {}).get("state"), "its own words" if led.own_words else f"the store's line, {led.why}")
+        shown = {**result, "reply": {**result["reply"], "text": reply}}
+        self.last_result = shown
+        if shown.get("view", {}).get("banner") not in ("reprompt", "staff_requested"):
+            self.flow_question = chat.last_sentence(reply)
+        self.remember_turn(text, reply)
+        await self.publish(TOPIC_TURN, {"result": shown, "spoken": self.spoken()})
+        await log_chat(self.http, self.brain.session_id, self.brain.lang, text, reply, confidence)
+        return reply
 
     async def say_in_own_words(self, result: dict, fields: dict) -> dict:
         """Tier 1: the model words the brain's reply naturally; the guard throws the wording away unless it keeps every fact."""
@@ -142,6 +184,8 @@ class BrainAgent(Agent):
         """Hybrid only. Rules first: if the brain understands the sentence, return None and let it answer. Otherwise ask
         Gemini whether this is small talk. Its answer is used only if the guard passes, and always ends with the brain's own
         question, so the conversation (and the order) carries on. Anything else returns None: the brain answers as usual."""
+        if self.mode == "gemini" and self.role and self.role.has("screen") and (said := await self.lead_screen(text, confidence)):
+            return said
         if self.mode != "gemini" or self.last_result is None:
             return None  # the first sentence always goes to the brain, so the session and the screen exist
         if await understood(self.http, text, self.brain.lang, self.brain.pack):

@@ -140,6 +140,26 @@ export function readPlaces(pack: PackId): {
   };
 }
 
+/** What a customer can say for each detail, for the assistant's tools: the ids it may set (not closed ones), the sizes allowed, the minimum budget. */
+export function readDetails(pack: PackId): Record<string, { type: string; values?: string[]; allowed?: number[]; min?: number; max?: number; unit?: string }> {
+  const parsed = SlotsFileSchema.safeParse(readSlotsRaw(pack).raw);
+  if (!parsed.success) return fail(parsed.error);
+  return Object.fromEntries(
+    Object.entries(parsed.data.slots).map(([slot, s]) => [
+      slot,
+      s.type === "entity" || s.type === "choice"
+        ? { type: s.type, values: s.values.filter((v) => !v.closed).map((v) => v.id) }
+        : {
+            type: s.type,
+            ...("allowed" in s && s.allowed ? { allowed: s.allowed } : {}),
+            ...("min" in s ? { min: s.min } : {}),
+            ...("max" in s ? { max: s.max } : {}),
+            ...("unit" in s ? { unit: s.unit } : {}),
+          },
+    ]),
+  );
+}
+
 function saveSlotsRaw(pack: PackId, raw: RawSlots): void {
   const parsed = SlotsFileSchema.safeParse(raw);
   if (!parsed.success) return fail(parsed.error);

@@ -116,7 +116,15 @@ near stations and the Tamil and Hindi spellings are **curated and not yet review
 agent*), its default role prompt, and the tools it may use (`guide`, `nearest`, `advise`, `explain`). In the admin, Settings > "Assistant roles" shows
 each one and lets you rewrite its manner in your own words (800 characters) or go back to the default. The prompt is style only: prices, fares, stock and
 the safety checks are code, so no prompt can change them. Tier 0 has no language model, so the role prompt does not apply there.
-The **sales agent** (`tv-retail`) works like a person at the counter: asked "which TV for a small bedroom?" or "is the 55 or 65 better for my hall?", Gemini
+The **sales agent** (`tv-retail`) also **drives the screen** (tool `screen`): in Tier 1 with open conversation the model decides what to show by calling
+tools (`show_catalog`, `compare`, `focus`, `back_to_list`, `add_to_cart`, `set_details`) and the engine runs them through `ui` actions on `/api/turn`,
+against the real catalogue. "Bring me all the TVs" shows the whole list, "compare the two cheapest" puts two side by side, "I'll take the Nova" chooses it
+(the engine then offers the add-on and asks to confirm). An id or value that does not exist does nothing, a new budget is still asked back, and nothing
+can reach payment. The model's words are checked (numbers only from what the tools returned, only the store's names, no claim it did not make); if they
+fail, the store's own line is spoken and the screen still shows what the tools did. The rules still handle confirming, paying, yes or no and taps; if the
+model calls no tool, the usual path answers. Each customer sentence costs one to four model calls, so a Gemini key on a free tier can run out of
+requests per minute (then the rules answer).
+Besides that, it works like a person at the counter: asked "which TV for a small bedroom?" or "is the 55 or 65 better for my hall?", Gemini
 picks one or two in-stock TVs and which details matter, and the sentences and prices come from the catalog. "What is OLED versus QLED?" can be
 answered from trusted websites (an allowlist in `pack.json`): Gemini uses Google Search, and the answer is spoken only if a source it used is on the list,
 names the site aloud, and has no prices, offers, links or buy-advice. That needs a Gemini plan that includes Google Search grounding; without it the
