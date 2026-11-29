@@ -1,0 +1,225 @@
+"""AIVA live voice agent (Tier 1, Part 4).
+
+Only the voice pipeline: Deepgram hears the customer, the brain (our Next.js app, POST /api/turn) decides what to say,
+and the reply is spoken (English) or sent as text for the kiosk's browser voice (Hindi, Hinglish, Tamil). No store data, no
+flow logic and no prices live here: they all come back from the brain. See README.md.
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+
+import aiohttp
+from livekit import rtc
+from livekit.agents import Agent, AgentServer, AgentSession, JobContext, JobProcess, cli, llm
+from livekit.plugins import silero
+
+import avatar as avatar_worker
+import chat
+from brain import Brain, fetch_keyterms, heartbeat_loop, log_chat, understood
+from voice import BRAIN_LANGUAGE, speaks, stt_for, tts_for
+
+VERSION = "0.1.0"
+AGENT_NAME = "aiva"  # the name the token asks LiveKit to dispatch (apps/web/src/app/api/livekit-token)
+
+# Text-stream topics between the kiosk and the agent.
+TOPIC_TURN = "aiva.turn"  # agent -> kiosk: { result: TurnResult, spoken: bool }
+TOPIC_INPUT = "aiva.input"  # kiosk -> agent: { source: "typed"|"tap", text?, tap?, system?, lang? }
+TOPIC_CAPTION = "aiva.caption"  # agent -> kiosk: { text, final } while the customer is still talking
+TOPIC_STATUS = "aiva.status"  # agent -> kiosk: { state: "listening"|"thinking"|"speaking" }
+
+log = logging.getLogger("aiva.agent")
+
+
+def prewarm(proc: JobProcess) -> None:
+    proc.userdata["vad"] = silero.VAD.load()  # loaded once per process, before any customer arrives
+
+
+server = AgentServer(setup_fnc=prewarm)
+
+
+@server.on("worker_registered")
+def _registered(*_: object) -> None:
+    """Registered with LiveKit: from now on tell the app, so the kiosk knows live voice is available."""
+
+    async def run() -> None:
+        http = aiohttp.ClientSession()
+        try:
+            await heartbeat_loop(http, VERSION)
+        finally:
+            await http.close()
+
+    asyncio.get_event_loop().create_task(run())
+
+
+class NoLLM(llm.LLM):
+    """LiveKit only starts a reply when the session HAS a language model object (verified in 1.9: without one the
+    pipeline never calls llm_node). Ours never runs: BrainAgent.llm_node answers from the brain instead."""
+
+    def chat(self, **_: object):  # noqa: ANN201
+        raise RuntimeError("the brain answers, not a language model")
+
+
+def last_user_message(chat_ctx) -> tuple[str, float | None]:
+    """What the customer last said, and how sure Deepgram was (0 to 1), so the brain can ask "did you mean...?" when unsure."""
+    for item in reversed(chat_ctx.items):
+        if getattr(item, "type", "") == "message" and getattr(item, "role", "") == "user":
+            conf = getattr(item, "transcript_confidence", None)
+            return (item.text_content or "").strip(), (conf if isinstance(conf, (int, float)) and 0 < conf <= 1 else None)
+    return "", None
+
+
+class BrainAgent(Agent):
+    """An agent whose 'language model' is our brain: it never invents a reply, it relays the brain's."""
+
+    def __init__(self, room: rtc.Room, brain: Brain, lang: str, mode: str, http: aiohttp.ClientSession) -> None:
+        super().__init__(instructions="The replies come from the store's brain, not from here.")
+        self.room = room
+        self.brain = brain
+        self.lang = lang
+        self.mode = mode  # "brain": the brain alone; "gemini": Gemini also answers what the rules do not understand (guarded)
+        self.http = http
+        self.last_result: dict | None = None
+        self.voice_failed = False  # the agent's voice broke (a quota, an outage): the kiosk's own voice reads from then on
+
+    def spoken(self) -> bool:
+        """Does the agent speak the replies itself? False when this language has no voice or the voice has failed."""
+        return speaks(self.lang, self.mode) and not self.voice_failed
+
+    async def publish(self, topic: str, payload: dict) -> None:
+        try:
+            await self.room.local_participant.send_text(json.dumps(payload, ensure_ascii=False), topic=topic)
+        except Exception as e:  # a closing room must not crash the job
+            log.warning("could not publish %s: %s", topic, e)
+
+    async def respond(self, **fields) -> dict | None:
+        """One turn through the brain; the whole result goes to the kiosk so cards, chips and cart update."""
+        result = await self.brain.turn(**fields)
+        if result is not None:
+            self.last_result = result
+            await self.publish(TOPIC_TURN, {"result": result, "spoken": self.spoken()})
+        elif not fields.get("partial"):
+            # The brain did not answer (down, or an error): say so, so the kiosk stops "thinking" and shows its notice
+            # instead of leaving the customer looking at a silent screen.
+            await self.publish(TOPIC_STATUS, {"state": "error"})
+        return result
+
+    async def try_chat(self, text: str, confidence: float | None) -> str | None:
+        """Hybrid only. Rules first: if the brain understands the sentence, return None and let it answer. Otherwise ask
+        Gemini whether this is small talk. Its answer is used only if the guard passes, and always ends with the brain's own
+        question, so the conversation (and the order) carries on. Anything else returns None: the brain answers as usual."""
+        if self.mode != "gemini" or self.last_result is None:
+            return None  # the first sentence always goes to the brain, so the session and the screen exist
+        if await understood(self.http, text, self.brain.lang, self.brain.pack):
+            return None
+        question = chat.last_sentence(self.last_result["reply"]["text"])
+        routed = await chat.route(self.http, text, self.lang, self.brain.pack, question)
+        log.info("open conversation: %s%s", routed.kind, f" ({routed.why})" if routed.why else "")
+        if routed.kind != "chat":
+            return None
+        said = f"{routed.reply} {question}".strip()
+        # The kiosk shows the same screen with Gemini's words; events are emptied so nothing is replayed.
+        shown = {**self.last_result, "reply": {**self.last_result["reply"], "text": said}, "events": []}
+        await self.publish(TOPIC_TURN, {"result": shown, "spoken": self.spoken()})
+        await log_chat(self.http, self.brain.session_id, self.brain.lang, text, said, confidence)
+        return said
+
+    async def llm_node(self, chat_ctx, tools, model_settings):  # noqa: ANN001  (signature fixed by LiveKit)
+        text, confidence = last_user_message(chat_ctx)
+        if not text:
+            return
+        said = await self.try_chat(text, confidence)
+        if said:
+            yield said
+            return
+        fields = {"source": "voice", "text": text}
+        if confidence is not None:
+            fields["sttConfidence"] = round(confidence, 3)
+        result = await self.respond(**fields)
+        if result and result["reply"]["text"]:
+            yield result["reply"]["text"]
+
+
+@server.rtc_session(agent_name=AGENT_NAME)
+async def entrypoint(ctx: JobContext) -> None:
+    meta = json.loads(ctx.job.metadata or "{}")
+    session_id = meta.get("sessionId") or ctx.room.name
+    lang = meta.get("lang", "en")
+    pack = meta.get("pack", "ticketing")
+    mode = meta.get("mode", "brain")
+    want_avatar = bool(meta.get("avatar"))  # the admin switched on the talking face video
+    log.info("room %s: session=%s lang=%s pack=%s mode=%s", ctx.room.name, session_id, lang, pack, mode)
+
+    await ctx.connect()
+    http = aiohttp.ClientSession()
+    ctx.add_shutdown_callback(http.close)
+
+    brain = Brain(http, session_id, BRAIN_LANGUAGE.get(lang, lang), pack)
+    keyterms = await fetch_keyterms(http, pack)  # the store's own names, so the recogniser expects them
+    log.info("keyterms for the recogniser: %d", len(keyterms))
+
+    session = AgentSession(
+        stt=stt_for(lang, keyterms),
+        tts=tts_for(lang, mode),
+        llm=NoLLM(),
+        vad=ctx.proc.userdata["vad"],
+        turn_detection="vad",
+        min_endpointing_delay=0.7,  # 0.5 split "two tickets to Central" into two turns in a reviewer's Hindi test
+    )
+    agent = BrainAgent(ctx.room, brain, lang, mode, http)
+
+    @session.on("user_input_transcribed")
+    def _heard(ev) -> None:  # noqa: ANN001
+        asyncio.get_event_loop().create_task(agent.publish(TOPIC_CAPTION, {"text": ev.transcript, "final": ev.is_final}))
+
+    @session.on("agent_state_changed")
+    def _state(ev) -> None:  # noqa: ANN001
+        asyncio.get_event_loop().create_task(agent.publish(TOPIC_STATUS, {"state": str(ev.new_state)}))
+
+    @session.on("error")
+    def _error(ev) -> None:  # noqa: ANN001
+        # A voice that fails (Gemini's quota, an outage) must not leave the customer with a silent screen: hand the reply to the
+        # kiosk's own voice, once, and stop asking the broken voice.
+        if getattr(ev.error, "type", "") != "tts_error" or agent.voice_failed:
+            return
+        agent.voice_failed = True
+        log.warning("the voice failed (%s): the kiosk's voice reads from now on", getattr(ev.error, "error", ev.error))
+        session.output.set_audio_enabled(False)
+        if agent.last_result is not None:
+            shown = {**agent.last_result, "events": []}
+            asyncio.get_event_loop().create_task(agent.publish(TOPIC_TURN, {"result": shown, "spoken": False}))
+
+    async def on_input(reader: rtc.TextStreamReader, participant_identity: str) -> None:
+        """Typed text, taps and the kiosk's silence timers arrive here and take the same road as speech."""
+        try:
+            data = json.loads(await reader.read_all())
+        except Exception:
+            return
+        fields = {k: v for k, v in data.items() if k in ("source", "text", "tap", "system", "partial", "sttConfidence")}
+        if "lang" in data:
+            brain.lang = BRAIN_LANGUAGE.get(data["lang"], data["lang"])
+        said = None
+        if fields.get("source") == "typed" and fields.get("text"):
+            said = await agent.try_chat(str(fields["text"]), None)  # typed questions get the same guarded treatment
+        result = None if said else await agent.respond(**fields)
+        reply = said or (result["reply"]["text"] if result else "")
+        if reply and not fields.get("partial") and agent.spoken():
+            session.say(reply)  # the agent speaks answers to typed and tapped input too
+
+    ctx.room.register_text_stream_handler(TOPIC_INPUT, lambda r, who: asyncio.create_task(on_input(r, who)))
+
+    await session.start(agent=agent, room=ctx.room)
+    if want_avatar:
+        # The face: a second participant plays the agent's voice with moving video. If it cannot start, the agent simply keeps
+        # speaking directly and the kiosk keeps its drawn face.
+        await avatar_worker.start_avatar(ctx, session)
+    if not speaks(lang, mode):
+        # No voice for this language (Deepgram speaks English only, and Gemini's voice is off): the kiosk's browser voice reads
+        # the reply, so the agent sends text and stays silent. Without this LiveKit raised "tts_node called but no TTS node is available" on every turn.
+        session.output.set_audio_enabled(False)
+
+
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO)
+    cli.run_app(server)

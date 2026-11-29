@@ -13,6 +13,7 @@ interface Recognition {
   continuous: boolean;
   onresult: ((e: RecognitionEvent) => void) | null;
   onerror: ((e: { error: string }) => void) | null;
+  onstart: (() => void) | null;
   onend: (() => void) | null;
   start(): void;
   stop(): void;
@@ -34,6 +35,9 @@ function ctor(): RecognitionCtor | null {
   const w = window as unknown as { SpeechRecognition?: RecognitionCtor; webkitSpeechRecognition?: RecognitionCtor };
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
 }
+
+/** How long to wait for the browser to say recognition has started before giving up. */
+export const START_TIMEOUT_MS = 4000;
 
 export type SttFailure = "not-allowed" | "unsupported" | "network" | "no-speech" | "other";
 
@@ -89,7 +93,32 @@ export class BrowserSTT implements STTProvider {
       this.onEnd?.();
     };
     this.rec = rec;
-    rec.start();
+    // If it never starts (the microphone is busy, or the browser refuses), say so: the kiosk must not sit on "Listening"
+    // with nothing listening. Chrome can also throw from start().
+    const failed = () => {
+      if (this.rec !== rec) return;
+      this.rec = null;
+      try {
+        rec.abort();
+      } catch {
+        // already gone
+      }
+      this.onError?.("other");
+      this.onEnd?.();
+    };
+    const startTimer = setTimeout(failed, START_TIMEOUT_MS);
+    rec.onstart = () => clearTimeout(startTimer);
+    const originalEnd = rec.onend;
+    rec.onend = () => {
+      clearTimeout(startTimer);
+      originalEnd?.();
+    };
+    try {
+      rec.start();
+    } catch {
+      clearTimeout(startTimer);
+      failed();
+    }
   }
 
   stop(): void {

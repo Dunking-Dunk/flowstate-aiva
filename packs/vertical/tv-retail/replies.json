@@ -34,6 +34,41 @@
     "ta": "இதோ பொருந்தும் {count} டிவிகள். “முதல் இரண்டை ஒப்பிடு” என்று சொல்லுங்கள் அல்லது ஒன்றைத் தட்டுங்கள்.",
     "thanglish": "Idho porundhum {count} TV. “Mudhal rendai compare pannu” nu sollunga illa onnu tap pannunga."
   },
+  "smalltalk_hello": {
+    "en": "Hello!",
+    "hi": "नमस्ते!",
+    "hinglish": "Namaste!",
+    "ta": "வணக்கம்!",
+    "thanglish": "Vanakkam!"
+  },
+  "smalltalk_hear": {
+    "en": "Yes, I can hear you.",
+    "hi": "जी, मुझे सुनाई दे रहा है।",
+    "hinglish": "Ji, mujhe sunai de raha hai.",
+    "ta": "ஆம், எனக்குக் கேட்கிறது.",
+    "thanglish": "Aama, enakku ketkudhu."
+  },
+  "smalltalk_help": {
+    "en": "You can just tell me, or tap one below.",
+    "hi": "आप बोल सकते हैं, या नीचे से चुनें।",
+    "hinglish": "Aap bol sakte hain, ya neeche se chuniye.",
+    "ta": "நீங்கள் சொல்லலாம், அல்லது கீழே தட்டலாம்.",
+    "thanglish": "Neenga sollalam, illa keezha tap pannalam."
+  },
+  "smalltalk_help_choose": {
+    "en": "Say the name of one, or tap it.",
+    "hi": "किसी का नाम बोलिए, या उसे टैप कीजिए।",
+    "hinglish": "Kisi ka naam boliye, ya use tap kariye.",
+    "ta": "ஒன்றின் பெயரைச் சொல்லுங்கள், அல்லது தட்டுங்கள்.",
+    "thanglish": "Onnoda peyara sollunga, illa tap pannunga."
+  },
+  "smalltalk_thanks": {
+    "en": "You are welcome!",
+    "hi": "आपका स्वागत है!",
+    "hinglish": "Aapka swagat hai!",
+    "ta": "மகிழ்ச்சி!",
+    "thanglish": "Parava illa!"
+  },
   "no_results": {
     "en": "Sorry, no TV fits that budget and size. Please change one, or call staff.",
     "hi": "माफ़ कीजिए, इस बजट और साइज़ में कोई टीवी नहीं है। एक बदलें या स्टाफ़ को बुलाएँ।",
@@ -91,18 +126,18 @@
     "thanglish": "₹{total} pay panna scan pannunga. Idhu demo, panam edukka maatom."
   },
   "bill": {
-    "en": "Done! Want the receipt on WhatsApp, if you like?",
-    "hi": "हो गया! रसीद WhatsApp पर चाहिए, अगर आप चाहें?",
-    "hinglish": "Ho gaya! Receipt WhatsApp pe chahiye, agar aap chahein?",
-    "ta": "முடிந்தது! ரசீது WhatsApp-ல் வேண்டுமா?",
-    "thanglish": "Mudinjuchu! Receipt WhatsApp-la venuma?"
+    "en": "Done! Say or type your phone number, and I will send the receipt and your order details.",
+    "hi": "हो गया! अपना फ़ोन नंबर बोलिए या टाइप कीजिए, मैं रसीद और ऑर्डर की जानकारी भेज दूँगा।",
+    "hinglish": "Ho gaya! Apna phone number bolo ya type karo, main receipt aur order details bhej dunga.",
+    "ta": "முடிந்தது! தொலைபேசி எண்ணைச் சொல்லுங்கள் அல்லது தட்டச்சு செய்யுங்கள், ரசீது மற்றும் ஆர்டர் விவரங்களை அனுப்புகிறேன்.",
+    "thanglish": "Mudinjuchu! Phone number-ah sollunga illa type pannunga, receipt-um order details-um anuppuren."
   },
   "bill_sent": {
-    "en": "Receipt sent to the number ending {last2}. Enjoy your new TV!",
-    "hi": "{last2} पर खत्म होने वाले नंबर पर रसीद भेज दी। नया टीवी मुबारक!",
-    "hinglish": "{last2} wale number pe receipt bhej di. Naya TV mubarak!",
-    "ta": "{last2} என்று முடியும் எண்ணுக்கு ரசீது அனுப்பினோம். புதிய டிவிக்கு வாழ்த்துகள்!",
-    "thanglish": "{last2} nu mudiyura number-ku receipt anuppitom. Pudhu TV-ku vaazhthukkal!"
+    "en": "Sent the receipt and your order details to the number ending {last2}. Thank you!",
+    "hi": "{last2} पर खत्म होने वाले नंबर पर रसीद और ऑर्डर की जानकारी भेज दी। धन्यवाद!",
+    "hinglish": "{last2} wale number pe receipt aur order details bhej di. Thank you!",
+    "ta": "{last2} என்று முடியும் எண்ணுக்கு ரசீது மற்றும் ஆர்டர் விவரங்களை அனுப்பினோம். நன்றி!",
+    "thanglish": "{last2} nu mudiyura number-ku receipt-um order details-um anuppitom. Nandri!"
   },
   "end": {
     "en": "Thank you! Have a good day.",
@@ -187,5 +222,19 @@
     "hinglish": "Nahi",
     "ta": "இல்லை",
     "thanglish": "Illa"
+  },
+  "bill_confirm": {
+    "en": "Send it to {phoneSpoken}? Say yes, or say the number again.",
+    "hi": "क्या इस नंबर पर भेजूँ: {phoneSpoken}? हाँ बोलिए, या नंबर दोबारा बताइए।",
+    "hinglish": "Is number pe bhejun: {phoneSpoken}? Haan bolo, ya number dobara batao.",
+    "ta": "இந்த எண்ணுக்கு அனுப்பவா: {phoneSpoken}? ஆம் என்று சொல்லுங்கள், அல்லது எண்ணை மீண்டும் சொல்லுங்கள்.",
+    "thanglish": "Indha number-ku anuppava: {phoneSpoken}? Aama nu sollunga, illa number-ah thirumba sollunga."
+  },
+  "bill_digits": {
+    "en": "I heard {n} digits. Please say or type the full 10-digit number.",
+    "hi": "मुझे {n} अंक सुनाई दिए। कृपया पूरा 10 अंकों का नंबर बोलिए या टाइप कीजिए।",
+    "hinglish": "Mujhe {n} digits sunai diye. Poora 10 digit ka number bolo ya type karo.",
+    "ta": "{n} இலக்கங்கள் கேட்டன. முழு 10 இலக்க எண்ணைச் சொல்லுங்கள் அல்லது தட்டச்சு செய்யுங்கள்.",
+    "thanglish": "{n} digits ketten. Muzhu 10 digit number-ah sollunga illa type pannunga."
   }
 }

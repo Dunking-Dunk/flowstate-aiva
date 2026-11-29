@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { hasAll, resolveModes } from "@/core/modes";
 import { checkReady } from "@/core/platform";
+import { liveRuntime } from "@/core/runtime";
 
 export const dynamic = "force-dynamic";
 
@@ -11,7 +12,7 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   try {
     const config = checkReady();
-    const { tier, capabilities, notices } = resolveModes(process.env, config);
+    const { tier, capabilities, notices } = resolveModes(process.env, config, liveRuntime());
     const keys = {
       sarvam: hasAll(process.env, "sarvam"),
       llm: hasAll(process.env, "llm"),

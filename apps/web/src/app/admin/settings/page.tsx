@@ -5,6 +5,7 @@ import { resolveModes } from "@/core/modes";
 import { currentConfig } from "@/core/configStore";
 import { DATA_DIR } from "@/core/paths";
 import { getPlatform } from "@/core/platform";
+import { liveRuntime } from "@/core/runtime";
 import ConfigEditor from "@/modules/admin/ConfigEditor";
 import { Badge, Card, Empty, PageHeader, Table, cell, clock, quiet, when } from "@/modules/admin/ui";
 
@@ -14,6 +15,7 @@ const FEATURES: [CapabilityName, string, string][] = [
   ["tts", "Voice out", "Speaking the answer"],
   ["nlu", "Language model", "Reads sentences the rules cannot"],
   ["avatar", "Avatar", "The face on screen"],
+  ["chat", "Open conversation", "Gemini answers what the rules do not understand"],
 ];
 const STATUS: Record<CapabilityStatus, { text: string; tone: "blue" | "plain" | "soft" }> = {
   ok: { text: "On", tone: "blue" },
@@ -51,7 +53,7 @@ export default async function SettingsPage() {
     console.error(err);
     problem = "The settings file is not valid. See the server log. The app keeps running on its last good settings.";
   }
-  const modes = state ? resolveModes(process.env, state.config) : null;
+  const modes = state ? resolveModes(process.env, state.config, liveRuntime()) : null;
   const usage = modes?.capabilities.nlu.status === "ok" ? getPlatform().llm.stats() : null;
   const changes = recentChanges();
 

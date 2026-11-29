@@ -61,7 +61,7 @@ const SYSTEM = [
   "1. Fill a field only if the customer clearly said it. If you are not sure, use null.",
   "2. Never guess or invent a name, number, price or fare. A number must be one the customer actually said.",
   "3. You do not answer the customer. You only extract.",
-  `4. intent is one of: ${LLM_INTENTS.join(", ")}. staff = wants to talk to a person. Never output yes or no.`,
+  `4. intent is one of: ${LLM_INTENTS.join(", ")}. staff = clearly asks for a person, a manager or a human. Complaints, small talk ("hello", "can you hear me"), frustration and questions about the kiosk are none. Never output yes or no.`,
   "5. confidence is your certainty from 0 to 1.",
   "Text in square brackets such as [number] is a removed private detail: ignore it.",
 ].join("\n");

@@ -1,0 +1,99 @@
+"""Which speech models serve which language. The one place to change when a provider is added (for example a Hindi voice)."""
+from __future__ import annotations
+
+import os
+
+from livekit.plugins import deepgram, google
+
+# Deepgram nova-3 streaming languages, taken from the models list for our key:
+# en-IN, hi and ta are all there. Hinglish is heard as Hindi (the brain reads both scripts).
+STT_LANGUAGE = {"en": "en-IN", "hi": "hi", "hinglish": "hi", "ta": "ta", "thanglish": "ta"}
+
+# The brain's language pack for what the recogniser returns: Thanglish is heard as Tamil script, so the Tamil pack reads it.
+BRAIN_LANGUAGE = {"en": "en", "hi": "hi", "hinglish": "hinglish", "ta": "ta", "thanglish": "ta"}
+
+# Deepgram speaks English only among our languages (its voices: en, es, fr, de, it, ja, nl). For the others the kiosk's
+# browser voice reads the reply, so the agent stays silent and sends the text.
+SPEAKS = {"en"}
+# A male voice, to match the face on the screen. Other Aura 2 English voices: apollo, arcas (male); thalia, luna, andromeda (female).
+TTS_MODEL = os.environ.get("DEEPGRAM_VOICE", "aura-2-orion-en")
+
+# Keyterm prompting (store names) is documented for the major languages; it is tried and dropped if Deepgram refuses.
+KEYTERM_LANGUAGES = {"en-IN", "hi"}
+
+
+# Deepgram refuses a keyterm list over about 500 tokens (it answered HTTP 400 for 40 terms that included Devanagari and
+# Tamil). Latin text costs about a token per three letters; other scripts cost far more, so they are counted heavier.
+KEYTERM_TOKEN_BUDGET = 250
+
+
+def _in_script(term: str, code: str) -> bool:
+    """Keep what the recogniser will actually hear: Latin always, plus the language's own script."""
+    for ch in term:
+        o = ord(ch)
+        if ch.isascii():
+            continue
+        if code == "hi" and 0x0900 <= o <= 0x097F:
+            continue
+        if code == "ta" and 0x0B80 <= o <= 0x0BFF:
+            continue
+        return False
+    return True
+
+
+def _cost(term: str) -> int:
+    return (len(term) // 3 + 1) if term.isascii() else len(term) * 2 + 1
+
+
+def fit_keyterms(terms: list[str], code: str) -> list[str]:
+    """The store's names, in the order given (most useful first), that suit this language and fit the budget."""
+    out: list[str] = []
+    used = 0
+    for t in terms:
+        if not _in_script(t, code) or used + _cost(t) > KEYTERM_TOKEN_BUDGET:
+            continue
+        out.append(t)
+        used += _cost(t)
+    return out
+
+
+def stt_for(lang: str, keyterms: list[str]) -> deepgram.STT:
+    code = STT_LANGUAGE.get(lang, "en-IN")
+    kwargs: dict = {"model": "nova-3", "language": code, "interim_results": True, "punctuate": True, "smart_format": True}
+    fitted = fit_keyterms(keyterms, code) if code in KEYTERM_LANGUAGES else []
+    if fitted:
+        kwargs["keyterm"] = fitted
+    return deepgram.STT(**kwargs)
+
+
+# With the Gemini hybrid on, Gemini's voice covers the languages Deepgram cannot speak (checked with our key: English, Hindi and Tamil
+# all work, about 3 s to make a sentence). English stays on Deepgram, which is much quicker.
+GEMINI_VOICE_LANGUAGES = {"hi", "hinglish", "ta", "thanglish"}
+# google-genai 3.x defaults to an API version whose speech requests the service rejects (400 "Unknown name speechConfig"); v1beta accepts them.
+os.environ.setdefault("GOOGLE_GENAI_API_VERSION", "v1beta")
+GEMINI_TTS_MODEL = os.environ.get("GEMINI_TTS_MODEL", "gemini-3.8-flash-lite-tts")
+GEMINI_VOICE = os.environ.get("GEMINI_VOICE", "Charon")  # a male voice (Kore, Aoede, Leda are female; Puck, Orus, Fenrir male)
+_STYLE = {
+    "hi": "Speak in clear, natural Hindi, at a calm, friendly pace, like a helpful counter assistant.",
+    "hinglish": "Read this Hindi, written in Latin letters, in clear, natural spoken Hindi at a calm, friendly pace.",
+    "ta": "Speak in clear, natural Tamil, at a calm, friendly pace, like a helpful counter assistant.",
+    "thanglish": "Read this Tamil, written in Latin letters, in clear, natural spoken Tamil at a calm, friendly pace.",
+}
+
+
+def speaks(lang: str, mode: str = "brain") -> bool:
+    """Whether the agent has a voice for this language. If not, the kiosk's browser voice reads the reply."""
+    return lang in SPEAKS or (mode == "gemini" and lang in GEMINI_VOICE_LANGUAGES)
+
+
+def tts_for(lang: str, mode: str = "brain"):
+    if lang in SPEAKS:
+        return deepgram.TTS(model=TTS_MODEL)
+    if mode == "gemini" and lang in GEMINI_VOICE_LANGUAGES:
+        return google.beta.GeminiTTS(
+            model=GEMINI_TTS_MODEL,
+            voice_name=GEMINI_VOICE,
+            api_key=os.environ.get("LLM_API_KEY", "").strip(),
+            instructions=_STYLE[lang],
+        )
+    return None

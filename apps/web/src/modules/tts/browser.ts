@@ -45,12 +45,21 @@ function loadVoices(timeoutMs = 1500): Promise<SpeechSynthesisVoice[]> {
   });
 }
 
+/** The longest a reply of this length should take to say, with room to spare. */
+export const speakingLimitMs = (text: string): number => 4000 + text.length * 120;
+
 export class BrowserTTS implements TTSProvider {
   id = "tts.browser";
   /** Speaking on/off, for the avatar mouth and for keeping the mic closed while it talks. */
   onSpeaking: ((on: boolean) => void) | null = null;
   /** Bumped by stop(), so a reply still waiting for voices is dropped if the customer interrupts. */
   private generation = 0;
+  /**
+   * The utterance being spoken, kept so the browser cannot throw it away. Chrome has a long-standing bug: an
+   * utterance nothing refers to can be garbage collected while it is speaking, and then its "end" event NEVER
+   * fires. The kiosk would believe the assistant was still talking for ever, never listen again, and never time out.
+   */
+  private current: SpeechSynthesisUtterance | null = null;
 
   async available(): Promise<Availability> {
     return typeof window !== "undefined" && "speechSynthesis" in window;
@@ -73,19 +82,33 @@ export class BrowserTTS implements TTSProvider {
       u.lang = voice.lang;
       u.rate = opts.prosody?.rate ?? 1;
       u.pitch = opts.prosody?.pitch ?? 1;
+      let finished = false;
+      let watchdog: number | undefined;
       const done = () => {
+        if (finished) return;
+        finished = true;
+        window.clearTimeout(watchdog);
+        if (this.current === u) this.current = null;
         this.onSpeaking?.(false);
         resolve({});
       };
       u.onstart = () => this.onSpeaking?.(true);
       u.onend = done;
       u.onerror = done;
+      this.current = u;
+      // Even with the reference kept, a browser can lose the "end" event. A reply takes about 90 ms a character to say;
+      // well past that, treat it as finished so the kiosk carries on.
+      watchdog = window.setTimeout(() => {
+        window.speechSynthesis.cancel();
+        done();
+      }, speakingLimitMs(text));
       window.speechSynthesis.speak(u);
     });
   }
 
   stop(): void {
     this.generation++;
+    this.current = null;
     if (typeof window !== "undefined" && "speechSynthesis" in window) window.speechSynthesis.cancel();
     this.onSpeaking?.(false);
   }

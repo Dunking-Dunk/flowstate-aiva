@@ -1,14 +1,90 @@
-# services/agent (Tier 1: LiveKit voice agent; Part 4, owner unassigned)
+# services/agent: the live voice agent (Tier 1, Part 4)
 
-A separate Python service built on LiveKit Agents: Sarvam realtime speech-to-text and text-to-speech (official
-`livekit-agents[sarvam]` plugin), turn-taking and interruptions, and an avatar vendor worker. It is **not** needed
-for the kiosk to work.
+A small Python service on LiveKit Agents. It is **only the voice pipeline**: it listens to the customer (Deepgram speech-to-text),
+hands every sentence to our brain (`POST /api/turn`), and speaks the brain's reply. It holds **no store data and no flow
+logic**; the kiosk works without it (Tier 0), and if it is down the kiosk falls back to browser speech.
 
-- Runs only under a Compose profile: `docker compose --profile voice up` (see the commented block in
-  `docker-compose.yml`). Plain `docker compose up` never starts it and needs no keys.
-- Needs `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, `SARVAM_API_KEY`, and for the avatar
-  `AVATAR_PROVIDER` and `AVATAR_API_KEY` (see `.env.example`). The LLM runs in the brain, not here.
-- Start with the 2-hour spike (PLAN.md task T1.0 and chapter 7). Settle the (verify) items there; if it fails,
-  see Plan B in PLAN.md section 7.3.
-- The keyless brain (`src/nlu`, `src/flow`, `src/engine`) stays the one brain. The agent replaces the LLM step with
-  a call to `POST /api/turn` over HTTP (`ENGINE_URL`), so prices and fares still come only from the catalog.
+```
+ Kiosk (browser)                    LiveKit Cloud                    services/agent (Python)            Next.js app (the brain)
+ ───────────────                    ─────────────                    ───────────────────────            ───────────────────────
+ tap mic ──POST /api/livekit-token──────────────────────────────────────────────────────────────────────► mints a join token
+          ◄── { url, token, room } ─────────────────────────────────────────────────────────────────────  (room aiva-<session>-<lang>, dispatch "aiva")
+ join room, publish mic ───────────► room created ── dispatch "aiva" ─► job starts (reads session, language, pack)
+                                                                         GET /api/agent/context ──────────► names for the recogniser
+                                                                         Deepgram STT (streaming)
+                                     audio ◄────────── speech (English) ─ POST /api/turn ───────────────────► flow, catalog, replies
+ subtitles, cards, cart ◄── text stream "aiva.turn" (the TurnResult) ◄──┘
+ typed / tapped ── text stream "aiva.input" ──────────────────────────► same brain call; same reply path
+ browser speech (Hindi, Hinglish, Tamil) speaks the reply text when the agent has no voice for that language
+```
+
+## How a customer's room works
+- **One room per customer session and language**, named `aiva-<session id>-<language>`. The session id is the one the kiosk already uses, so the room,
+  the saved conversation and the dashboard line up. A new customer is a new session and a new room; nothing carries over.
+- The kiosk asks `/api/livekit-token` when the customer first taps the microphone (not on page load), so an idle kiosk costs
+  no agent minutes. The token is signed on the server, lasts 15 minutes, is for that one room, and carries an explicit
+  dispatch of the agent `aiva` with the session id, language and pack as metadata. The room closes shortly after the
+  customer leaves, which ends the agent's job.
+- The worker registers once with LiveKit and gets one job per room. A job lives in its own process, so two customers never
+  share state.
+- **If anything fails** (no keys, token refused, room does not connect within about 5 s, drops mid-session) the kiosk keeps
+  working with browser speech and typing. The customer is not stopped.
+
+## How the store's data reaches it
+It does not, on purpose. The agent talks only to the brain, and the brain reads the catalog, the places and the settings
+from the `data/` folder on every turn. So an edit in the admin (a new station, a new price) applies to the next sentence
+with no restart and no change here.
+
+One thing is passed along to help recognition: at the start of each job the agent calls `GET /api/agent/context` and gets
+the names customers say (stations, TV brands and models, choices, and the spellings added in the admin). They go to
+Deepgram as *keyterms*, so "Zoo Gate" added this morning is something the recogniser is told to expect.
+
+## Languages (what each part can do, from Deepgram's own model list for our key)
+| Language | Hears (STT) | Speaks (agent) | Speaks (fallback) |
+|---|---|---|---|
+| English | Deepgram `nova-3`, `en-IN` | Deepgram Aura voice | |
+| Hindi | `nova-3`, `hi` | none: Deepgram has no Hindi voice | browser `hi-IN` voice speaks the reply |
+| Hinglish | `nova-3`, `hi` | none | browser `en-IN` voice |
+| Tamil | `nova-3`, `ta` | none | none in Chrome: subtitles only |
+
+Deepgram's text-to-speech covers English, Spanish, French, German, Italian, Japanese and Dutch only. For a Hindi or Tamil
+voice from the agent, add a TTS provider later (the code has one place to change: `voice.py`).
+
+## Settings (environment)
+`LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, `DEEPGRAM_API_KEY`, `ENGINE_URL` (default `http://app:3000` in
+Compose, `http://localhost:3000` otherwise). The agent also uses `LIVEKIT_API_SECRET` as the shared secret when it calls the
+app's agent endpoints (`/api/agent/*`); those endpoints are not for browsers.
+
+## Run it
+```
+docker compose --profile voice up --build        # the app and the agent
+python agent.py dev                              # the agent alone, on your machine (needs the packages below)
+python tools/e2e_room.py                         # a test customer: speaks a sentence into a real room and checks the answer
+```
+Packages: `pip install -r requirements.txt` (Python 3.11).
+
+## The talking face (avatar), step one
+Switch **Admin > Settings > "Talking face (video)"** on (off by default). Then, in each room, the agent:
+1. starts a second participant, `aiva-avatar` (kind "agent", attribute `lk.publish_on_behalf` = the agent's identity), in the same room;
+2. stops publishing its own audio and streams it to that participant with `DataStreamAudioOutput` (LiveKit's own avatar protocol);
+3. the worker's `AvatarRunner` plays the audio and publishes video in sync; the kiosk finds the track by that attribute and shows it in place of the drawn face. If the worker cannot start, or the video drops, the agent speaks directly and the kiosk keeps the drawn face.
+
+`avatar.py` holds `FaceGenerator`, a **stand-in** (a drawn face whose mouth opens with the voice and blinks). It proves the road without a GPU or any download. A photoreal renderer replaces only that class: it receives the same audio frames and returns video frames.
+
+**Step two (not done): MuseTalk through LiveTalking.** Needs an NVIDIA GPU (this machine has an RTX 4070, 12 GB; Docker's NVIDIA runtime is present), Docker images and model weights (several GB, to be sized before downloading), and a face photo that is ours or licensed. Check the weights' licence separately from the code's MIT licence before this is a product.
+
+## What has been checked, and what has not
+Checked against real LiveKit Cloud and Deepgram (with `tools/e2e_room.py`, a test customer that joins a real room and speaks):
+- A token from `/api/livekit-token` joins one room and dispatches the agent; the worker registers and the app shows live voice **on**.
+- English "Two tickets to Central": heard live (captions), the brain filled Central, 2 passengers, today, returned three fares, and the agent spoke the reply. About 2 s from the end of the words to the answer (target 1.5 s: lower `min_endpointing_delay` in `agent.py`).
+- Hinglish and Hindi (same recording, a US English voice reading Hindi words, so a weak test): the Hindi recogniser still caught "Central", the brain asked "Kitne ticket chahiye?" in the right language, and the agent correctly left the speaking to the browser voice.
+- The agent's own session needs a placeholder language model object (LiveKit 1.9 never runs `llm_node` without one): `NoLLM` in `agent.py`.
+- Deepgram refuses keyterm lists over about 500 tokens (HTTP 400): `voice.py` keeps only terms in the language's script, within a budget.
+
+**Not yet checked:** a real person speaking (any language), the browser client end to end (it reached the microphone prompt), the Docker image of the agent, and the latency of a real conversation.
+
+## Not built yet
+- A Hindi or Tamil voice from the agent.
+- The agent-owned 8 s / 30 s silence clock (PLAN 7.2): for now the kiosk's clock sends `idle_8s` and `idle_30s` through the agent.
+- A photoreal avatar (step two above); the stand-in face is the proof of the plumbing.
+- Metrics for the admin (end-of-speech to first audio, room failures).

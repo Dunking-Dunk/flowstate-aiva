@@ -11,6 +11,7 @@ services:
       HOSTNAME: 0.0.0.0
       ADMIN_PIN: ${ADMIN_PIN:-}
       SARVAM_API_KEY: ${SARVAM_API_KEY:-}
+      DEEPGRAM_API_KEY: ${DEEPGRAM_API_KEY:-}
       LLM_PROVIDER: ${LLM_PROVIDER:-}
       LLM_API_KEY: ${LLM_API_KEY:-}
       LLM_MODEL: ${LLM_MODEL:-}
@@ -28,8 +29,48 @@ services:
       timeout: 3s
       retries: 5
 
-  # Tier 1 (with keys): a LiveKit agent service goes here under a profile so that
-  # plain `docker compose up` never starts it:
-  #   agent:
-  #     profiles: ["voice"]
-  #     build: ./services/agent
+  # Tier 1 (with keys): the live voice agent (LiveKit + Deepgram). Under a profile, so plain `docker compose up`
+  # never starts it and needs no keys:   docker compose --profile voice up --build
+  agent:
+    profiles: ["voice"]
+    build: ./services/agent
+    depends_on:
+      app:
+        condition: service_healthy
+    environment:
+      ENGINE_URL: http://app:3000
+      LIVEKIT_URL: ${LIVEKIT_URL:-}
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-}
+      DEEPGRAM_API_KEY: ${DEEPGRAM_API_KEY:-}
+      # Only used when 'Open conversation (Gemini)' is switched on in the admin: Gemini answers what the rules do not understand.
+      LLM_PROVIDER: ${LLM_PROVIDER:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+      # The photoreal face renderer (profile avatar). Empty = the drawn face. With it:  AVATAR_RENDERER_URL=http://avatar:8010
+      AVATAR_RENDERER_URL: ${AVATAR_RENDERER_URL:-}
+    restart: unless-stopped
+
+  # Part 4 step two (needs an NVIDIA GPU, about 12 GB of disk; see services/avatar/README.md): the photoreal face renderer.
+  #   docker compose --profile avatar up --build avatar
+  avatar:
+    profiles: ["avatar"]
+    build: ./services/avatar
+    ports:
+      - "8010:8010"
+    volumes:
+      - ./services/avatar/models:/app/models
+      - ./services/avatar/data:/app/data
+      - ./services/avatar/input:/app/input
+      - avatar-cache:/root/.cache
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    restart: unless-stopped
+
+volumes:
+  avatar-cache:

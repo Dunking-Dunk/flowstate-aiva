@@ -1,0 +1,8 @@
+# Python 3.11. The agent is only the voice pipeline; the brain stays in the Next.js app.
+livekit-agents[deepgram,silero]~=1.9
+livekit-api~=1.2
+aiohttp>=3.9
+livekit-plugins-google~=1.9   # Gemini voice for Hindi and Tamil (hybrid mode)
+httpx>=0.27
+pillow>=10                  # draws the stand-in avatar face                  # the Google plugin imports it but does not list it
+aiortc>=1.9                 # only for the photoreal face (reads the renderer's WebRTC video)

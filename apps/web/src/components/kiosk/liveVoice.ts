@@ -1,0 +1,156 @@
+import type { TurnInput, TurnResult } from "@/core/types";
+
+/**
+ * The kiosk's side of live voice (Tier 1, Part 4): joins the customer's LiveKit room, publishes the microphone,
+ * and talks to the voice agent over text streams. The library is loaded only when someone taps the microphone,
+ * so a kiosk that never uses live voice never downloads it.
+ *
+ * Topics (see services/agent/agent.py):
+ *   aiva.turn     agent -> kiosk   { result: TurnResult, spoken }   what the brain answered
+ *   aiva.caption  agent -> kiosk   { text, final }                  what was heard, live
+ *   aiva.status   agent -> kiosk   { state }                        listening | thinking | speaking
+ *   aiva.input    kiosk -> agent   { source, text?, tap?, system?, lang? }   typed text, taps, silence timers
+ *
+ * Every failure is reported, never thrown at the customer: the caller then uses browser speech (Tier 0).
+ */
+export interface LiveHandlers {
+  /** The brain's answer. `spoken` is true when the agent speaks it; otherwise the browser voice must. */
+  onTurn(result: TurnResult, spoken: boolean): void;
+  onCaption(text: string, final: boolean): void;
+  onState(state: "listening" | "thinking" | "speaking" | string): void;
+  /** The agent's talking-face video arrived (a stream to show), or went away (null: back to the drawn face). */
+  onVideo(stream: MediaStream | null): void;
+  /** The room dropped after it had connected. */
+  onDropped(): void;
+}
+
+export type LiveConnectResult = { ok: true } | { ok: false; reason: string };
+
+const CONNECT_TIMEOUT_MS = 5000;
+const AGENT_WAIT_MS = 8000;
+
+type RoomT = import("livekit-client").Room;
+
+export class LiveVoice {
+  private room: RoomT | null = null;
+  private agentHere: Promise<void> | null = null;
+  private audio: HTMLMediaElement[] = [];
+  private closing = false;
+  private gen = 0; // bumped by every disconnect, so a connect still in progress knows it was cancelled
+
+  get connected(): boolean {
+    return this.room !== null && this.room.state === "connected";
+  }
+
+  /** Joins the room for this session and language, opens the microphone, and returns when the agent is in the room or on failure. */
+  async connect(sessionId: string, lang: string, handlers: LiveHandlers): Promise<LiveConnectResult> {
+    await this.disconnect();
+    this.closing = false;
+    const mine = this.gen;
+    const cancelled = () => mine !== this.gen;
+
+    let creds: { url: string; token: string };
+    try {
+      const res = await fetch("/api/livekit-token", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sessionId, lang }),
+      });
+      if (!res.ok) return { ok: false, reason: (await res.json().catch(() => ({}))).error ?? `token_${res.status}` };
+      creds = await res.json();
+    } catch {
+      return { ok: false, reason: "token_unreachable" };
+    }
+    if (cancelled()) return { ok: false, reason: "cancelled" }; // the session was reset while the token was being fetched
+
+    try {
+      const { Room, RoomEvent, Track } = await import("livekit-client");
+      const room = new Room({ audioCaptureDefaults: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+      this.room = room;
+
+      let agentSeen: () => void = () => {};
+      this.agentHere = new Promise<void>((resolve) => (agentSeen = resolve));
+      const isAgent = (identity: string) => identity.startsWith("agent-"); // the voice agent; the avatar worker has its own identity
+      room.on(RoomEvent.ParticipantConnected, (p) => isAgent(p.identity) && agentSeen());
+      room.on(RoomEvent.ParticipantDisconnected, (p) => {
+        // The agent left mid-session (crashed, restarted): nothing would answer any more, so leave the room and let the caller
+        // fall back to the direct road instead of sending into silence.
+        if (!isAgent(p.identity) || this.closing) return;
+        void this.disconnect().then(() => handlers.onDropped());
+      });
+
+      // What the agent says arrives as text streams; the audio of its voice as a track.
+      const listen = <T,>(topic: string, fn: (data: T) => void) =>
+        room.registerTextStreamHandler(topic, async (reader) => {
+          try {
+            fn(JSON.parse(await reader.readAll()) as T);
+          } catch {
+            // a malformed message is ignored
+          }
+        });
+      listen("aiva.turn", (d: { result: TurnResult; spoken: boolean }) => handlers.onTurn(d.result, d.spoken));
+      listen("aiva.caption", (d: { text: string; final: boolean }) => handlers.onCaption(d.text, d.final));
+      listen("aiva.status", (d: { state: string }) => handlers.onState(d.state));
+
+      room.on(RoomEvent.TrackSubscribed, (track, _pub, participant) => {
+        if (track.kind === Track.Kind.Audio) {
+          const el = track.attach(); // plays the agent's voice
+          document.body.appendChild(el);
+          this.audio.push(el);
+        } else if (track.kind === Track.Kind.Video && participant.attributes?.["lk.publish_on_behalf"]) {
+          // The avatar worker publishes on the agent's behalf; its video replaces the drawn face.
+          handlers.onVideo(new MediaStream([track.mediaStreamTrack]));
+        }
+      });
+      room.on(RoomEvent.TrackUnsubscribed, (track) => {
+        if (track.kind === Track.Kind.Video) handlers.onVideo(null);
+      });
+      room.on(RoomEvent.Disconnected, () => {
+        handlers.onVideo(null);
+        if (!this.closing) handlers.onDropped();
+      });
+
+      await Promise.race([
+        room.connect(creds.url, creds.token),
+        new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), CONNECT_TIMEOUT_MS)),
+      ]);
+      await room.localParticipant.setMicrophoneEnabled(true); // asks for the microphone if needed
+      for (const p of room.remoteParticipants.values()) if (isAgent(p.identity)) agentSeen();
+      // Wait for the agent, as promised above: if it never joins (dispatch failed), speech would go nowhere.
+      await Promise.race([this.agentHere, new Promise((_, reject) => setTimeout(() => reject(new Error("agent_not_in_room")), AGENT_WAIT_MS))]);
+      if (cancelled()) {
+        await room.disconnect().catch(() => {});
+        return { ok: false, reason: "cancelled" };
+      }
+      return { ok: true };
+    } catch (e) {
+      const denied = e instanceof Error && /permission|denied|NotAllowed/i.test(e.message);
+      if (cancelled()) return { ok: false, reason: "cancelled" }; // a newer connect or a reset already owns the room
+      await this.disconnect();
+      const why = e instanceof Error ? e.message : "";
+      return { ok: false, reason: denied ? "mic_denied" : why === "timeout" ? "connect_timeout" : why === "agent_not_in_room" ? why : "connect_failed" };
+    }
+  }
+
+  /** Typed text, a tap or a silence timer, through the agent (so its reply is spoken and logged like speech). Throws if the room is not ready. */
+  async send(input: Omit<TurnInput, "sessionId">): Promise<void> {
+    if (!this.connected || !this.room) throw new Error("not_connected");
+    await Promise.race([this.agentHere, new Promise((_, reject) => setTimeout(() => reject(new Error("agent_not_in_room")), AGENT_WAIT_MS))]);
+    await this.room.localParticipant.sendText(JSON.stringify(input), { topic: "aiva.input" });
+  }
+
+  async setMic(on: boolean): Promise<void> {
+    if (this.connected && this.room) await this.room.localParticipant.setMicrophoneEnabled(on);
+  }
+
+  async disconnect(): Promise<void> {
+    this.closing = true;
+    this.gen++;
+    for (const el of this.audio) el.remove();
+    this.audio = [];
+    const room = this.room;
+    this.room = null;
+    this.agentHere = null;
+    if (room) await room.disconnect().catch(() => {});
+  }
+}

@@ -43,7 +43,11 @@
     "restart": ["start over", "restart", "begin again", "from the beginning", "reset"],
     "repeat": ["repeat", "say that again", "say again", "pardon", "come again", "what did you say"],
     "ask_price": ["price", "cost", "how much", "what does it cost", "fare"],
-    "choose": ["first", "second", "third", "the first one", "the second one", "this one", "that one"]
+    "choose": ["first", "second", "third", "the first one", "the second one", "this one", "that one"],
+    "greet": ["hello", "hi", "hey", "hey there", "hello there", "good morning", "good afternoon", "good evening", "namaste", "namaskar"],
+    "hear": ["can you hear me", "do you hear me", "can you hear", "are you there", "are you listening", "is anyone there", "is anybody there", "hear me", "are you working", "hello are you there", "testing"],
+    "help": ["help", "help me", "what are the options", "what are my options", "what is the options", "what are the choices", "options", "what can you do", "what can i do", "what do you have", "what should i say", "what do i say", "how does this work", "i do not understand", "i dont understand"],
+    "thanks": ["thank you", "thanks", "thank you so much", "thanks a lot", "great thanks", "cool thanks"]
   },
   "aliases": {
     "sam sang": "samsung", "sam sung": "samsung", "samsang": "samsung", "samsong": "samsung", "sumsung": "samsung",

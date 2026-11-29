@@ -13,6 +13,7 @@ const withToggle = (id: string, enabled: boolean | "auto"): AppConfig => ({
 const livekit = { LIVEKIT_URL: "wss://x", LIVEKIT_API_KEY: "k-secret", LIVEKIT_API_SECRET: "s-secret" };
 const sarvam = { SARVAM_API_KEY: "sv-secret" };
 const llm = { LLM_PROVIDER: "anthropic", LLM_API_KEY: "llm-secret", LLM_MODEL: "m" };
+const deepgram = { DEEPGRAM_API_KEY: "dg-secret" };
 const avatar = { AVATAR_PROVIDER: "simli", AVATAR_API_KEY: "av-secret" };
 const everything: Runtime = { agentReachable: true, llmWired: true, avatarWired: true };
 
@@ -33,6 +34,15 @@ describe("mode matrix", () => {
     expect(statuses({ ...livekit, ...sarvam })).toEqual({ tier: 1, agent: "ok", nlu: "disabled", avatar: "disabled" });
     expect(statuses({ ...livekit, ...sarvam, ...llm })).toMatchObject({ tier: 1, nlu: "ok" });
     expect(statuses({ ...livekit, ...sarvam, ...llm, ...avatar })).toMatchObject({ tier: 1, avatar: "ok" });
+  });
+
+  it("Deepgram is a speech provider too: LiveKit and Deepgram give tier 1, and the voice out is English only", () => {
+    expect(statuses({ ...livekit, ...deepgram })).toEqual({ tier: 1, agent: "ok", nlu: "disabled", avatar: "disabled" });
+    const m = resolveModes({ ...livekit, ...deepgram }, base, everything).capabilities;
+    expect(m.stt.using).toBe("Deepgram");
+    expect(m.tts.using).toMatch(/English/);
+    expect(JSON.stringify(m)).not.toContain("dg-secret");
+    expect(statuses(deepgram)).toMatchObject({ tier: 0, agent: "key_not_set" }); // Deepgram alone cannot run a room
   });
 
   it("M4 LiveKit without Sarvam: tier 0 with a key-not-set notice", () => {

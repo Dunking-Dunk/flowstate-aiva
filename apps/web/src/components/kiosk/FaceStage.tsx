@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Expression } from "@/core/providers";
 import { DrawnAvatar } from "@/modules/avatar/DrawnAvatar";
 import type { Strings } from "./i18n";
@@ -13,6 +13,7 @@ import type { Strings } from "./i18n";
 export type FaceSource =
   | { kind: "drawn" }
   | { kind: "connecting" }
+  | { kind: "still"; url: string } // the face's picture, until the live video arrives
   | { kind: "live"; stream: MediaStream };
 
 export type FaceActivity = "idle" | "listening" | "speaking" | "thinking";
@@ -36,6 +37,8 @@ export function FaceStage({
 }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const stream = source.kind === "live" ? source.stream : null;
+  const [stillBroken, setStillBroken] = useState(false); // a missing picture falls back to the drawn face
+  const still = source.kind === "still" && !stillBroken ? source.url : null;
 
   useEffect(() => {
     if (videoRef.current) videoRef.current.srcObject = stream;
@@ -58,11 +61,14 @@ export function FaceStage({
   return (
     <figure
       className={`relative m-0 overflow-hidden rounded-3xl ${
-        stream ? "bg-slate-200" : "bg-gray-100"
+        stream || still ? "bg-slate-200" : "bg-gray-100"
       } ${listening ? "ring-4 ring-blue-600" : ""} ${className}`}
     >
       {stream ? (
         <video ref={videoRef} autoPlay playsInline className="h-full w-full object-cover" aria-label={t.aiAssistant} />
+      ) : still ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={still} alt={t.aiAssistant} onError={() => setStillBroken(true)} className="h-full w-full object-cover" />
       ) : (
         <div className="flex h-full w-full items-center justify-center pb-16">
           <DrawnAvatar

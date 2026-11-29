@@ -8,8 +8,9 @@ const LANGS = ["en", "hi", "hinglish", "ta", "thanglish"] as const;
 const TAMIL = /[஀-௿]/;
 const ALWAYS = [
   "greet", "sorry", "options", "did_you_mean", "reprompt", "staff", "upsell", "confirm",
-  "need_yes", "pay", "bill", "bill_sent", "end", "results", "no_results", "price", "card_sub",
+  "need_yes", "pay", "bill", "bill_confirm", "bill_digits", "bill_sent", "end", "results", "no_results", "price", "card_sub",
   "confirm_critical", "yes_value", "no_label",
+  "smalltalk_hello", "smalltalk_hear", "smalltalk_help", "smalltalk_help_choose", "smalltalk_thanks",
 ];
 
 describe.each(PACKS)("pack data: %s", (id) => {
@@ -59,7 +60,7 @@ describe.each(PACKS)("pack data: %s", (id) => {
   it("every flow slot is read by slots.json, and every reply variable is a known name", () => {
     for (const name of Object.keys(pack.flow.slots)) expect(pack.slots.slots[name], `slot ${name}`).toBeDefined();
     const known = new Set([
-      "n", "count", "item", "price", "offer", "total", "last2", "label", "smoother", "hzmax", "cheaper", "save",
+      "n", "count", "item", "price", "offer", "total", "last2", "phone", "phoneSpoken", "label", "smoother", "hzmax", "cheaper", "save",
       "unit", "size", "panel", "hz", "value", ...Object.keys(pack.slots.slots),
     ]);
     for (const [key, byLang] of Object.entries(pack.replies)) {

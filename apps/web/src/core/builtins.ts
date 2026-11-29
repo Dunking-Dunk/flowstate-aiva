@@ -18,7 +18,9 @@ const BUILTINS: [id: string, type: ModuleManifest["type"], dependsOn?: string[]]
   ["tts.sarvam", "tts"],
   ["nlu.llm", "llm", ["nlu.rules"]],
   ["agent.livekit", "agent"],
+  ["agent.gemini", "agent", ["agent.livekit"]],
   ["avatar.vendor", "avatar"],
+  ["avatar.video", "avatar", ["agent.livekit"]],
 ];
 
 export function createRegistry(): ModuleRegistry {

@@ -1,5 +1,6 @@
 import type { Ports } from "@/core/ports";
 import { TAP, phoneFromTap } from "@/core/taps";
+import { digitsFromSpeech, indianMobile, readable, spoken } from "@/core/phone";
 import type {
   BusEvent,
   Card,
@@ -27,7 +28,7 @@ import {
   type Understanding,
 } from "@/nlu";
 import { loadPack } from "./pack";
-import { hasReply, inr, renderReply, replyLang } from "./replies";
+import { hasReply, inr, limitSentences, renderReply, replyLang } from "./replies";
 import { chipsFor, displayValue, plainValue } from "./view";
 
 /**
@@ -86,6 +87,8 @@ interface Brain {
   offerCard?: Card;
   offerAsked: number;
   orderId?: string;
+  /** A number heard or typed for the receipt, waiting for the customer's yes (a misheard digit would send it to a stranger). */
+  pendingPhone?: string;
   qr?: string;
   staff?: boolean;
   lastReply?: string;
@@ -658,6 +661,35 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
 
   if (intents.includes("repeat") && b.lastReply) return finish(b.lastReply);
 
+  // Small talk ("hello", "can you hear me", "what are the options", "thanks"): answer it, then ask the current question
+  // again. It is not a miss, so it never leads to "Sorry" or to the tap-one-below screen, and it changes nothing.
+  const talk =
+    !b.pending && !tap && u && u.updates.length === 0
+      ? (["hear", "help", "thanks", "greet"] as const).find((k) => intents.includes(k))
+      : undefined;
+  if (talk) {
+    if (s.state === "IDLE") go("START");
+    const missing = missingRequired(flow.slots, s.slots);
+    const lastSentence = (text?: string) => text?.trim().split(/(?<=[.!?।])\s+/).pop();
+    if (s.state === "DISCOVER" && missing[0]) b.expecting = missing[0];
+    // The question to ask again: the next missing detail, or the last sentence of what was said (usually its question).
+    const question =
+      s.state === "DISCOVER" && missing[0] && hasReply(replies, `ask_${missing[0]}`) ? say(`ask_${missing[0]}`) : (lastSentence(b.lastReply) ?? say("greet"));
+    if (talk === "help") {
+      const slot = s.state === "DISCOVER" ? missing[0] : undefined;
+      const choices = slot ? optionsFor(slot) : [];
+      if (slot && choices.length) {
+        b.optionsFor = slot;
+        b.options = choices;
+        events.push({ type: "recovery.options_shown", slot });
+        return finish(say("smalltalk_help"));
+      }
+      return finish(say("smalltalk_help_choose"));
+    }
+    const first = say(talk === "hear" ? "smalltalk_hear" : talk === "thanks" ? "smalltalk_thanks" : "smalltalk_hello");
+    return finish(limitSentences(`${first} ${question}`));
+  }
+
   // --- one step of the flow, by state ----------------------------------------------------------
   if (s.state === "IDLE") {
     go("START");
@@ -757,14 +789,41 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
     }
 
     case "BILL": {
+      // The receipt and the ticket details go to the customer's phone. The number comes from the keypad on screen (a tap), or is said or
+      // typed as a sentence; a number heard is read back and sent only after a yes.
+      const receiptText = () => {
+        const lines = s.cart.map((l) => `${l.qty} x ${l.label}: Rs ${inr(l.unitPrice * l.qty)}`);
+        const details = Object.entries(slotVars(s.slots)).filter(([k]) => k !== "n").map(([, v]) => String(v));
+        return [`AIVA receipt ${b.orderId}`, ...lines, ...(details.length ? [details.join(" | ")] : []), `Total: Rs ${inr(total())}`, "Show this message at the gate."].join("\n");
+      };
+      const sendTo = async (phone: string) => {
+        await ports.notify.send("whatsapp", phone, { orderId: b.orderId!, total: total(), message: receiptText() });
+        events.push({ type: "bill.sent", channel: "whatsapp", simulated: true });
+        b.pendingPhone = undefined;
+        go("DONE");
+        s.meta = { ...s.meta, brain: b };
+        return close("completed", say("bill_sent", { last2: phone.slice(-2) }));
+      };
       const digits = tap?.kind === "button" ? phoneFromTap(tap.value) : null;
       if (digits !== null) {
         if (!/^\d{10}$/.test(digits) || !b.orderId) return finish(say("bill"));
-        await ports.notify.send("whatsapp", digits, { orderId: b.orderId, total: total() });
-        events.push({ type: "bill.sent", channel: "whatsapp", simulated: true });
-        go("DONE");
-        s.meta = { ...s.meta, brain: b };
-        return close("completed", say("bill_sent", { last2: digits.slice(-2) }));
+        return sendTo(digits);
+      }
+      if (b.pendingPhone && b.orderId) {
+        if (button === TAP.yes || (u?.intents.clearAffirm === true && !input.text?.match(/\d/))) return sendTo(b.pendingPhone);
+        if (button === TAP.no || u?.intents.clearDeny === true) {
+          b.pendingPhone = undefined;
+          return finish(say("bill"));
+        }
+      }
+      if (input.text && b.orderId) {
+        const said = digitsFromSpeech(input.text);
+        const phone = indianMobile(said);
+        if (phone) {
+          b.pendingPhone = phone;
+          return finish(say("bill_confirm", { phone: readable(phone), phoneSpoken: spoken(phone) }));
+        }
+        if (said.length >= 3 && !u?.intents.clearDeny) return finish(say("bill_digits", { n: said.length }));
       }
       if (button === TAP.skipBill || button === TAP.done || u?.intents.clearDeny) {
         go("DONE");

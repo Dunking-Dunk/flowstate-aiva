@@ -21,10 +21,12 @@ const LANGUAGES: { code: Lang; label: string; draft?: string }[] = [
 
 const KEYED: { id: string; label: string; note: string }[] = [
   { id: "nlu.llm", label: "Language model", note: "Reads sentences the rules cannot. Needs LLM_PROVIDER, LLM_API_KEY, LLM_MODEL." },
-  { id: "agent.livekit", label: "Live voice agent", note: "Tier 1. Needs LiveKit and Sarvam keys and the agent." },
+  { id: "agent.livekit", label: "Live voice agent", note: "Tier 1. Needs LiveKit and Deepgram keys and the agent." },
+  { id: "agent.gemini", label: "Open conversation (Gemini)", note: "Gemini answers what the rules do not understand, and speaks Hindi and Tamil. Prices, choices and payment always come from the store. Needs the live agent and a Gemini LLM key. Off until you turn it on." },
   { id: "stt.sarvam", label: "Sarvam speech in", note: "Tier 1." },
   { id: "tts.sarvam", label: "Sarvam voice out", note: "Tier 1." },
-  { id: "avatar.vendor", label: "Avatar video", note: "Tier 1. Needs an avatar vendor key." },
+  { id: "avatar.video", label: "Talking face (video)", note: "The agent publishes a face that moves its mouth with its voice, in place of the drawn face. A stand-in until a photoreal renderer is attached. Needs the live agent. Off until you turn it on." },
+  { id: "avatar.vendor", label: "Avatar vendor", note: "Tier 1. Needs an avatar vendor key." },
 ];
 
 const toggleValue = (v: Toggle | undefined): string => (v === true ? "on" : v === false ? "off" : "auto");

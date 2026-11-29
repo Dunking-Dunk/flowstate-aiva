@@ -16,11 +16,13 @@ import {
   HandoffScreen,
   LanguagePicker,
   PayScreen,
+  PromptScreen,
   RecoveryScreen,
   samplesFor,
   type Tap,
 } from "./kiosk/screens";
 import { TAP } from "./kiosk/taps";
+import { LiveVoice, type LiveHandlers } from "./kiosk/liveVoice";
 import { engineMode, sendTurn } from "./kiosk/transport";
 import { useFitToScreen } from "./kiosk/useFitToScreen";
 import { useIdleClock } from "./kiosk/useIdleClock";
@@ -35,7 +37,7 @@ import { useIdleClock } from "./kiosk/useIdleClock";
 type Health = { ok: boolean; keys: { sarvam: boolean; llm: boolean; livekit: boolean } };
 
 /** What the store has chosen in the admin (GET /api/config). Read at load and for every new customer. */
-type KioskConfig = { activePack: "ticketing" | "tv-retail"; languages: LangCode[]; handsFree?: boolean; thresholds: { repromptMs: number; resetMs: number } };
+type KioskConfig = { activePack: "ticketing" | "tv-retail"; languages: LangCode[]; handsFree?: boolean; faceStill?: boolean; thresholds: { repromptMs: number; resetMs: number } };
 const DEFAULT_LANGUAGES: LangCode[] = ["en", "hi", "hinglish"];
 
 const newSessionId = () => `s_${Math.random().toString(36).slice(2, 10)}`;
@@ -60,8 +62,22 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
   const [cfg, setCfg] = useState<KioskConfig | null>(null);
   /** Hands-free: after the customer taps the microphone once, it listens again by itself after every answer. */
   const [keepListening, setKeepListening] = useState(false);
+  const liveOnRef = useRef(false);
+  const wantMicRef = useRef(false);
   const noSpeechRuns = useRef(0);
   const handsFree = cfg?.handsFree ?? true;
+  /** Live voice (Tier 1): the customer's room with the voice agent. Idle until the microphone is tapped and the room connects. */
+  const live = useMemo(() => new LiveVoice(), []);
+  const [liveOn, setLiveOn] = useState(false);
+  useEffect(() => {
+    liveOnRef.current = liveOn;
+    wantMicRef.current = keepListening;
+  }, [liveOn, keepListening]);
+  /** The talking-face video from the agent. Null (the default, and whenever it drops) means the drawn face. */
+  const [faceStream, setFaceStream] = useState<MediaStream | null>(null);
+  const agentSpeaking = useRef(false);
+  const browserSpeaking = useRef(false);
+  const liveWatchdog = useRef<number | undefined>(undefined);
   const sessionId = useRef(newSessionId());
   const stt = useMemo(() => new BrowserSTT(), []);
   const tts = useMemo(() => new BrowserTTS(), []);
@@ -87,7 +103,13 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
     setPack(engineMode().pack);
     loadConfig();
     setStubMode(engineMode().stub);
-    tts.onSpeaking = setSpeaking;
+    tts.onSpeaking = (on) => {
+      browserSpeaking.current = on;
+      setSpeaking(on || agentSpeaking.current);
+      // In a live room the microphone stays open; while the browser voice reads a reply (Hindi, Tamil) the agent could hear the kiosk
+      // itself, so mute it for the length of the reply and open it again after, unless the customer had turned it off.
+      if (liveOnRef.current) void live.setMic(!on && wantMicRef.current);
+    };
     stt.onEnd = () => setListening(false);
     stt.onError = (f) => {
       setListening(false);
@@ -108,9 +130,42 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
       .catch(() => setHealth(null));
   }, [stt, tts, loadConfig]);
 
+  /** Shows an answer from the brain. `speak` is false when the voice agent is already speaking it. */
+  const applyTurn = useCallback(
+    (r: TurnResult, speak: boolean) => {
+      setPartial(""); // a live caption heard before this answer must not stay on screen over it
+      setResult(r);
+      for (const e of r.events) if (e.type === "order.created") setOrderId(e.orderId);
+      if (speak && r.reply.text) void tts.speak(r.reply.text, { lang: r.reply.lang });
+    },
+    [tts],
+  );
+
   const send = useCallback(
     async (input: Omit<TurnInput, "sessionId" | "lang">) => {
       const full: TurnInput = { sessionId: sessionId.current, lang, ...input };
+      // With a live room, typed text, taps and the silence timers go through the agent, so its reply is spoken and logged
+      // like speech. The answer comes back through the room (onTurn). If the room cannot take it, the direct road below is used.
+      if (live.connected && !input.partial) {
+        try {
+          setThinking(true);
+          await live.send({ lang, ...input });
+          window.clearTimeout(liveWatchdog.current);
+          // No answer from the room in time (the agent may be gone): clear "thinking" and ask the brain directly, so the customer
+          // is never left looking at a silent screen. The answer arriving through the room clears this (onTurn).
+          const sid = full.sessionId;
+          liveWatchdog.current = window.setTimeout(() => {
+            setThinking(false);
+            if (sid !== sessionId.current) return;
+            void sendTurn(full)
+              .then((r) => sid === sessionId.current && applyTurn(r, true))
+              .catch(() => {});
+          }, 15000);
+          return;
+        } catch {
+          // fall through to the direct road
+        }
+      }
       const seq = ++turnSeq.current;
       if (!input.partial) setThinking(true);
       try {
@@ -118,20 +173,22 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
         // Drop replies that arrive after a newer one, or after the session was reset.
         if (full.sessionId !== sessionId.current || seq < appliedSeq.current) return;
         appliedSeq.current = seq;
-        setResult(r);
-        for (const e of r.events) if (e.type === "order.created") setOrderId(e.orderId);
-        if (!input.partial && r.reply.text) void tts.speak(r.reply.text, { lang });
+        applyTurn(r, !input.partial);
       } catch {
         // Engine unreachable: keep the screen; the customer can retry or call staff.
       } finally {
         if (!input.partial) setThinking(false);
       }
     },
-    [lang, tts],
+    [lang, live, applyTurn],
   );
 
   const resetSession = useCallback(() => {
     stt.abort(); // discard words already heard so they can't reach the next session
+    void live.disconnect(); // the next customer gets a new room
+    setLiveOn(false);
+    setFaceStream(null);
+    window.clearTimeout(liveWatchdog.current);
     setListening(false);
     tts.stop();
     sessionId.current = newSessionId();
@@ -143,7 +200,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
     setKeepListening(false); // the next customer taps the microphone to begin
     noSpeechRuns.current = 0;
     loadConfig(); // a change made in the admin applies to the next customer
-  }, [stt, tts, loadConfig]);
+  }, [stt, tts, live, loadConfig]);
 
   const onTap: Tap = useCallback(
     (kind, value) => {
@@ -187,7 +244,76 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
     });
   }, [lang, send, sayText, stt]);
 
+  /** What the voice agent tells us while a room is open. */
+  const liveHandlers = useMemo<LiveHandlers>(
+    () => ({
+      onTurn: (r, spoken) => {
+        if (r.sessionId !== sessionId.current) return; // an answer for a customer who has gone
+        window.clearTimeout(liveWatchdog.current);
+        setThinking(false);
+        applyTurn(r, !spoken); // English is spoken by the agent; the browser voice reads the other languages
+      },
+      onCaption: (text, final) => {
+        setPartial(final ? "" : text);
+        if (final) {
+          setHeard(text);
+          setCustomerActs((n) => n + 1);
+        }
+      },
+      onState: (s) => {
+        agentSpeaking.current = s === "speaking";
+        setSpeaking(agentSpeaking.current || browserSpeaking.current);
+        if (s === "thinking" || s === "speaking") setPartial("");
+        if (s === "thinking") setThinking(true);
+        else if (s === "listening") setThinking(false);
+        else if (s === "error") {
+          // The agent could not get an answer from the brain: stop "thinking" and tell the customer, who can tap or retry.
+          setThinking(false);
+          setMicNotice("network");
+        }
+      },
+      onVideo: (stream) => setFaceStream(stream),
+      onDropped: () => {
+        // The room dropped mid-session: back to browser speech (Tier 0); the screen and the conversation stay.
+        setLiveOn(false);
+        setListening(false);
+        setMicNotice("network");
+      },
+    }),
+    [applyTurn],
+  );
+
+  /** Try live voice; on any failure fall back to the browser's own speech recognition (Tier 0). */
+  const startLive = useCallback(async () => {
+    setMicNotice(null);
+    setListening(true);
+    const r = await live.connect(sessionId.current, lang, liveHandlers);
+    if (!r.ok && r.reason === "cancelled") return; // the session was reset, or a newer connect took over: not a failure to recover from
+    if (r.ok) {
+      setLiveOn(true);
+      setKeepListening(true);
+      noSpeechRuns.current = 0;
+      return;
+    }
+    setLiveOn(false);
+    if (r.reason === "mic_denied") {
+      setListening(false);
+      setMicBlocked(true);
+      return;
+    }
+    setKeepListening(true);
+    startListening();
+  }, [live, lang, liveHandlers, startListening]);
+
   const toggleMic = useCallback(() => {
+    if (liveOn) {
+      // In a live room the microphone stays open between answers; the button mutes and unmutes it.
+      const next = !listening;
+      void live.setMic(next);
+      setListening(next);
+      setKeepListening(next);
+      return;
+    }
     if (listening) {
       setKeepListening(false); // the customer turned it off: stay off until they tap again
       stt.stop();
@@ -195,22 +321,57 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
     }
     tts.stop(); // tapping while it talks interrupts it
     noSpeechRuns.current = 0;
+    if (health?.keys.livekit) {
+      void startLive();
+      return;
+    }
     setKeepListening(true);
     startListening();
-  }, [listening, startListening, stt, tts]);
+  }, [liveOn, listening, live, health, startLive, startListening, stt, tts]);
+
+  // A different language needs a different room (the agent hears in one language per room).
+  useEffect(() => {
+    if (!liveOn) return;
+    void live.disconnect();
+    setLiveOn(false);
+    setListening(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lang]);
+
+  useEffect(() => () => void live.disconnect(), [live]);
+
+  // The agent's talking-face video when there is one, else what the page was given (the drawn face by default).
+  const face: FaceSource = faceStream
+    ? { kind: "live", stream: faceStream }
+    : cfg?.faceStill
+      ? { kind: "still", url: "/api/avatar/poster" }
+      : faceSource;
 
   const view = result?.view;
   const state = view?.state ?? "IDLE";
   const onGreeting = !result || state === "IDLE";
   const staff = view?.banner === "staff_requested";
 
+  // A last safety net: if "speaking" stays on far longer than any reply could take, the browser lost its end event.
+  // Clear it so listening and the idle timer carry on.
+  useEffect(() => {
+    if (!speaking) return;
+    const id = window.setTimeout(() => {
+      browserSpeaking.current = false;
+      agentSpeaking.current = false;
+      tts.stop();
+      setSpeaking(false);
+    }, 45_000);
+    return () => window.clearTimeout(id);
+  }, [speaking, tts]);
+
   // Hands-free: once the assistant has finished talking, listen again without another tap. A short wait first, so
   // the microphone does not pick up the end of the assistant's own voice.
   useEffect(() => {
-    if (!handsFree || !keepListening || listening || speaking || thinking || micBlocked || staff || state === "END") return;
+    if (liveOn || !handsFree || !keepListening || listening || speaking || thinking || micBlocked || staff || state === "END") return;
     const id = window.setTimeout(startListening, 600);
     return () => window.clearTimeout(id);
-  }, [handsFree, keepListening, listening, speaking, thinking, micBlocked, staff, state, startListening]);
+  }, [liveOn, handsFree, keepListening, listening, speaking, thinking, micBlocked, staff, state, startListening]);
 
   // Thank-you screen returns to the greeting by itself.
   useEffect(() => {
@@ -240,7 +401,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
         : "neutral";
   const caption = result?.reply.text ?? t.greetingTitle;
   const modeLine = health
-    ? `${t.browserVoice} · ${t.liveFace}: ${health.keys.livekit ? t.available : t.keyNotSet}`
+    ? `${liveOn ? t.liveVoice : t.browserVoice} · ${t.liveFace}: ${health.keys.livekit ? t.available : t.keyNotSet}`
     : t.browserVoice;
 
   const header = (
@@ -332,7 +493,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
         {header}
         <div className="flex min-h-0 flex-1 gap-10 px-10 py-8 portrait:flex-col portrait:px-14">
           <FaceStage
-            source={faceSource}
+            source={face}
             expression={expression}
             activity={activity}
             caption={caption}
@@ -399,6 +560,8 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
         <h1 className="m-0 text-6xl font-bold portrait:text-8xl">{t.thanks}</h1>
       </div>
     );
+  else if (v.cards.length === 0 && state === "DISCOVER")
+    screen = <PromptScreen view={v} t={t} text={result?.reply.text ?? ""} samples={samplesFor(pack, lang)} onTap={onTap} onSay={(s) => sayText(s, "typed")} />;
   else screen = <BrowseScreen view={v} t={t} onTap={onTap} />;
 
   return (
@@ -408,7 +571,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
         <div className="flex min-h-0 flex-1 portrait:flex-col">
           <aside className="flex shrink-0 flex-col gap-4 landscape:w-[420px] landscape:py-6 landscape:pl-10 landscape:pr-6 portrait:px-14 portrait:pt-8">
             <FaceStage
-              source={faceSource}
+              source={face}
               expression={expression}
               activity={activity}
               caption={caption}

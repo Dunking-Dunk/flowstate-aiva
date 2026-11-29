@@ -123,7 +123,7 @@ describe("POST /api/turn", () => {
   });
 
   it("answers a turn and records each new state once", async () => {
-    const turn = { sessionId: "api-1", lang: "en", source: "typed", text: "hello" };
+    const turn = { sessionId: "api-1", lang: "en", source: "typed", text: "purple monkey dishwasher" }; // nothing the kiosk can read
     expect((await post(turn)).status).toBe(200);
     await post(turn);
     const mine = records().filter((r) => r.sessionId === "api-1");
