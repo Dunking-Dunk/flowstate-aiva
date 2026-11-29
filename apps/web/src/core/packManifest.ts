@@ -1,0 +1,61 @@
+import fs from "node:fs";
+import path from "node:path";
+import { z } from "zod";
+import type { AppConfig } from "./config";
+import { PACK_IDS, type PackId } from "./packData";
+import { PACKS_DIR } from "./paths";
+
+/**
+ * A pack is an add-on: its data (flow, slots, catalog, replies) plus `pack.json`, which says what kind of assistant it is. The manifest holds
+ * the assistant's default role prompt (its manner, editable in the admin), where it works, and the tools it may use. The prompt is STYLE only:
+ * every fact, price and the safety guard are code, so no prompt can make the assistant say something the store did not decide.
+ * Server-side only.
+ */
+export const TOOLS = ["guide", "nearest", "advise", "explain"] as const;
+export type Tool = (typeof TOOLS)[number];
+
+const ManifestSchema = z.strictObject({
+  id: z.enum(PACK_IDS),
+  name: z.string().min(1),
+  role: z.enum(["guide", "sales"]),
+  place: z.string().min(1),
+  summary: z.string().min(1),
+  prompt: z.string().min(1).max(800),
+  tools: z.array(z.enum(TOOLS)),
+  /** Websites a sales agent may quote when it explains a term. Only these count as a source. */
+  web: z.strictObject({ sources: z.array(z.string().regex(/^[a-z0-9.-]+\.[a-z]{2,}$/)).min(1) }).optional(),
+});
+export type PackManifest = z.infer<typeof ManifestSchema>;
+
+export function readManifest(pack: PackId): PackManifest {
+  const raw: unknown = JSON.parse(fs.readFileSync(path.join(PACKS_DIR, "vertical", pack, "pack.json"), "utf8").replace(/^﻿/, ""));
+  return ManifestSchema.parse(raw);
+}
+
+export const readManifests = (): PackManifest[] => PACK_IDS.map(readManifest);
+
+/** What the assistant is like for this store right now: the manifest, with the admin's prompt and web switch applied. */
+export interface EffectiveRole {
+  pack: PackId;
+  name: string;
+  role: PackManifest["role"];
+  place: string;
+  prompt: string;
+  tools: Tool[];
+  web: { enabled: boolean; sources: string[] };
+}
+
+export function effectiveRole(pack: PackId, config: AppConfig): EffectiveRole {
+  const m = readManifest(pack);
+  const over = config.roles?.[pack];
+  const sources = m.web?.sources ?? [];
+  return {
+    pack,
+    name: m.name,
+    role: m.role,
+    place: m.place,
+    prompt: over?.prompt?.trim() ? over.prompt.trim() : m.prompt,
+    tools: m.tools.filter((t) => t !== "explain" || (sources.length > 0 && over?.web !== false)),
+    web: { enabled: sources.length > 0 && over?.web !== false, sources },
+  };
+}

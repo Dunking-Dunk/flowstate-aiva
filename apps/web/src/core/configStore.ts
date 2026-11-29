@@ -21,6 +21,12 @@ export const ConfigPatchSchema = z.strictObject({
     .strictObject({ hearing: z.enum(["auto", "deepgram", "sarvam"]), voice: z.enum(["auto", "sarvam", "deepgram"]) })
     .partial()
     .optional(),
+  roles: z
+    .partialRecord(
+      z.enum(["ticketing", "tv-retail", "chennai-metro"]),
+      z.strictObject({ prompt: z.string().trim().max(800).optional(), web: z.boolean().optional() }),
+    )
+    .optional(),
   saveConversations: z.boolean().optional(),
   thresholds: z
     .strictObject({

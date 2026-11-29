@@ -39,7 +39,7 @@ describe("Chennai Metro pack: real stations, official fares", () => {
       if (r.view.chips.some((c) => c.slot === "destination")) understood++;
     }
     expect(understood).toBe(50);
-  });
+  }, 30_000); // 50 turns in a row: slower than the default limit when the whole suite runs at once
 
   it("prices a ticket with the official fare from the kiosk's station, per passenger, and a return as two", async () => {
     const turn = await boot("central");

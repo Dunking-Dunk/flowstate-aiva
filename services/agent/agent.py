@@ -19,6 +19,9 @@ import avatar as avatar_worker
 import chat
 import metro as metro_data
 import phrasing
+import role as role_mod
+import sales
+import webexplain
 from brain import Brain, fetch_keyterms, heartbeat_loop, log_chat, understood
 from voice import BRAIN_LANGUAGE, detect_language, sarvam_key, speaks, stt_for, to_native_script, tts_for
 
@@ -86,6 +89,7 @@ class BrainAgent(Agent):
         self.last_result: dict | None = None
         self.memory = phrasing.Memory()  # what the agent said recently, so it can vary its wording
         self.flow_question = ""  # the last real question of the ticket flow, not a "sorry, say it again" repair prompt
+        self.role: role_mod.Role | None = None  # the pack's assistant: its manner (admin-editable), tools and sources
         self.here = "central"  # the station this kiosk stands in (admin setting): the guide gives routes and fares from here
         self.voice_pref = "sarvam"  # the admin's choice of who speaks: sarvam | auto | deepgram
         self.voice_failed = False  # the agent's voice broke (a quota, an outage): the kiosk's own voice reads from then on
@@ -127,7 +131,7 @@ class BrainAgent(Agent):
             or view.get("state") == "PAY"  # nor is the payment step
         )
         if not skip:
-            wording, why = await phrasing.rephrase(self.http, canonical, str(fields.get("text") or ""), self.memory, self.lang, self.brain.pack)
+            wording, why = await phrasing.rephrase(self.http, canonical, str(fields.get("text") or ""), self.memory, self.lang, self.brain.pack, role=self.role)
             log.info("phrasing: %s", "own words" if wording else f"brain's line ({why})")
             if wording:
                 result = {**result, "reply": {**result["reply"], "text": wording}}
@@ -143,9 +147,16 @@ class BrainAgent(Agent):
         if await understood(self.http, text, self.brain.lang, self.brain.pack):
             return None
         question = self.flow_question or chat.last_sentence(self.last_result["reply"]["text"])
-        metro = await metro_data.get(self.http) if self.brain.pack in ("ticketing", "chennai-metro") else None  # the Metro guide belongs to the metro stores
+        role = self.role
+        # What this assistant can do comes from its pack (the admin sees and edits it); without the pack's answer, the built-in metro stores keep the guide.
+        guide_on = role.has("guide") or role.has("nearest") if role else self.brain.pack in ("ticketing", "chennai-metro")
+        metro = await metro_data.get(self.http) if guide_on else None
+        shop = sales.Shop(role) if role and role.has("advise") else None
         routed = await chat.route(
-            self.http, text, self.lang, self.brain.pack, question, metro.catalog_for_model() if metro else None, metro.stations_for_model() if metro else None
+            self.http, text, self.lang, self.brain.pack, question,
+            metro.catalog_for_model() if metro and (not role or role.has("guide")) else None,
+            metro.stations_for_model() if metro and (not role or role.has("nearest")) else None,
+            role, shop or None,
         )
         log.info("open conversation: %s%s", routed.kind, f" ({routed.why})" if routed.why else "")
         if routed.kind == "nearest" and metro:
@@ -158,6 +169,22 @@ class BrainAgent(Agent):
             )
             log.info("nearest station: %s (%s)", "own words" if wording else f"dataset sentences ({why})", routed.distance)
             routed = chat.Routed("chat", wording or canonical)
+        if routed.kind == "advise" and shop:
+            # The model picked the TVs and which details matter; the sentences, prices and sizes are the catalog's, worded in the store's manner under the guard.
+            canonical = shop.advise(routed.item_ids, routed.focus, routed.need, self.lang)
+            if canonical is None:
+                return None
+            wording, why = await phrasing.rephrase(
+                self.http, canonical, "", self.memory, {"hinglish": "hi", "thanglish": "ta"}.get(self.lang, self.lang), self.brain.pack, role=role, advice=True
+            )
+            log.info("sales advice: %s", "own words" if wording else f"catalog sentences ({why})")
+            routed = chat.Routed("chat", wording or canonical)
+        if routed.kind == "explain" and role and role.web_enabled:
+            explained, why = await webexplain.explain(self.http, routed.topic, self.lang, role.sources)
+            log.info("web explain: %s", "answered from a trusted site" if explained else f"nothing said ({why})")
+            if not explained:
+                return None
+            routed = chat.Routed("chat", explained)
         if routed.kind == "guide" and metro:
             # Facts (route, stops, fare) come from the dataset; the model only chose the place and may say it more warmly under the guard.
             facts = [metro.describe(pid, self.here, self.lang) for pid in routed.place_ids[:1]]
@@ -242,6 +269,8 @@ async def entrypoint(ctx: JobContext) -> None:
     agent = BrainAgent(ctx.room, brain, lang, mode, http)
     agent.voice_pref = voice_pref
     agent.here = meta.get("here", "central")
+    agent.role = await role_mod.fetch(http, pack)  # at the start of each customer: an edit in the admin reaches the next one
+    log.info("role: %s", f"{agent.role.name} (tools: {', '.join(agent.role.tools) or 'none'}, web {'on' if agent.role.web_enabled else 'off'})" if agent.role else "built-in")
 
     heard_words = {"n": 0}
 

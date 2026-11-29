@@ -21,6 +21,9 @@ from dataclasses import dataclass, field
 
 import aiohttp
 
+from role import Role, style_block
+from sales import FOCUS, Shop, clean_need, clean_topic
+
 log = logging.getLogger("aiva.chat")
 
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
@@ -116,12 +119,16 @@ Hard rules for a chat reply: no numbers or digits at all, never mention prices, 
 SCHEMA = {
     "type": "OBJECT",
     "properties": {
-        "kind": {"type": "STRING", "enum": ["chat", "forward", "guide", "nearest"]},
+        "kind": {"type": "STRING", "enum": ["chat", "forward", "guide", "nearest", "advise", "explain"]},
         "reply": {"type": "STRING"},
         "place_ids": {"type": "ARRAY", "items": {"type": "STRING"}},
         "station_id": {"type": "STRING"},
         "distance": {"type": "STRING", "enum": ["near", "far", "none"]},
         "place": {"type": "STRING"},
+        "item_ids": {"type": "ARRAY", "items": {"type": "STRING"}},
+        "focus": {"type": "ARRAY", "items": {"type": "STRING"}},
+        "need": {"type": "STRING"},
+        "topic": {"type": "STRING"},
     },
     "required": ["kind", "reply"],
 }
@@ -135,6 +142,10 @@ class Routed:
     station: str = ""  # nearest only: a station id from the dataset
     distance: str = ""  # nearest only: near | far | none
     place: str = ""  # nearest only: the place, in the customer's words (cleaned)
+    item_ids: list = field(default_factory=list)  # advise only: ids from the in-stock list, best first
+    focus: list = field(default_factory=list)  # advise only: which details matter to this customer (a fixed list)
+    need: str = ""  # advise only: what the customer needs, in their words (cleaned)
+    topic: str = ""  # explain only: what to look up, in their words (cleaned)
     why: str = ""  # for the log: why it was forwarded
 
 
@@ -149,7 +160,25 @@ NEAREST_RULE = """
 {stations}"""
 
 
-async def route(http: aiohttp.ClientSession, text: str, lang: str, pack: str, question: str, catalog: str | None = None, stations: str | None = None) -> Routed:
+ADVISE_RULE = """
+- kind = "advise" when the customer asks which TV to get, for a suggestion, or which of our TVs is better for something (a small bedroom, cricket with family, a bright hall), and it is NOT a plain command the store handles. Then reply is empty, item_ids lists one id, or two only when the second is a really different choice (cheaper, bigger, or better in a detail that matters to them), best first, taken ONLY from this list (id | name | size | panel | refresh rate | sound | OS | price), need is what they need in their own words (a few words), and focus lists up to three of: size, panel, hz, sound_w, os, brand, the details that matter most for them. If nothing on the list fits, use "forward".
+{shop}"""
+
+EXPLAIN_RULE = """
+- kind = "explain" when the customer asks what a TV term or technology means, whether it is worth it, or how two technologies differ (OLED, QLED, 120 Hz, HDR, Dolby, Google TV, panel types) and it is general knowledge, not about one of our TVs. Then reply is empty and topic is their question in a few words, for example "OLED versus QLED"."""
+
+
+async def route(
+    http: aiohttp.ClientSession,
+    text: str,
+    lang: str,
+    pack: str,
+    question: str,
+    catalog: str | None = None,
+    stations: str | None = None,
+    role: Role | None = None,
+    shop: Shop | None = None,
+) -> Routed:
     """Ask Gemini whether this is small talk. Never raises: every failure is 'forward', so the brain answers."""
     if has_personal_data(text):
         return Routed("forward", why="personal")  # checked first: nothing personal is ever sent to the model
@@ -157,8 +186,16 @@ async def route(http: aiohttp.ClientSession, text: str, lang: str, pack: str, qu
     model = os.environ.get("LLM_MODEL", "").strip()
     if not key or not model:
         return Routed("forward", why="no_key")
+    place = role.place if role and role.place else PLACE.get(pack, "a kiosk")
+    can_explain = bool(role and role.has("explain") and role.web_enabled)
+    rules = (
+        (GUIDE_RULE.format(catalog=catalog) if catalog else "")
+        + (NEAREST_RULE.format(stations=stations) if stations else "")
+        + (ADVISE_RULE.format(shop=shop.for_model()) if shop else "")
+        + (EXPLAIN_RULE if can_explain else "")
+    )
     body = {
-        "systemInstruction": {"parts": [{"text": SYSTEM.format(place=PLACE.get(pack, "a kiosk"), language=LANGUAGE_NAME.get(lang, "English")) + (GUIDE_RULE.format(catalog=catalog) if catalog else "") + (NEAREST_RULE.format(stations=stations) if stations else "")}]},
+        "systemInstruction": {"parts": [{"text": SYSTEM.format(place=place, language=LANGUAGE_NAME.get(lang, "English")) + style_block(role) + rules}]},
         "contents": [{"role": "user", "parts": [{"text": json.dumps({"customer_said": text[:300], "kiosk_just_asked": question}, ensure_ascii=False)}]}],
         "generationConfig": {"temperature": 0.3, "maxOutputTokens": 220, "responseMimeType": "application/json", "responseSchema": SCHEMA},
     }
@@ -195,6 +232,13 @@ async def route(http: aiohttp.ClientSession, text: str, lang: str, pack: str, qu
         if sid:
             return Routed("nearest", station=sid, distance=dist, place=place if len(place) >= 2 else "")  # no place: the answer says "that place"
         return Routed("forward", why="no_station")
+    if parsed.get("kind") == "advise" and shop:
+        ids = [i for i in (parsed.get("item_ids") or []) if isinstance(i, str) and i in shop.items][:2]  # an id the model made up is dropped
+        focus = [f for f in (parsed.get("focus") or []) if f in FOCUS][:3]
+        return Routed("advise", item_ids=ids, focus=focus, need=clean_need(parsed.get("need", ""))) if ids else Routed("forward", why="no_item")
+    if parsed.get("kind") == "explain" and can_explain:
+        topic = clean_topic(parsed.get("topic", ""))
+        return Routed("explain", topic=topic) if len(topic) >= 3 else Routed("forward", why="no_topic")
     if parsed.get("kind") != "chat":
         return Routed("forward", why="model_forwarded")
     reply = str(parsed.get("reply", "")).strip()
