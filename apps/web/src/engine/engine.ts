@@ -487,6 +487,19 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
   const chooseCard = async (id: string | undefined): Promise<TurnResult> => {
     const item = id ? await catalog.get(id) : null;
     if (!item) return finish(say("sorry"));
+    if (item.attrs.kind === "station" && typeof item.attrs.station === "string") {
+      // A station card is a destination, not a ticket: take it as the customer's answer, then the ticket choices follow.
+      const spec = specs.slots.destination;
+      const value = item.attrs.station;
+      if (!spec || (spec.type !== "entity" && spec.type !== "choice") || !spec.values.some((v) => v.id === value && !v.closed)) return finish(say("sorry"));
+      const from = s.slots.destination?.value as string | number | undefined;
+      const update: SlotUpdate = {
+        slot: "destination", value, label: displayValue(spec, value, lang), confidence: 1, parserConfidence: 1,
+        kind: from !== undefined && from !== value ? "corrected" : "filled",
+        ...(from !== undefined && from !== value ? { from } : {}), reason: "picked on screen",
+      };
+      return afterSlots({ accepted: [update], held: null, rest: [], matched: true, confirmed: true });
+    }
     b.lines = [{ id: item.id, perUnit: true }];
     await rebuildCart();
     go("CHOSEN");
@@ -682,6 +695,19 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
       return finish(cards.length ? say("results", { ...slotVars(s.slots), count: cards.length }) : say("no_results"));
     };
 
+    if (ui.action === "list" && (ui.kind === "stations" || ui.kind === "extras")) {
+      // Cards that are not the main choice: the stations of a metro (a destination to pick), or the extras (accessories to add).
+      const f = ui.filters ?? {};
+      const kind = ui.kind === "stations" ? "station" : "addon";
+      let items = await catalog.search({ filters: { pack: pack.id, kind }, text: f.text?.trim() || undefined, limit: 60 });
+      if (f.line) items = items.filter((it) => String(it.attrs.lines ?? "").split(",").includes(f.line!.trim().toLowerCase()));
+      if (kind === "addon") items.sort((a, c) => a.price - c.price);
+      const cards = items.slice(0, 30).map((it): Card => ({ id: it.id, title: it.label, subtitle: it.attrs.subtitle ? String(it.attrs.subtitle) : undefined, price: it.price }));
+      toBrowse();
+      b.cards = cards;
+      const key = ui.kind === "stations" ? "stations_shown" : "extras_shown";
+      return finish(cards.length ? say(hasReply(replies, key) ? key : "results", { ...slotVars(s.slots), count: cards.length }) : say("no_results"));
+    }
     if (ui.action === "list") {
       const f = ui.filters ?? {};
       const filters: Record<string, string | number | boolean> = { pack: pack.id, kind: flow.catalog.kind };
@@ -689,12 +715,12 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
       if (typeof f.maxPrice === "number") filters.maxPrice = f.maxPrice;
       if (f.brand) filters.brand = f.brand.trim();
       if (f.panel) filters.panel = f.panel.trim();
-      const items = (await catalog.search({ filters, limit: 12 })).sort((a, c) => a.price - c.price);
+      const items = (await catalog.search({ filters, limit: 30 })).sort((a, c) => a.price - c.price);
       return showList(plain(items.map((it, i) => toCard(it, i, s.slots))));
     }
     if (ui.action === "back") {
       if (b.cards.length === 0) {
-        const items = (await catalog.search({ filters: { pack: pack.id, kind: flow.catalog.kind }, limit: 12 })).sort((a, c) => a.price - c.price);
+        const items = (await catalog.search({ filters: { pack: pack.id, kind: flow.catalog.kind }, limit: 30 })).sort((a, c) => a.price - c.price);
         return showList(plain(items.map((it, i) => toCard(it, i, s.slots))));
       }
       return showList(b.cards);
@@ -717,10 +743,24 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
       return shown ?? finish(say("sorry"));
     }
     if (ui.action === "add") {
-      const item = await known(ui.id);
+      const found = await catalog.get(ui.id);
+      const station = found?.attrs.kind === "station" && found.attrs.stock !== false ? found : null;
+      const item = station ?? (await known(ui.id));
       if (!item) return finish(say("sorry"));
+      // A ticket priced per pair of stations needs the destination first.
+      if (item.attrs.fare === "od" && !s.slots.destination && hasReply(replies, "ask_destination")) return finish(say("ask_destination"));
       if (s.state !== "BROWSE" && s.state !== "COMPARE") toBrowse();
       return chooseCard(item.id);
+    }
+    if (ui.action === "extra") {
+      // An extra goes with what the customer already chose; with nothing chosen yet it does nothing.
+      const item = await catalog.get(ui.id);
+      if (!item || item.attrs.kind !== "addon" || item.attrs.stock === false || s.cart.length === 0 || (s.state !== "UPSELL" && s.state !== "CONFIRM")) return finish(say("sorry"));
+      if (!b.lines.some((l) => l.id === item.id)) b.lines.push({ id: item.id, perUnit: false });
+      await rebuildCart();
+      b.offer = undefined; b.offerCard = undefined;
+      if (s.state === "UPSELL") go("DECIDED");
+      return finish(confirmText());
     }
     // "set": details the customer gave, as the assistant understood them. Only values the pack's own data allows; a critical one (the budget)
     // is still asked back ("Budget 40000, is that right?"), exactly as for a number heard by voice.
@@ -730,7 +770,10 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
       const spec = specs.slots[slot];
       if (!spec) continue;
       let ok = false;
-      if (spec.type === "entity" || spec.type === "choice") ok = spec.values.some((v) => v.id === value && !v.closed);
+      if (spec.type === "entity" || spec.type === "choice") {
+        ok = spec.values.some((v) => v.id === value && !v.closed);
+        if (!ok && spec.values.some((v) => v.id === value && v.closed)) closedLabel = plainValue(spec, value, lang); // "not open yet", said in front of the next question
+      }
       else if (typeof value === "number" && Number.isFinite(value)) {
         if (spec.type === "number") ok = !spec.allowed || spec.allowed.includes(value);
         else if (spec.type === "money") ok = value >= spec.min;
@@ -746,7 +789,13 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
       if (flow.slots[slot]?.critical === true) heldList.push({ update, kind: "critical" });
       else accepted.push(update);
     }
-    if (!accepted.length && !heldList.length) return finish(say("sorry"));
+    if (!accepted.length && !heldList.length) {
+      if (closedLabel && hasReply(replies, "not_open")) {
+        const missing = missingRequired(flow.slots, s.slots);
+        return finish(missing[0] && hasReply(replies, `ask_${missing[0]}`) ? say(`ask_${missing[0]}`) : (b.lastReply?.trim().split(/(?<=[.!?।])\s+/).pop() ?? say("greet")));
+      }
+      return finish(say("sorry"));
+    }
     return afterSlots({ accepted, held: heldList[0] ?? null, rest: heldList.slice(1), matched: true });
   }
 

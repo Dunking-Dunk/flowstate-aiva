@@ -4,22 +4,421 @@
   "note": "All brands, models, specifications and prices are invented for the demo.",
   "currency": "INR",
   "items": [
-    { "id": "aura32", "label": "Aura 32", "price": 13990, "attrs": { "kind": "tv", "brand": "Aura", "size": 32, "panel": "LED", "hz": 60, "sound_w": 16, "os": "Google TV", "warranty_years": 1, "stock": true } },
-    { "id": "kiran32", "label": "Kiran 32", "price": 15490, "attrs": { "kind": "tv", "brand": "Kiran", "size": 32, "panel": "LED", "hz": 60, "sound_w": 24, "os": "Google TV", "warranty_years": 2, "stock": true } },
-    { "id": "aura43", "label": "Aura 43", "price": 28000, "attrs": { "kind": "tv", "brand": "Aura", "size": 43, "panel": "LED", "hz": 60, "sound_w": 20, "os": "Google TV", "warranty_years": 1, "stock": true } },
-    { "id": "vista43", "label": "Vista 43", "price": 31990, "attrs": { "kind": "tv", "brand": "Vista", "size": 43, "panel": "QLED", "hz": 60, "sound_w": 24, "os": "Google TV", "warranty_years": 2, "stock": true } },
-    { "id": "nova43", "label": "Nova 43", "price": 36990, "attrs": { "kind": "tv", "brand": "Nova", "size": 43, "panel": "QLED", "hz": 120, "sound_w": 30, "os": "webOS", "warranty_years": 2, "stock": true } },
-    { "id": "vista50", "label": "Vista 50", "price": 42000, "attrs": { "kind": "tv", "brand": "Vista", "size": 50, "panel": "LED", "hz": 60, "sound_w": 20, "os": "Google TV", "warranty_years": 1, "stock": true } },
-    { "id": "nova50", "label": "Nova 50", "price": 48000, "attrs": { "kind": "tv", "brand": "Nova", "size": 50, "panel": "QLED", "hz": 120, "sound_w": 30, "os": "webOS", "warranty_years": 2, "stock": true } },
-    { "id": "orbit50", "label": "Orbit 50 OLED", "price": 68990, "attrs": { "kind": "tv", "brand": "Orbit", "size": 50, "panel": "OLED", "hz": 120, "sound_w": 40, "os": "webOS", "warranty_years": 2, "stock": true } },
-    { "id": "kiran55", "label": "Kiran 55", "price": 38490, "attrs": { "kind": "tv", "brand": "Kiran", "size": 55, "panel": "LED", "hz": 60, "sound_w": 20, "os": "Google TV", "warranty_years": 1, "stock": true } },
-    { "id": "aura55", "label": "Aura 55", "price": 46000, "attrs": { "kind": "tv", "brand": "Aura", "size": 55, "panel": "LED", "hz": 60, "sound_w": 24, "os": "Google TV", "warranty_years": 2, "stock": true } },
-    { "id": "nova55", "label": "Nova 55", "price": 49500, "attrs": { "kind": "tv", "brand": "Nova", "size": 55, "panel": "QLED", "hz": 120, "sound_w": 30, "os": "webOS", "warranty_years": 2, "stock": true } },
-    { "id": "orbit55", "label": "Orbit 55 OLED", "price": 89990, "attrs": { "kind": "tv", "brand": "Orbit", "size": 55, "panel": "OLED", "hz": 120, "sound_w": 40, "os": "webOS", "warranty_years": 3, "stock": true } },
-    { "id": "vista65", "label": "Vista 65", "price": 64990, "attrs": { "kind": "tv", "brand": "Vista", "size": 65, "panel": "QLED", "hz": 60, "sound_w": 30, "os": "Google TV", "warranty_years": 2, "stock": true } },
-    { "id": "nova65", "label": "Nova 65", "price": 79990, "attrs": { "kind": "tv", "brand": "Nova", "size": 65, "panel": "QLED", "hz": 120, "sound_w": 40, "os": "webOS", "warranty_years": 2, "stock": true } },
-    { "id": "orbit75", "label": "Orbit 75", "price": 129990, "attrs": { "kind": "tv", "brand": "Orbit", "size": 75, "panel": "QLED", "hz": 120, "sound_w": 50, "os": "webOS", "warranty_years": 3, "stock": true } },
-    { "id": "addon_mount", "label": "Add a wall mount", "price": 1499, "attrs": { "kind": "addon" } },
-    { "id": "addon_soundbar", "label": "Add a soundbar", "price": 6999, "attrs": { "kind": "addon" } }
+    {
+      "id": "aura32",
+      "label": "Aura 32",
+      "price": 13990,
+      "attrs": {
+        "kind": "tv",
+        "brand": "Aura",
+        "size": 32,
+        "panel": "LED",
+        "hz": 60,
+        "sound_w": 16,
+        "os": "Google TV",
+        "warranty_years": 1,
+        "stock": true
+      }
+    },
+    {
+      "id": "kiran32",
+      "label": "Kiran 32",
+      "price": 15490,
+      "attrs": {
+        "kind": "tv",
+        "brand": "Kiran",
+        "size": 32,
+        "panel": "LED",
+        "hz": 60,
+        "sound_w": 24,
+        "os": "Google TV",
+        "warranty_years": 2,
+        "stock": true
+      }
+    },
+    {
+      "id": "aura43",
+      "label": "Aura 43",
+      "price": 28000,
+      "attrs": {
+        "kind": "tv",
+        "brand": "Aura",
+        "size": 43,
+        "panel": "LED",
+        "hz": 60,
+        "sound_w": 20,
+        "os": "Google TV",
+        "warranty_years": 1,
+        "stock": true
+      }
+    },
+    {
+      "id": "vista43",
+      "label": "Vista 43",
+      "price": 31990,
+      "attrs": {
+        "kind": "tv",
+        "brand": "Vista",
+        "size": 43,
+        "panel": "QLED",
+        "hz": 60,
+        "sound_w": 24,
+        "os": "Google TV",
+        "warranty_years": 2,
+        "stock": true
+      }
+    },
+    {
+      "id": "nova43",
+      "label": "Nova 43",
+      "price": 36990,
+      "attrs": {
+        "kind": "tv",
+        "brand": "Nova",
+        "size": 43,
+        "panel": "QLED",
+        "hz": 120,
+        "sound_w": 30,
+        "os": "webOS",
+        "warranty_years": 2,
+        "stock": true
+      }
+    },
+    {
+      "id": "vista50",
+      "label": "Vista 50",
+      "price": 42000,
+      "attrs": {
+        "kind": "tv",
+        "brand": "Vista",
+        "size": 50,
+        "panel": "LED",
+        "hz": 60,
+        "sound_w": 20,
+        "os": "Google TV",
+        "warranty_years": 1,
+        "stock": true
+      }
+    },
+    {
+      "id": "nova50",
+      "label": "Nova 50",
+      "price": 48000,
+      "attrs": {
+        "kind": "tv",
+        "brand": "Nova",
+        "size": 50,
+        "panel": "QLED",
+        "hz": 120,
+        "sound_w": 30,
+        "os": "webOS",
+        "warranty_years": 2,
+        "stock": true
+      }
+    },
+    {
+      "id": "orbit50",
+      "label": "Orbit 50 OLED",
+      "price": 68990,
+      "attrs": {
+        "kind": "tv",
+        "brand": "Orbit",
+        "size": 50,
+        "panel": "OLED",
+        "hz": 120,
+        "sound_w": 40,
+        "os": "webOS",
+        "warranty_years": 2,
+        "stock": true
+      }
+    },
+    {
+      "id": "kiran55",
+      "label": "Kiran 55",
+      "price": 38490,
+      "attrs": {
+        "kind": "tv",
+        "brand": "Kiran",
+        "size": 55,
+        "panel": "LED",
+        "hz": 60,
+        "sound_w": 20,
+        "os": "Google TV",
+        "warranty_years": 1,
+        "stock": true
+      }
+    },
+    {
+      "id": "aura55",
+      "label": "Aura 55",
+      "price": 46000,
+      "attrs": {
+        "kind": "tv",
+        "brand": "Aura",
+        "size": 55,
+        "panel": "LED",
+        "hz": 60,
+        "sound_w": 24,
+        "os": "Google TV",
+        "warranty_years": 2,
+        "stock": true
+      }
+    },
+    {
+      "id": "nova55",
+      "label": "Nova 55",
+      "price": 49500,
+      "attrs": {
+        "kind": "tv",
+        "brand": "Nova",
+        "size": 55,
+        "panel": "QLED",
+        "hz": 120,
+        "sound_w": 30,
+        "os": "webOS",
+        "warranty_years": 2,
+        "stock": true
+      }
+    },
+    {
+      "id": "orbit55",
+      "label": "Orbit 55 OLED",
+      "price": 89990,
+      "attrs": {
+        "kind": "tv",
+        "brand": "Orbit",
+        "size": 55,
+        "panel": "OLED",
+        "hz": 120,
+        "sound_w": 40,
+        "os": "webOS",
+        "warranty_years": 3,
+        "stock": true
+      }
+    },
+    {
+      "id": "vista65",
+      "label": "Vista 65",
+      "price": 64990,
+      "attrs": {
+        "kind": "tv",
+        "brand": "Vista",
+        "size": 65,
+        "panel": "QLED",
+        "hz": 60,
+        "sound_w": 30,
+        "os": "Google TV",
+        "warranty_years": 2,
+        "stock": true
+      }
+    },
+    {
+      "id": "nova65",
+      "label": "Nova 65",
+      "price": 79990,
+      "attrs": {
+        "kind": "tv",
+        "brand": "Nova",
+        "size": 65,
+        "panel": "QLED",
+        "hz": 120,
+        "sound_w": 40,
+        "os": "webOS",
+        "warranty_years": 2,
+        "stock": true
+      }
+    },
+    {
+      "id": "orbit75",
+      "label": "Orbit 75",
+      "price": 129990,
+      "attrs": {
+        "kind": "tv",
+        "brand": "Orbit",
+        "size": 75,
+        "panel": "QLED",
+        "hz": 120,
+        "sound_w": 50,
+        "os": "webOS",
+        "warranty_years": 3,
+        "stock": true
+      }
+    },
+    {
+      "id": "kiran43",
+      "label": "Kiran 43",
+      "price": 17990,
+      "attrs": {
+        "kind": "tv",
+        "brand": "Kiran",
+        "size": 43,
+        "panel": "LED",
+        "hz": 60,
+        "sound_w": 20,
+        "os": "Google TV",
+        "warranty_years": 1,
+        "stock": true
+      }
+    },
+    {
+      "id": "vista32",
+      "label": "Vista 32",
+      "price": 12990,
+      "attrs": {
+        "kind": "tv",
+        "brand": "Vista",
+        "size": 32,
+        "panel": "LED",
+        "hz": 60,
+        "sound_w": 10,
+        "os": "Android TV",
+        "warranty_years": 1,
+        "stock": true
+      }
+    },
+    {
+      "id": "lumen55",
+      "label": "Lumen 55",
+      "price": 89990,
+      "attrs": {
+        "kind": "tv",
+        "brand": "Lumen",
+        "size": 55,
+        "panel": "OLED",
+        "hz": 120,
+        "sound_w": 40,
+        "os": "Google TV",
+        "warranty_years": 2,
+        "stock": true
+      }
+    },
+    {
+      "id": "lumen65",
+      "label": "Lumen 65",
+      "price": 124990,
+      "attrs": {
+        "kind": "tv",
+        "brand": "Lumen",
+        "size": 65,
+        "panel": "OLED",
+        "hz": 120,
+        "sound_w": 60,
+        "os": "Google TV",
+        "warranty_years": 2,
+        "stock": true
+      }
+    },
+    {
+      "id": "lumen75",
+      "label": "Lumen 75",
+      "price": 189990,
+      "attrs": {
+        "kind": "tv",
+        "brand": "Lumen",
+        "size": 75,
+        "panel": "OLED",
+        "hz": 120,
+        "sound_w": 70,
+        "os": "Google TV",
+        "warranty_years": 2,
+        "stock": true
+      }
+    },
+    {
+      "id": "aura75",
+      "label": "Aura 75",
+      "price": 79990,
+      "attrs": {
+        "kind": "tv",
+        "brand": "Aura",
+        "size": 75,
+        "panel": "LED",
+        "hz": 60,
+        "sound_w": 30,
+        "os": "Google TV",
+        "warranty_years": 1,
+        "stock": true
+      }
+    },
+    {
+      "id": "vista75",
+      "label": "Vista 75",
+      "price": 94990,
+      "attrs": {
+        "kind": "tv",
+        "brand": "Vista",
+        "size": 75,
+        "panel": "QLED",
+        "hz": 120,
+        "sound_w": 40,
+        "os": "Google TV",
+        "warranty_years": 2,
+        "stock": true
+      }
+    },
+    {
+      "id": "orbit43",
+      "label": "Orbit 43",
+      "price": 24990,
+      "attrs": {
+        "kind": "tv",
+        "brand": "Orbit",
+        "size": 43,
+        "panel": "QLED",
+        "hz": 60,
+        "sound_w": 24,
+        "os": "Google TV",
+        "warranty_years": 1,
+        "stock": true
+      }
+    },
+    {
+      "id": "addon_mount",
+      "label": "Add a wall mount",
+      "price": 1499,
+      "attrs": {
+        "kind": "addon"
+      }
+    },
+    {
+      "id": "addon_soundbar",
+      "label": "Add a soundbar",
+      "price": 6999,
+      "attrs": {
+        "kind": "addon"
+      }
+    },
+    {
+      "id": "addon_stick",
+      "label": "Add a streaming stick",
+      "price": 3499,
+      "attrs": {
+        "kind": "addon"
+      }
+    },
+    {
+      "id": "addon_hdmi",
+      "label": "Add an HDMI cable (2 m)",
+      "price": 899,
+      "attrs": {
+        "kind": "addon"
+      }
+    },
+    {
+      "id": "addon_stand",
+      "label": "Add a table stand",
+      "price": 2999,
+      "attrs": {
+        "kind": "addon"
+      }
+    },
+    {
+      "id": "addon_surge",
+      "label": "Add a surge protector",
+      "price": 1290,
+      "attrs": {
+        "kind": "addon"
+      }
+    }
   ]
 }

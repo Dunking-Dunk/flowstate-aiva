@@ -21,6 +21,8 @@ from collections import deque
 
 import aiohttp
 
+import llm_status
+
 import chat
 from role import Role, style_block
 
@@ -184,6 +186,7 @@ async def rephrase(
             timeout=aiohttp.ClientTimeout(total=TIMEOUT_S),
         ) as r:
             if r.status != 200:
+                llm_status.note(r.status)
                 return None, f"http_{r.status}"  # the body is never logged: it may echo the request
             data = await r.json()
         candidate = str(json.loads(data["candidates"][0]["content"]["parts"][0]["text"]).get("reply", "")).strip()

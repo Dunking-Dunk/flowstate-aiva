@@ -43,6 +43,32 @@ describe("the assistant drives the screen", () => {
     expect(r.reply.text).toMatch(/TVs/);
   });
 
+  it("lists all of the TVs, and the extras apart from them", async () => {
+    const { ui } = await boot();
+    const all = await ui("e1", { action: "list" });
+    expect(all.view.cards).toHaveLength(tvs.length);
+    expect(tvs.length).toBeGreaterThan(12);
+    const extras = await ui("e1", { action: "list", kind: "extras" });
+    const addons = catalog.items.filter((i: { attrs: { kind: string } }) => i.attrs.kind === "addon");
+    expect(extras.view.cards).toHaveLength(addons.length);
+    expect(extras.view.cards.every((c) => c.id.startsWith("addon_"))).toBe(true);
+    expect(extras.reply.text).toMatch(/goes well/);
+  });
+
+  it("an extra is added to the TV already chosen, and does nothing before that", async () => {
+    const { ui } = await boot();
+    const none = await ui("e2", { action: "extra", id: "addon_stick" });
+    expect(none.view.cart).toHaveLength(0);
+    await ui("e2", { action: "list" });
+    const chosen = await ui("e2", { action: "add", id: "kiran55" });
+    const tv = chosen.view.cart[0].unitPrice;
+    const withStick = await ui("e2", { action: "extra", id: "addon_stick" });
+    expect(withStick.view.cart.map((l) => l.id)).toEqual(["kiran55", "addon_stick"]);
+    expect(withStick.view.total).toBe(tv + 3499);
+    const notAnExtra = await ui("e2", { action: "extra", id: "nova55" });
+    expect(notAnExtra.view.cart.map((l) => l.id)).toEqual(["kiran55", "addon_stick"]);
+  });
+
   it("lists a subset, and an unknown filter value just shows nothing", async () => {
     const { ui } = await boot();
     const r = await ui("a2", { action: "list", filters: { size: 55 } });

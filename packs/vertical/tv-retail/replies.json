@@ -236,5 +236,12 @@
     "hinglish": "Mujhe {n} digits sunai diye. Poora 10 digit ka number bolo ya type karo.",
     "ta": "{n} இலக்கங்கள் கேட்டன. முழு 10 இலக்க எண்ணைச் சொல்லுங்கள் அல்லது தட்டச்சு செய்யுங்கள்.",
     "thanglish": "{n} digits ketten. Muzhu 10 digit number-ah sollunga illa type pannunga."
+  },
+  "extras_shown": {
+    "en": "Here is what goes well with a TV. Tell me which one you would like.",
+    "hi": "ये चीज़ें टीवी के साथ अच्छी रहती हैं। बताइए कौन सी चाहिए।",
+    "hinglish": "Ye cheezein TV ke saath achhi rehti hain. Batayiye kaun si chahiye.",
+    "ta": "டிவியுடன் இவை நன்றாக இருக்கும். எது வேண்டும் என்று சொல்லுங்கள்.",
+    "thanglish": "TV-oda ivai nalla irukkum. Edhu venum nu sollunga."
   }
 }

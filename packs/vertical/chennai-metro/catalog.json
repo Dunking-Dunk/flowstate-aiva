@@ -1,7 +1,7 @@
 {
   "pack": "chennai-metro",
   "demo": true,
-  "note": "Fares are the official CMRL single-journey fares (fare table updated 09/10/2026), worked out for each pair of stations by the engine from the dataset (dataset.json); the price written on each item is only the minimum fare, used if a pair is unknown. Payment is a demo and cannot take money. Return is two single fares.",
+  "note": "Fares are the official CMRL single-journey fares (fare table updated 09/10/2026), worked out for each pair of stations by the engine from the dataset (dataset.json); the price written on each item is only the minimum fare, used if a pair is unknown. Payment is a demo and cannot take money. Return is two single fares. Each open station is also listed here as a ticket to that station (its price is the fare from the kiosk station, worked out at the time).",
   "currency": "INR",
   "items": [
     {
@@ -34,6 +34,618 @@
         "kind": "addon",
         "fare": "od",
         "fareMultiplier": 1
+      }
+    },
+    {
+      "id": "to-wimco-nagar-depot",
+      "label": "Ticket to Wimco Nagar Depot",
+      "price": 40,
+      "attrs": {
+        "kind": "station",
+        "station": "wimco-nagar-depot",
+        "lines": "blue",
+        "subtitle": "Blue Line",
+        "stock": true
+      }
+    },
+    {
+      "id": "to-wimco-nagar",
+      "label": "Ticket to Wimco Nagar",
+      "price": 40,
+      "attrs": {
+        "kind": "station",
+        "station": "wimco-nagar",
+        "lines": "blue",
+        "subtitle": "Blue Line",
+        "stock": true
+      }
+    },
+    {
+      "id": "to-tiruvottriyur",
+      "label": "Ticket to Tiruvottriyur",
+      "price": 30,
+      "attrs": {
+        "kind": "station",
+        "station": "tiruvottriyur",
+        "lines": "blue",
+        "subtitle": "Blue Line",
+        "stock": true
+      }
+    },
+    {
+      "id": "to-tiruvottriyur-theradi",
+      "label": "Ticket to Tiruvottriyur Theradi",
+      "price": 30,
+      "attrs": {
+        "kind": "station",
+        "station": "tiruvottriyur-theradi",
+        "lines": "blue",
+        "subtitle": "Blue Line",
+        "stock": true
+      }
+    },
+    {
+      "id": "to-kaladipet",
+      "label": "Ticket to Kaladipet",
+      "price": 30,
+      "attrs": {
+        "kind": "station",
+        "station": "kaladipet",
+        "lines": "blue",
+        "subtitle": "Blue Line",
+        "stock": true
+      }
+    },
+    {
+      "id": "to-tollgate",
+      "label": "Ticket to Tollgate",
+      "price": 30,
+      "attrs": {
+        "kind": "station",
+        "station": "tollgate",
+        "lines": "blue",
+        "subtitle": "Blue Line",
+        "stock": true
+      }
+    },
+    {
+      "id": "to-new-washermanpet",
+      "label": "Ticket to New Washermanpet",
+      "price": 30,
+      "attrs": {
+        "kind": "station",
+        "station": "new-washermanpet",
+        "lines": "blue",
+        "subtitle": "Blue Line",
+        "stock": true
+      }
+    },
+    {
+      "id": "to-tondiarpet",
+      "label": "Ticket to Tondiarpet",
+      "price": 30,
+      "attrs": {
+        "kind": "station",
+        "station": "tondiarpet",
+        "lines": "blue",
+        "subtitle": "Blue Line",
+        "stock": true
+      }
+    },
+    {
+      "id": "to-sir-theagaraya-college",
+      "label": "Ticket to Sir Theagaraya College",
+      "price": 30,
+      "attrs": {
+        "kind": "station",
+        "station": "sir-theagaraya-college",
+        "lines": "blue",
+        "subtitle": "Blue Line",
+        "stock": true
+      }
+    },
+    {
+      "id": "to-washermanpet",
+      "label": "Ticket to Washermanpet",
+      "price": 20,
+      "attrs": {
+        "kind": "station",
+        "station": "washermanpet",
+        "lines": "blue",
+        "subtitle": "Blue Line",
+        "stock": true
+      }
+    },
+    {
+      "id": "to-mannadi",
+      "label": "Ticket to Mannadi",
+      "price": 20,
+      "attrs": {
+        "kind": "station",
+        "station": "mannadi",
+        "lines": "blue",
+        "subtitle": "Blue Line",
+        "stock": true
+      }
+    },
+    {
+      "id": "to-high-court",
+      "label": "Ticket to High Court",
+      "price": 10,
+      "attrs": {
+        "kind": "station",
+        "station": "high-court",
+        "lines": "blue",
+        "subtitle": "Blue Line",
+        "stock": true
+      }
+    },
+    {
+      "id": "to-central",
+      "label": "Ticket to Chennai Central",
+      "price": 10,
+      "attrs": {
+        "kind": "station",
+        "station": "central",
+        "lines": "blue,green",
+        "subtitle": "Blue Line · Green Line",
+        "stock": true
+      }
+    },
+    {
+      "id": "to-government-estate",
+      "label": "Ticket to Government Estate",
+      "price": 10,
+      "attrs": {
+        "kind": "station",
+        "station": "government-estate",
+        "lines": "blue",
+        "subtitle": "Blue Line",
+        "stock": true
+      }
+    },
+    {
+      "id": "to-lic",
+      "label": "Ticket to LIC",
+      "price": 20,
+      "attrs": {
+        "kind": "station",
+        "station": "lic",
+        "lines": "blue",
+        "subtitle": "Blue Line",
+        "stock": true
+      }
+    },
+    {
+      "id": "to-thousand-lights",
+      "label": "Ticket to Thousand Lights",
+      "price": 20,
+      "attrs": {
+        "kind": "station",
+        "station": "thousand-lights",
+        "lines": "blue",
+        "subtitle": "Blue Line",
+        "stock": true
+      }
+    },
+    {
+      "id": "to-ag-dms",
+      "label": "Ticket to AG-DMS",
+      "price": 30,
+      "attrs": {
+        "kind": "station",
+        "station": "ag-dms",
+        "lines": "blue",
+        "subtitle": "Blue Line",
+        "stock": true
+      }
+    },
+    {
+      "id": "to-teynampet",
+      "label": "Ticket to Teynampet",
+      "price": 30,
+      "attrs": {
+        "kind": "station",
+        "station": "teynampet",
+        "lines": "blue",
+        "subtitle": "Blue Line",
+        "stock": true
+      }
+    },
+    {
+      "id": "to-nandanam",
+      "label": "Ticket to Nandanam",
+      "price": 30,
+      "attrs": {
+        "kind": "station",
+        "station": "nandanam",
+        "lines": "blue",
+        "subtitle": "Blue Line",
+        "stock": true
+      }
+    },
+    {
+      "id": "to-saidapet",
+      "label": "Ticket to Saidapet",
+      "price": 30,
+      "attrs": {
+        "kind": "station",
+        "station": "saidapet",
+        "lines": "blue",
+        "subtitle": "Blue Line",
+        "stock": true
+      }
+    },
+    {
+      "id": "to-little-mount",
+      "label": "Ticket to Little Mount",
+      "price": 30,
+      "attrs": {
+        "kind": "station",
+        "station": "little-mount",
+        "lines": "blue",
+        "subtitle": "Blue Line",
+        "stock": true
+      }
+    },
+    {
+      "id": "to-guindy",
+      "label": "Ticket to Guindy",
+      "price": 30,
+      "attrs": {
+        "kind": "station",
+        "station": "guindy",
+        "lines": "blue",
+        "subtitle": "Blue Line",
+        "stock": true
+      }
+    },
+    {
+      "id": "to-alandur",
+      "label": "Ticket to Arignar Anna Alandur",
+      "price": 40,
+      "attrs": {
+        "kind": "station",
+        "station": "alandur",
+        "lines": "blue,green",
+        "subtitle": "Blue Line · Green Line",
+        "stock": true
+      }
+    },
+    {
+      "id": "to-nanganallur-road",
+      "label": "Ticket to Nanganallur Road",
+      "price": 40,
+      "attrs": {
+        "kind": "station",
+        "station": "nanganallur-road",
+        "lines": "blue",
+        "subtitle": "Blue Line",
+        "stock": true
+      }
+    },
+    {
+      "id": "to-meenambakkam",
+      "label": "Ticket to Meenambakkam",
+      "price": 40,
+      "attrs": {
+        "kind": "station",
+        "station": "meenambakkam",
+        "lines": "blue",
+        "subtitle": "Blue Line",
+        "stock": true
+      }
+    },
+    {
+      "id": "to-airport",
+      "label": "Ticket to Chennai International Airport",
+      "price": 40,
+      "attrs": {
+        "kind": "station",
+        "station": "airport",
+        "lines": "blue",
+        "subtitle": "Blue Line",
+        "stock": true
+      }
+    },
+    {
+      "id": "to-egmore",
+      "label": "Ticket to Egmore",
+      "price": 10,
+      "attrs": {
+        "kind": "station",
+        "station": "egmore",
+        "lines": "green",
+        "subtitle": "Green Line",
+        "stock": true
+      }
+    },
+    {
+      "id": "to-nehru-park",
+      "label": "Ticket to Nehru Park",
+      "price": 20,
+      "attrs": {
+        "kind": "station",
+        "station": "nehru-park",
+        "lines": "green",
+        "subtitle": "Green Line",
+        "stock": true
+      }
+    },
+    {
+      "id": "to-kilpauk",
+      "label": "Ticket to Kilpauk Medical College",
+      "price": 20,
+      "attrs": {
+        "kind": "station",
+        "station": "kilpauk",
+        "lines": "green",
+        "subtitle": "Green Line",
+        "stock": true
+      }
+    },
+    {
+      "id": "to-pachaiyappas-college",
+      "label": "Ticket to Pachaiyappa's College",
+      "price": 20,
+      "attrs": {
+        "kind": "station",
+        "station": "pachaiyappas-college",
+        "lines": "green",
+        "subtitle": "Green Line",
+        "stock": true
+      }
+    },
+    {
+      "id": "to-shenoy-nagar",
+      "label": "Ticket to Shenoy Nagar",
+      "price": 30,
+      "attrs": {
+        "kind": "station",
+        "station": "shenoy-nagar",
+        "lines": "green",
+        "subtitle": "Green Line",
+        "stock": true
+      }
+    },
+    {
+      "id": "to-anna-nagar-east",
+      "label": "Ticket to Anna Nagar East",
+      "price": 30,
+      "attrs": {
+        "kind": "station",
+        "station": "anna-nagar-east",
+        "lines": "green",
+        "subtitle": "Green Line",
+        "stock": true
+      }
+    },
+    {
+      "id": "to-anna-nagar-tower",
+      "label": "Ticket to Anna Nagar Tower",
+      "price": 30,
+      "attrs": {
+        "kind": "station",
+        "station": "anna-nagar-tower",
+        "lines": "green",
+        "subtitle": "Green Line",
+        "stock": true
+      }
+    },
+    {
+      "id": "to-thirumangalam",
+      "label": "Ticket to Thirumangalam",
+      "price": 30,
+      "attrs": {
+        "kind": "station",
+        "station": "thirumangalam",
+        "lines": "green",
+        "subtitle": "Green Line",
+        "stock": true
+      }
+    },
+    {
+      "id": "to-koyambedu",
+      "label": "Ticket to Koyambedu",
+      "price": 30,
+      "attrs": {
+        "kind": "station",
+        "station": "koyambedu",
+        "lines": "green",
+        "subtitle": "Green Line",
+        "stock": true
+      }
+    },
+    {
+      "id": "to-cmbt",
+      "label": "Ticket to CMBT",
+      "price": 30,
+      "attrs": {
+        "kind": "station",
+        "station": "cmbt",
+        "lines": "green",
+        "subtitle": "Green Line",
+        "stock": true
+      }
+    },
+    {
+      "id": "to-arumbakkam",
+      "label": "Ticket to Arumbakkam",
+      "price": 40,
+      "attrs": {
+        "kind": "station",
+        "station": "arumbakkam",
+        "lines": "green",
+        "subtitle": "Green Line",
+        "stock": true
+      }
+    },
+    {
+      "id": "to-vadapalani",
+      "label": "Ticket to Vadapalani",
+      "price": 40,
+      "attrs": {
+        "kind": "station",
+        "station": "vadapalani",
+        "lines": "green,yellow",
+        "subtitle": "Green Line · Yellow Line",
+        "stock": true
+      }
+    },
+    {
+      "id": "to-ashok-nagar",
+      "label": "Ticket to Ashok Nagar",
+      "price": 40,
+      "attrs": {
+        "kind": "station",
+        "station": "ashok-nagar",
+        "lines": "green",
+        "subtitle": "Green Line",
+        "stock": true
+      }
+    },
+    {
+      "id": "to-ekkattuthangal",
+      "label": "Ticket to Ekkattuthangal",
+      "price": 40,
+      "attrs": {
+        "kind": "station",
+        "station": "ekkattuthangal",
+        "lines": "green",
+        "subtitle": "Green Line",
+        "stock": true
+      }
+    },
+    {
+      "id": "to-st-thomas-mount",
+      "label": "Ticket to St. Thomas Mount",
+      "price": 40,
+      "attrs": {
+        "kind": "station",
+        "station": "st-thomas-mount",
+        "lines": "green",
+        "subtitle": "Green Line",
+        "stock": true
+      }
+    },
+    {
+      "id": "to-porur-junction",
+      "label": "Ticket to Porur Junction",
+      "price": 40,
+      "attrs": {
+        "kind": "station",
+        "station": "porur-junction",
+        "lines": "yellow",
+        "subtitle": "Yellow Line",
+        "stock": true
+      }
+    },
+    {
+      "id": "to-porur-bypass",
+      "label": "Ticket to Porur Bypass",
+      "price": 50,
+      "attrs": {
+        "kind": "station",
+        "station": "porur-bypass",
+        "lines": "yellow",
+        "subtitle": "Yellow Line",
+        "stock": true
+      }
+    },
+    {
+      "id": "to-thelliyaragaram",
+      "label": "Ticket to Thelliyaragaram",
+      "price": 50,
+      "attrs": {
+        "kind": "station",
+        "station": "thelliyaragaram",
+        "lines": "yellow",
+        "subtitle": "Yellow Line",
+        "stock": true
+      }
+    },
+    {
+      "id": "to-iyyapanthangal",
+      "label": "Ticket to Iyyapanthangal",
+      "price": 50,
+      "attrs": {
+        "kind": "station",
+        "station": "iyyapanthangal",
+        "lines": "yellow",
+        "subtitle": "Yellow Line",
+        "stock": true
+      }
+    },
+    {
+      "id": "to-kattupakkam",
+      "label": "Ticket to Kattupakkam",
+      "price": 50,
+      "attrs": {
+        "kind": "station",
+        "station": "kattupakkam",
+        "lines": "yellow",
+        "subtitle": "Yellow Line",
+        "stock": true
+      }
+    },
+    {
+      "id": "to-kumananchavadi",
+      "label": "Ticket to Kumananchavadi",
+      "price": 50,
+      "attrs": {
+        "kind": "station",
+        "station": "kumananchavadi",
+        "lines": "yellow",
+        "subtitle": "Yellow Line",
+        "stock": true
+      }
+    },
+    {
+      "id": "to-karayanchavadi",
+      "label": "Ticket to Karayanchavadi",
+      "price": 50,
+      "attrs": {
+        "kind": "station",
+        "station": "karayanchavadi",
+        "lines": "yellow",
+        "subtitle": "Yellow Line",
+        "stock": true
+      }
+    },
+    {
+      "id": "to-poonamallee-government-hospital",
+      "label": "Ticket to Poonamallee Government Hospital",
+      "price": 50,
+      "attrs": {
+        "kind": "station",
+        "station": "poonamallee-government-hospital",
+        "lines": "yellow",
+        "subtitle": "Yellow Line",
+        "stock": true
+      }
+    },
+    {
+      "id": "to-poonamallee-bus-stand",
+      "label": "Ticket to Poonamallee Bus Stand",
+      "price": 50,
+      "attrs": {
+        "kind": "station",
+        "station": "poonamallee-bus-stand",
+        "lines": "yellow",
+        "subtitle": "Yellow Line",
+        "stock": true
+      }
+    },
+    {
+      "id": "to-poonamallee-bypass",
+      "label": "Ticket to Poonamallee Bypass",
+      "price": 50,
+      "attrs": {
+        "kind": "station",
+        "station": "poonamallee-bypass",
+        "lines": "yellow",
+        "subtitle": "Yellow Line",
+        "stock": true
       }
     }
   ]

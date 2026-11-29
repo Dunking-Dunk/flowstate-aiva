@@ -11,6 +11,7 @@ import {
   BillScreen,
   PrintReceipt,
   BrowseScreen,
+  RouteCardView,
   CompareScreen,
   ConfirmScreen,
   HandoffScreen,
@@ -662,6 +663,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
             )}
           </aside>
           <main className="flex min-h-0 flex-1 flex-col overflow-y-auto px-10 py-6 landscape:pl-4 portrait:px-14 portrait:py-8">
+            {v.route && !staff && <RouteCardView route={v.route} />}
             {screen}
           </main>
         </div>

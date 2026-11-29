@@ -21,6 +21,8 @@ from dataclasses import dataclass, field
 
 import aiohttp
 
+import llm_status
+
 from role import Role, style_block
 from sales import FOCUS, Shop, clean_need, clean_topic
 
@@ -207,6 +209,7 @@ async def route(
             timeout=aiohttp.ClientTimeout(total=ROUTER_TIMEOUT_S),
         ) as r:
             if r.status != 200:
+                llm_status.note(r.status)
                 return Routed("forward", why=f"http_{r.status}")  # the body is never logged: it may echo the request
             data = await r.json()
         parsed = json.loads(data["candidates"][0]["content"]["parts"][0]["text"])

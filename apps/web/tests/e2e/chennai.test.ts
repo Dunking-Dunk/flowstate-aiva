@@ -66,6 +66,53 @@ describe("Chennai Metro pack: real stations, official fares", () => {
     expect(t.reply.text).toContain("இன்னும் திறக்கப்படவில்லை");
   });
 
+  it("lists every open station in the catalog, and a station card sets the destination", async () => {
+    const turn = await boot("central");
+    const post = async (body: Record<string, unknown>): Promise<TurnResult> => {
+      const { POST } = await import("@/app/api/turn/route");
+      const res = await POST(new Request("http://x/api/turn", { method: "POST", body: JSON.stringify({ lang: "en", source: "typed", ...body }) }));
+      expect(res.status).toBe(200);
+      return res.json();
+    };
+    const all = await post({ sessionId: "st1", ui: { action: "list", kind: "stations" } });
+    expect(all.view.cards.length).toBe(30); // a page of them, never the closed ones
+    expect(all.reply.text).toMatch(/stations/);
+    const blue = await post({ sessionId: "st1", ui: { action: "list", kind: "stations", filters: { line: "yellow" } } });
+    expect(blue.view.cards.map((c) => c.title)).toContain("Ticket to Poonamallee Bypass");
+    expect(blue.view.cards.length).toBe(11);
+    expect(blue.view.cards.find((c) => c.title === "Ticket to Poonamallee Bypass")?.price).toBe(fare("central", "poonamallee-bypass")); // the fare from this kiosk
+    const found = await post({ sessionId: "st1", ui: { action: "list", kind: "stations", filters: { text: "airport" } } });
+    expect(found.view.cards.map((c) => c.title)).toEqual(["Ticket to Chennai International Airport"]);
+    // tapping the card is the same as saying the station: the destination is set and the ticket choices follow, at the official fare
+    const picked = await turn("st1", { option: "to-guindy" });
+    expect(picked.view.chips.some((c) => c.slot === "destination" && c.value === "Guindy")).toBe(true);
+    const two = await turn("st1", "one passenger");
+    expect(two.view.cards.map((c) => c.id)).toContain("single");
+    expect(two.view.cards.find((c) => c.id === "single")?.price).toBe(fare("central", "guindy"));
+  });
+
+  it("the assistant can set a trip and choose a station, and a closed station is answered honestly", async () => {
+    await boot("central");
+    const post = async (body: Record<string, unknown>): Promise<TurnResult> => {
+      const { POST } = await import("@/app/api/turn/route");
+      const res = await POST(new Request("http://x/api/turn", { method: "POST", body: JSON.stringify({ lang: "en", source: "typed", ...body }) }));
+      return res.json();
+    };
+    const closed = await post({ sessionId: "st2", ui: { action: "set", slots: { destination: "x-lighthouse" } } });
+    expect(closed.reply.text).toMatch(/Lighthouse is not open yet/);
+    expect(closed.view.chips).toHaveLength(0);
+    const set = await post({ sessionId: "st2", ui: { action: "set", slots: { destination: "egmore", passengers: 2 } } });
+    expect(set.view.chips.some((c) => c.slot === "destination")).toBe(true);
+    expect(set.view.options?.map((o) => o.id)).toContain("yes"); // the number of passengers is critical: asked back, as when heard by voice
+    const yes = await post({ sessionId: "st2", source: "tap", tap: { kind: "option", value: "yes" } });
+    expect(yes.view.chips.map((c) => c.slot).sort()).toEqual(["date_time", "destination", "passengers"]); // the date has its default
+    const bought = await post({ sessionId: "st2", ui: { action: "add", id: "return" } });
+    expect(bought.view.cart.map((l) => l.id)).toEqual(["return"]);
+    expect(bought.view.total).toBe(fare("central", "egmore") * 2 * 2); // a return for two
+    const stationAsTicket = await post({ sessionId: "st3", ui: { action: "add", id: "to-guindy" } });
+    expect(stationAsTicket.view.chips.some((c) => c.slot === "destination")).toBe(true);
+  });
+
   it("prices a ticket with the official fare from the kiosk's station, per passenger, and a return as two", async () => {
     const turn = await boot("central");
     const r = await turn("s_fare1", "Two tickets to Egmore");

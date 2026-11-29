@@ -16,7 +16,7 @@ describe("pack manifests (add-on assistants)", () => {
     expect(all.map((m) => m.id).sort()).toEqual(["chennai-metro", "ticketing", "tv-retail"]);
     expect(readManifest("tv-retail").role).toBe("sales");
     expect(readManifest("tv-retail").tools).toEqual(["screen", "advise", "explain"]);
-    expect(readManifest("chennai-metro").tools).toEqual(["guide", "nearest"]);
+    expect(readManifest("chennai-metro").tools).toEqual(["screen", "guide", "nearest"]);
     for (const m of all) expect(m.prompt.length).toBeGreaterThan(40);
   });
 

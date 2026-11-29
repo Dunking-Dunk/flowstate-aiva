@@ -9,6 +9,7 @@ from __future__ import annotations
 import heapq
 import logging
 import os
+import re
 import time
 
 import aiohttp
@@ -36,6 +37,7 @@ class Metro:
         self.order: list[str] = data["fare_order"]
         self.fares: list[list[int]] = data["fares"]
         self.places: dict[str, dict] = {p["id"]: p for p in data["places"]}
+        self.upcoming: dict[str, dict] = {u["id"]: u for u in data.get("upcoming", [])}  # stations not open yet: names only, no fares or routes
         self.line_pos = {k: {s: i for i, s in enumerate(v["stations"])} for k, v in self.lines.items()}
 
     # --- facts ---------------------------------------------------------------------------------
@@ -155,6 +157,39 @@ class Metro:
         else:
             route = first
         return f"{route} {T[lang]['fare'].format(fare=fare)}"
+
+    def route_card(self, here: str, there: str, lang: str) -> dict | None:
+        """The same route as route_text, as steps for a card on the kiosk screen: {from, to, fare, steps: [{line, text}]}. None if no route."""
+        lang = {"hinglish": "hi", "thanglish": "ta"}.get(lang, lang)
+        lang = lang if lang in ("en", "hi", "ta") else "en"
+        if here == there or here not in self.stations or there not in self.stations:
+            return None
+        legs, fare = self.plan(here, there), self.fare(here, there)
+        if not legs or fare is None:
+            return None
+        ln = LINE_NAME[lang]
+        steps = []
+        for i, leg in enumerate(legs):
+            n = leg["stops"]
+            stops = (f"{n} stop" if n == 1 else f"{n} stops") if lang == "en" else str(n)
+            station = self.name(there, lang) if i == len(legs) - 1 else self.name(leg["to"], lang)
+            text = T[lang]["leg1" if i == 0 else "leg2"].format(line=ln[leg["line"]], towards=self.name(TERMINI_ID(leg["towards"]), lang), stops=stops, station=station)
+            steps.append({"line": leg["line"], "text": text})
+        return {"from": self.name(here, lang), "to": self.name(there, lang), "fare": fare, "steps": steps}
+
+    def resolve(self, value: str) -> tuple[str | None, str | None]:
+        """What a customer or the model called a station -> (open station id, None) | (None, name of a station that is not open yet) | (None, None)."""
+        slug = lambda s: re.sub(r"[^a-z0-9]+", "-", str(s).lower()).strip("-")  # noqa: E731
+        key = slug(value)
+        if not key:
+            return None, None
+        for sid, s in self.stations.items():
+            if key in {slug(sid), slug(s["name"]), *[slug(a) for a in s.get("aliases", [])]}:
+                return sid, None
+        for u in self.upcoming.values():
+            if key in {slug(u["id"]), slug(u["name"]), *[slug(a) for a in u.get("aliases", [])]}:
+                return None, u["name"]
+        return None, None
 
     def nearest(self, place: str, station: str, distance: str, here: str, lang: str) -> str | None:
         """"The nearest metro station to <place> is <station>", honest about distance, then the route and fare from here.

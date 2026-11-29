@@ -24,14 +24,23 @@ const TurnInputSchema = z.object({
     .discriminatedUnion("action", [
       z.object({
         action: z.literal("list"),
+        kind: z.enum(["main", "stations", "extras"]).optional(),
         filters: z
-          .object({ size: z.number().optional(), maxPrice: z.number().optional(), brand: z.string().max(40).optional(), panel: z.string().max(20).optional() })
+          .object({
+            size: z.number().optional(),
+            maxPrice: z.number().optional(),
+            brand: z.string().max(40).optional(),
+            panel: z.string().max(20).optional(),
+            line: z.string().max(20).optional(),
+            text: z.string().max(40).optional(),
+          })
           .optional(),
       }),
       z.object({ action: z.literal("compare"), ids: z.array(z.string().max(60)).length(2) }),
       z.object({ action: z.literal("focus"), id: z.string().max(60) }),
       z.object({ action: z.literal("back") }),
       z.object({ action: z.literal("add"), id: z.string().max(60) }),
+      z.object({ action: z.literal("extra"), id: z.string().max(60) }),
       z.object({ action: z.literal("set"), slots: z.record(z.string().max(40), z.union([z.string().max(60), z.number()])) }),
     ])
     .optional(),

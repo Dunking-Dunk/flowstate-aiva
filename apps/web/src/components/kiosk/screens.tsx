@@ -181,6 +181,30 @@ export function Chips({ view, t, onTap }: { view: ViewModel; t: Strings; onTap: 
   );
 }
 
+const LINE_COLOUR: Record<string, string> = { blue: "bg-blue-600", green: "bg-emerald-600", yellow: "bg-amber-400" };
+
+/** How to get there by metro: from, to, each leg on its line's colour, and the fare. The facts come from the metro data, never from the model. */
+export function RouteCardView({ route }: { route: NonNullable<ViewModel["route"]> }) {
+  return (
+    <section aria-label="Route" className="mb-5 rounded-3xl bg-white p-6 shadow-[0_1px_2px_rgba(15,23,42,0.06),0_10px_28px_-14px_rgba(15,23,42,0.22)] ring-1 ring-slate-900/10 portrait:p-8">
+      <div className="flex items-center justify-between gap-4">
+        <h2 className="m-0 text-2xl font-semibold portrait:text-4xl">
+          {route.from} <span aria-hidden="true">→</span> {route.to}
+        </h2>
+        <span className="text-3xl font-bold portrait:text-5xl">{inr(route.fare)}</span>
+      </div>
+      <ol className="m-0 mt-4 flex list-none flex-col gap-3 p-0">
+        {route.steps.map((s, i) => (
+          <li key={i} className="flex items-start gap-3 text-lg portrait:text-2xl">
+            <span className={`mt-2 h-3 w-3 shrink-0 rounded-full ${LINE_COLOUR[s.line] ?? "bg-slate-400"}`} aria-hidden="true" />
+            <span>{s.text}</span>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
 export function BrowseScreen({ view, t, onTap }: { view: ViewModel; t: Strings; onTap: Tap }) {
   return (
     <div className="flex flex-col gap-6">

@@ -15,6 +15,8 @@ import re
 
 import aiohttp
 
+import llm_status
+
 import chat
 from sales import clean_topic
 
@@ -92,6 +94,7 @@ async def explain(http: aiohttp.ClientSession, topic: str, lang: str, sources: l
             chat.GEMINI_URL.format(model=model), json=body, headers={"x-goog-api-key": key}, timeout=aiohttp.ClientTimeout(total=TIMEOUT_S)
         ) as r:
             if r.status != 200:
+                llm_status.note(r.status)
                 return None, f"http_{r.status}"  # the body is never logged: it may echo the request
             data = await r.json()
         cand = data["candidates"][0]
