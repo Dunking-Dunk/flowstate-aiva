@@ -16,6 +16,7 @@ import {
   HandoffScreen,
   LanguagePicker,
   PayScreen,
+  PromptScreen,
   RecoveryScreen,
   samplesFor,
   type Tap,
@@ -121,6 +122,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
   /** Shows an answer from the brain. `speak` is false when the voice agent is already speaking it. */
   const applyTurn = useCallback(
     (r: TurnResult, speak: boolean) => {
+      setPartial(""); // a live caption heard before this answer must not stay on screen over it
       setResult(r);
       for (const e of r.events) if (e.type === "order.created") setOrderId(e.orderId);
       if (speak && r.reply.text) void tts.speak(r.reply.text, { lang: r.reply.lang });
@@ -240,6 +242,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
       onState: (s) => {
         agentSpeaking.current = s === "speaking";
         setSpeaking(agentSpeaking.current || browserSpeaking.current);
+        if (s === "thinking" || s === "speaking") setPartial("");
         if (s === "thinking") setThinking(true);
         else if (s === "listening") setThinking(false);
       },
@@ -522,6 +525,8 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
         <h1 className="m-0 text-6xl font-bold portrait:text-8xl">{t.thanks}</h1>
       </div>
     );
+  else if (v.cards.length === 0 && state === "DISCOVER")
+    screen = <PromptScreen view={v} t={t} text={result?.reply.text ?? ""} samples={samplesFor(pack, lang)} onTap={onTap} onSay={(s) => sayText(s, "typed")} />;
   else screen = <BrowseScreen view={v} t={t} onTap={onTap} />;
 
   return (

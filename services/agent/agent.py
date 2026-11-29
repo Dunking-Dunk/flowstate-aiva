@@ -59,11 +59,13 @@ class NoLLM(llm.LLM):
         raise RuntimeError("the brain answers, not a language model")
 
 
-def last_user_text(chat_ctx) -> str:
+def last_user_message(chat_ctx) -> tuple[str, float | None]:
+    """What the customer last said, and how sure Deepgram was (0 to 1), so the brain can ask "did you mean...?" when unsure."""
     for item in reversed(chat_ctx.items):
         if getattr(item, "type", "") == "message" and getattr(item, "role", "") == "user":
-            return (item.text_content or "").strip()
-    return ""
+            conf = getattr(item, "transcript_confidence", None)
+            return (item.text_content or "").strip(), (conf if isinstance(conf, (int, float)) and 0 < conf <= 1 else None)
+    return "", None
 
 
 class BrainAgent(Agent):
@@ -89,10 +91,13 @@ class BrainAgent(Agent):
         return result
 
     async def llm_node(self, chat_ctx, tools, model_settings):  # noqa: ANN001  (signature fixed by LiveKit)
-        text = last_user_text(chat_ctx)
+        text, confidence = last_user_message(chat_ctx)
         if not text:
             return
-        result = await self.respond(source="voice", text=text)
+        fields = {"source": "voice", "text": text}
+        if confidence is not None:
+            fields["sttConfidence"] = round(confidence, 3)
+        result = await self.respond(**fields)
         if result and result["reply"]["text"]:
             yield result["reply"]["text"]
 
@@ -147,6 +152,10 @@ async def entrypoint(ctx: JobContext) -> None:
     ctx.room.register_text_stream_handler(TOPIC_INPUT, lambda r, who: asyncio.create_task(on_input(r, who)))
 
     await session.start(agent=agent, room=ctx.room)
+    if lang not in SPEAKS:
+        # No voice for this language (Deepgram speaks English only): the kiosk's browser voice reads the reply, so the agent
+        # sends text and stays silent. Without this LiveKit raised "tts_node called but no TTS node is available" on every turn.
+        session.output.set_audio_enabled(False)
 
 
 if __name__ == "__main__":

@@ -151,6 +151,43 @@ export function BrowseScreen({ view, t, onTap }: { view: ViewModel; t: Strings; 
   );
 }
 
+/**
+ * What the screen shows while the assistant is still asking (nothing to choose yet): its question, large, and a few
+ * things to say. Without it the main area was blank after a greeting, so the kiosk looked stuck.
+ */
+export function PromptScreen({
+  view,
+  t,
+  text,
+  samples,
+  onTap,
+  onSay,
+}: {
+  view: ViewModel;
+  t: Strings;
+  text: string;
+  samples: string[];
+  onTap: Tap;
+  onSay: (s: string) => void;
+}) {
+  return (
+    <div className="flex flex-col gap-6">
+      <Chips view={view} t={t} onTap={onTap} />
+      <h2 className="m-0 text-4xl font-bold leading-tight portrait:text-6xl">{text}</h2>
+      <div className="flex flex-col gap-2.5">
+        <span className="text-[15px] text-gray-500 portrait:text-xl">{t.trySaying}</span>
+        <div className="flex flex-wrap gap-2.5">
+          {samples.map((s) => (
+            <button key={s} onClick={() => onSay(s)} className="h-11 rounded-full bg-gray-100 px-[18px] text-base portrait:h-16 portrait:px-6 portrait:text-2xl">
+              {s}
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function RecoveryScreen({ view, t, heard, onTap }: { view: ViewModel; t: Strings; heard: string; onTap: Tap }) {
   return (
     <div className="flex flex-1 flex-col gap-6">
