@@ -144,6 +144,7 @@ async def join(body: dict, turns: asyncio.Queue, audio: dict, extra: list[str]) 
             async def count_video() -> None:
                 async for ev in rtc.VideoStream(track):
                     audio["video"] = audio.get("video", 0) + 1
+                    audio["first_video"] = audio.get("first_video") or time.time()
                     audio["video_size"] = (ev.frame.width, ev.frame.height)
                     import numpy as np
 
@@ -160,6 +161,7 @@ async def join(body: dict, turns: asyncio.Queue, audio: dict, extra: list[str]) 
 
             asyncio.create_task(count_video())
 
+    audio["joined_at"] = time.time()
     await room.connect(body["url"], body["token"])
     source = rtc.AudioSource(SAMPLE_RATE, 1)
     track = rtc.LocalAudioTrack.create_audio_track("mic", source)
@@ -250,6 +252,9 @@ async def main() -> int:
         if data["spoken"]:
             await asyncio.sleep(args.tail)
             print(f"agent audio frames: {audio['n']}  (audio comes from: {audio.get('audio_from')}); loudest {audio.get('rms_max', 0):.0f}, loud frames {audio.get('loud', 0)}")
+            if audio.get("first_video"):
+                first_sound = next((tt for tt, x in audio.get("env", []) if tt >= audio.get("answered", 0) and x > 300), None)
+                print(f"timing: the first picture came {audio['first_video'] - audio['joined_at']:.1f} s after joining; first sound {'%.1f' % (first_sound - audio['answered']) if first_sound else 'never'} s after the reply was decided")
             print(lip_sync_report(audio.get("env", []), audio.get("motion", []), audio.get("answered", 0.0)))
             print(f"mouth-region changes between video frames: {audio.get('moves', 0)} of {audio.get('video', 0)}")
         if audio.get("video_from"):

@@ -59,6 +59,14 @@ class PhotorealFaceGenerator(VideoGenerator):
         self._audio: deque = deque(maxlen=400)
         self._resampler = None
         self._pcm = bytearray()
+        self._slot = int(options.audio_sample_rate * 0.04) * 2 * options.audio_channels  # bytes in one 40 ms video slot
+        self._first_piece = self._slot * 8  # 0.32 s: enough for the renderer to start
+        self._piece = self._slot * 15  # 0.6 s
+        self._piece_sent = False
+        self._queue: asyncio.Queue = asyncio.Queue()
+        self._uploader: asyncio.Task | None = None
+        self._epoch = 0
+        self._active = False  # a reply is being played: from its first piece sent until its end is reported
         self._pending_end: AudioSegmentEnd | None = None
         self._uploaded_at = 0.0
         self._heard_speech = False
@@ -167,47 +175,87 @@ class PhotorealFaceGenerator(VideoGenerator):
             log.debug("%s failed: %s", path, e)
 
     # --- the VideoGenerator contract -----------------------------------------------------------------
+    # The voice is sent to the renderer in small pieces AS IT ARRIVES, not after the whole reply is made: the mouth can start about
+    # half a second into the voice instead of after all of it. Each piece is a whole number of 40 ms video slots (the renderer drops
+    # a partial slot at the end of each upload), and the pieces are sent one after another, in order.
     async def push_audio(self, frame: rtc.AudioFrame | AudioSegmentEnd) -> None:
         if self._use_fallback:
             await self._fallback.push_audio(frame)
             return
         if isinstance(frame, AudioSegmentEnd):
-            await self._send_sentence(frame)
-        else:
-            self._pcm += bytes(frame.data)
+            rest, self._pcm = bytes(self._pcm), bytearray()
+            if rest:
+                rest += b"\x00" * (-len(rest) % self._slot)  # pad the last piece to a whole slot
+                self._queue.put_nowait(("audio", rest, self._epoch))
+            self._queue.put_nowait(("end", frame, self._epoch))
+            self._ensure_uploader()
+            return
+        self._pcm += bytes(frame.data)
+        want = self._first_piece if not self._piece_sent else self._piece
+        while len(self._pcm) >= want:
+            take = want - (want % self._slot)
+            piece, self._pcm = bytes(self._pcm[:take]), self._pcm[take:]
+            self._piece_sent = True
+            self._queue.put_nowait(("audio", piece, self._epoch))
+            want = self._piece
+        self._ensure_uploader()
 
-    async def _send_sentence(self, end: AudioSegmentEnd) -> None:
-        pcm, self._pcm = bytes(self._pcm), bytearray()
-        if not pcm:  # nothing to say: report the end on the next frame
-            self._pending_end = end
-            self._uploaded_at = time.monotonic()
-            self._heard_speech = True
-            return
-        try:
-            assert self._http is not None and self._sid is not None
-            form = aiohttp.FormData()
-            form.add_field("sessionid", self._sid)
-            form.add_field("file", wav_bytes(pcm, self._o.audio_sample_rate, self._o.audio_channels), filename="say.wav", content_type="audio/wav")
-            async with self._http.post(f"{self._url}/humanaudio", data=form) as r:
-                body = await r.json()
-            if body.get("code") != 0:
-                raise RuntimeError(body.get("msg", "upload refused"))
-        except Exception as e:  # noqa: BLE001
-            log.warning("could not hand the sentence to the renderer (%s): drawn face from now on", e)
-            self._use_fallback = True
-            await self._fallback.push_audio(rtc.AudioFrame(pcm, self._o.audio_sample_rate, self._o.audio_channels, len(pcm) // (2 * self._o.audio_channels)))
-            await self._fallback.push_audio(end)
-            return
-        self._pending_end = end
-        self._uploaded_at = time.monotonic()
-        self._heard_speech = False
-        self._finished_at = None
-        self._audio.clear()  # silence from before this sentence
+    def _ensure_uploader(self) -> None:
+        if self._uploader is None or self._uploader.done():
+            self._uploader = asyncio.ensure_future(self._upload_loop())
+            self._tasks.append(self._uploader)
+
+    async def _upload_loop(self) -> None:
+        while not self._queue.empty():
+            kind, payload, epoch = self._queue.get_nowait()
+            if epoch != self._epoch:
+                continue  # the customer interrupted since this was queued
+            if self._use_fallback:
+                await self._to_fallback(kind, payload)
+                continue
+            if kind == "end":
+                self._pending_end = payload
+                self._piece_sent = False
+                if not self._active:  # nothing was ever sent: report the end on the next frame
+                    self._active, self._heard_speech, self._uploaded_at = True, True, time.monotonic()
+                continue
+            try:
+                assert self._http is not None and self._sid is not None
+                form = aiohttp.FormData()
+                form.add_field("sessionid", self._sid)
+                form.add_field("file", wav_bytes(payload, self._o.audio_sample_rate, self._o.audio_channels), filename="say.wav", content_type="audio/wav")
+                async with self._http.post(f"{self._url}/humanaudio", data=form) as r:
+                    body = await r.json()
+                if body.get("code") != 0:
+                    raise RuntimeError(body.get("msg", "upload refused"))
+            except Exception as e:  # noqa: BLE001
+                log.warning("could not hand the voice to the renderer (%s): drawn face from now on", e)
+                self._use_fallback = True
+                await self._to_fallback(kind, payload)
+                continue
+            if epoch != self._epoch:
+                continue
+            if not self._active:  # the first piece of a reply: the sound is about to start
+                self._active, self._heard_speech, self._finished_at = True, False, None
+                self._uploaded_at = time.monotonic()
+                self._audio.clear()  # silence from before this reply
+
+    async def _to_fallback(self, kind: str, payload) -> None:  # noqa: ANN001
+        if kind == "audio":
+            n = len(payload) // (2 * self._o.audio_channels)
+            await self._fallback.push_audio(rtc.AudioFrame(payload, self._o.audio_sample_rate, self._o.audio_channels, n))
+        else:
+            await self._fallback.push_audio(payload)
 
     def clear_buffer(self) -> None:
         """The customer interrupted."""
+        self._epoch += 1  # whatever is queued or being sent belongs to the old reply
         self._pcm.clear()
+        self._piece_sent = False
+        while not self._queue.empty():
+            self._queue.get_nowait()
         self._pending_end = None
+        self._active = False
         self._audio.clear()
         if self._use_fallback:
             self._fallback.clear_buffer()
@@ -235,8 +283,8 @@ class PhotorealFaceGenerator(VideoGenerator):
             yield rtc.VideoFrame(w, h, rtc.VideoBufferType.RGBA, rgba)
             self.frames_out += 1
 
-            # The renderer's own audio for this stretch of picture: only while a sentence is being played (it sends quiet the rest of the time).
-            if self._pending_end is not None or self._speaking:
+            # The renderer's own audio for this stretch of picture: only while a reply is being played (it sends quiet the rest of the time).
+            if self._active or self._speaking:
                 while self._audio:
                     pcm = self._audio.popleft()
                     n = len(pcm) // (2 * self._o.audio_channels)
@@ -245,17 +293,16 @@ class PhotorealFaceGenerator(VideoGenerator):
             else:
                 self._audio.clear()
 
-            if self._pending_end is not None:
+            if self._active:
                 if self._speaking:
                     self._heard_speech = True
-                elapsed = time.monotonic() - self._uploaded_at
-                if self._heard_speech and not self._speaking and self._finished_at is None:
+                    self._finished_at = None
+                elif self._heard_speech and self._pending_end is not None and self._finished_at is None:
                     self._finished_at = time.monotonic()
-                elif self._speaking:
-                    self._finished_at = None
                 finished = self._finished_at is not None and time.monotonic() - self._finished_at >= END_TAIL_S
-                never_started = not self._heard_speech and elapsed > SPEECH_START_TIMEOUT_S
-                if finished or never_started:
+                never_started = not self._heard_speech and time.monotonic() - self._uploaded_at > SPEECH_START_TIMEOUT_S
+                if self._pending_end is not None and (finished or never_started):
                     self._finished_at = None
+                    self._active = False
                     end, self._pending_end = self._pending_end, None
                     yield end
