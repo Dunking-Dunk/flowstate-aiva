@@ -1,7 +1,9 @@
 """Which speech models serve which language. The one place to change when a provider is added (for example a Hindi voice)."""
 from __future__ import annotations
 
-from livekit.plugins import deepgram
+import os
+
+from livekit.plugins import deepgram, google
 
 # Deepgram nova-3 streaming languages, taken from the models list for our key:
 # en-IN, hi and ta are all there. Hinglish is heard as Hindi (the brain reads both scripts).
@@ -63,5 +65,32 @@ def stt_for(lang: str, keyterms: list[str]) -> deepgram.STT:
     return deepgram.STT(**kwargs)
 
 
-def tts_for(lang: str) -> deepgram.TTS | None:
-    return deepgram.TTS(model=TTS_MODEL) if lang in SPEAKS else None
+# With the Gemini hybrid on, Gemini's voice covers the languages Deepgram cannot speak (checked with our key: English, Hindi and Tamil
+# all work, about 3 s to make a sentence). English stays on Deepgram, which is much quicker.
+GEMINI_VOICE_LANGUAGES = {"hi", "hinglish", "ta", "thanglish"}
+GEMINI_TTS_MODEL = os.environ.get("GEMINI_TTS_MODEL", "gemini-3.8-flash-lite-tts")
+GEMINI_VOICE = os.environ.get("GEMINI_VOICE", "Kore")
+_STYLE = {
+    "hi": "Speak in clear, natural Hindi, at a calm, friendly pace, like a helpful counter assistant.",
+    "hinglish": "Read this Hindi, written in Latin letters, in clear, natural spoken Hindi at a calm, friendly pace.",
+    "ta": "Speak in clear, natural Tamil, at a calm, friendly pace, like a helpful counter assistant.",
+    "thanglish": "Read this Tamil, written in Latin letters, in clear, natural spoken Tamil at a calm, friendly pace.",
+}
+
+
+def speaks(lang: str, mode: str = "brain") -> bool:
+    """Whether the agent has a voice for this language. If not, the kiosk's browser voice reads the reply."""
+    return lang in SPEAKS or (mode == "gemini" and lang in GEMINI_VOICE_LANGUAGES)
+
+
+def tts_for(lang: str, mode: str = "brain"):
+    if lang in SPEAKS:
+        return deepgram.TTS(model=TTS_MODEL)
+    if mode == "gemini" and lang in GEMINI_VOICE_LANGUAGES:
+        return google.beta.GeminiTTS(
+            model=GEMINI_TTS_MODEL,
+            voice_name=GEMINI_VOICE,
+            api_key=os.environ.get("LLM_API_KEY", "").strip(),
+            instructions=_STYLE[lang],
+        )
+    return None

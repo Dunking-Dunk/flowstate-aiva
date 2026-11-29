@@ -1,0 +1,128 @@
+"""Open conversation under guardrails (the Gemini hybrid).
+
+The brain answers everything it understands. Only for what the rules do NOT understand (small talk beyond hello, a question
+about the place or the products) is Gemini asked, and then it may do exactly one of two things:
+
+  forward  -> not for me: the brain handles the sentence as always;
+  chat     -> a short, general answer, which is spoken only if it passes `is_safe`, and is always followed by the brain's own
+              current question so the conversation carries on.
+
+Whatever Gemini says is checked by code, not trusted to a prompt: no numbers, currency, prices, availability, orders, payments,
+promises or links, at most two short sentences. A reply that fails the check is thrown away and the sentence goes to the brain.
+Any error or delay (5 s) also goes to the brain. Gemini never sees or states a price and never says yes or no for the customer.
+"""
+from __future__ import annotations
+
+import json
+import logging
+import os
+import re
+from dataclasses import dataclass
+
+import aiohttp
+
+log = logging.getLogger("aiva.chat")
+
+GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+ROUTER_TIMEOUT_S = 5.0
+MAX_CHARS = 220
+MAX_SENTENCES = 2
+
+# Words and symbols that must never come out of the model: the store speaks for money, availability and orders.
+_FORBIDDEN = re.compile(
+    r"[₹$€£%@]|\d|https?://|www\."
+    r"|\b(?:rs|inr|rupees?|rupaye|rupay|paise|dollars?|prices?|priced|pricing|costs?|fares?|fees?|charges?|charged|free|discounts?|offers?|deals?"
+    r"|cheap|cheaper|cheapest|expensive|pay|paid|paying|payment|refunds?|confirm\w*|orders?|ordered|book|booked|booking|reserve\w*|total"
+    r"|available|availability|in stock|out of stock|sold out|guarantee\w*|promise\w*|warranty|upi|qr|card|cash)\b"
+    r"|रुपय|कीमत|दाम|मूल्य|भुगतान|मुफ्त|मुफ़्त|छूट|ऑर्डर|पेमेंट|बुक|टोटल|उपलब्ध|गारंटी|वादा"
+    r"|ரூபாய்|ரூபா|விலை|கட்டணம்|இலவசம்|பணம்|ஆர்டர்|கிடைக்கும்|தள்ளுபடி|உத்தரவாதம்",
+    re.IGNORECASE,
+)
+
+_SENTENCE_END = re.compile(r"(?<=[.!?।])\s+")
+
+
+def is_safe(reply: str) -> bool:
+    """True only for a short, general reply with nothing the store must say itself."""
+    text = (reply or "").strip()
+    if not text or len(text) > MAX_CHARS:
+        return False
+    if len([s for s in _SENTENCE_END.split(text) if s.strip()]) > MAX_SENTENCES:
+        return False
+    if "?" in text or "？" in text or "؟" in text:
+        return False  # the store asks the next question; two questions at once confuse the customer
+    return _FORBIDDEN.search(text) is None
+
+
+def last_sentence(text: str | None) -> str:
+    """The last sentence of what the brain said, which is usually its question."""
+    parts = [s for s in _SENTENCE_END.split((text or "").strip()) if s.strip()]
+    return parts[-1] if parts else ""
+
+
+LANGUAGE_NAME = {
+    "en": "English",
+    "hi": "Hindi in Devanagari script",
+    "hinglish": "Hinglish: Hindi written in Latin letters, the way people text it",
+    "ta": "Tamil in Tamil script",
+    "thanglish": "Thanglish: Tamil written in Latin letters",
+}
+PLACE = {
+    "ticketing": "a metro ticket counter (stations, single, return and day-pass tickets)",
+    "tv-retail": "a television showroom",
+}
+
+SYSTEM = """You are the voice of a self-service kiosk at {place}. A customer is talking to it. Another system (the store) handles every purchase, choice, price, payment and call for staff; you never do.
+
+Decide for the customer's last sentence:
+- kind = "forward" when it is about buying, choosing, a detail of their order, a price, paying, a correction, calling a person, or you are not sure. Then reply must be an empty string.
+- kind = "chat" ONLY for small talk or a general question that needs no store facts (for example who you are, how the kiosk works, what a metro station or a kind of screen is in general, thanks). Then reply is one or two SHORT sentences in the customer's language ({language}).
+- You cannot see or check anything: not the weather, the time, queues, the place, the news, or the customer. If asked about something you cannot know, say briefly that you cannot check that. Never state a fact about the present moment or about this location.
+
+Hard rules for a chat reply: no numbers or digits at all, never mention prices, costs, fares, offers, discounts, stock or availability, never say anything about the customer's order, payment, confirmation or tickets or TVs being available, never promise anything, never answer yes or no for the customer, no links. If you would need any of that, use "forward". Never ask a question yourself and do not use a question mark; the store asks the next question."""
+
+SCHEMA = {
+    "type": "OBJECT",
+    "properties": {"kind": {"type": "STRING", "enum": ["chat", "forward"]}, "reply": {"type": "STRING"}},
+    "required": ["kind", "reply"],
+}
+
+
+@dataclass
+class Routed:
+    kind: str  # "chat" or "forward"
+    reply: str = ""
+    why: str = ""  # for the log: why it was forwarded
+
+
+async def route(http: aiohttp.ClientSession, text: str, lang: str, pack: str, question: str) -> Routed:
+    """Ask Gemini whether this is small talk. Never raises: every failure is 'forward', so the brain answers."""
+    key = os.environ.get("LLM_API_KEY", "").strip()
+    model = os.environ.get("LLM_MODEL", "").strip()
+    if not key or not model:
+        return Routed("forward", why="no_key")
+    body = {
+        "systemInstruction": {"parts": [{"text": SYSTEM.format(place=PLACE.get(pack, "a kiosk"), language=LANGUAGE_NAME.get(lang, "English"))}]},
+        "contents": [{"role": "user", "parts": [{"text": json.dumps({"customer_said": text[:300], "kiosk_just_asked": question}, ensure_ascii=False)}]}],
+        "generationConfig": {"temperature": 0.3, "maxOutputTokens": 120, "responseMimeType": "application/json", "responseSchema": SCHEMA},
+    }
+    try:
+        async with http.post(
+            GEMINI_URL.format(model=model),
+            json=body,
+            headers={"x-goog-api-key": key},
+            timeout=aiohttp.ClientTimeout(total=ROUTER_TIMEOUT_S),
+        ) as r:
+            if r.status != 200:
+                return Routed("forward", why=f"http_{r.status}")  # the body is never logged: it may echo the request
+            data = await r.json()
+        parsed = json.loads(data["candidates"][0]["content"]["parts"][0]["text"])
+    except Exception as e:  # timeout, network, a reply of the wrong shape
+        return Routed("forward", why=type(e).__name__)
+    if parsed.get("kind") != "chat":
+        return Routed("forward", why="model_forwarded")
+    reply = str(parsed.get("reply", "")).strip()
+    if not is_safe(reply):
+        log.info("chat reply refused by the guard")  # what was said is not logged
+        return Routed("forward", why="guard")
+    return Routed("chat", reply)

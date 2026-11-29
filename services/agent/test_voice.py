@@ -1,5 +1,5 @@
 """Plain-Python checks for the parts of the agent that do not need LiveKit: run with `python test_voice.py`."""
-from voice import BRAIN_LANGUAGE, KEYTERM_TOKEN_BUDGET, STT_LANGUAGE, SPEAKS, _cost, fit_keyterms
+from voice import BRAIN_LANGUAGE, KEYTERM_TOKEN_BUDGET, STT_LANGUAGE, SPEAKS, _cost, fit_keyterms, speaks
 
 # the list that made Deepgram answer HTTP 400: Devanagari and Tamil names mixed in with Latin ones
 MIXED = ["Central", "Airport", "सेंट्रल", "சென்ட்ரல்", "central station", "sentral", "विमान", "பழைய கோட்டை"] * 8
@@ -24,6 +24,12 @@ def test_languages():
     assert STT_LANGUAGE["en"] == "en-IN" and STT_LANGUAGE["hi"] == "hi" and STT_LANGUAGE["ta"] == "ta"
     assert BRAIN_LANGUAGE["thanglish"] == "ta"  # Tamil script comes back, so the Tamil pack reads it
     assert SPEAKS == {"en"}  # Deepgram has no Hindi or Tamil voice
+
+
+def test_who_has_a_voice():
+    assert speaks("en") and speaks("en", "gemini")
+    assert not speaks("hi") and not speaks("ta") and not speaks("hinglish")  # brain alone: the browser voice reads them
+    assert speaks("hi", "gemini") and speaks("hinglish", "gemini") and speaks("ta", "gemini")  # Gemini's voice covers them
 
 
 if __name__ == "__main__":

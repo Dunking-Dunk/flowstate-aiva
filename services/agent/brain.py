@@ -39,6 +39,39 @@ class Brain:
             return None
 
 
+async def understood(http: aiohttp.ClientSession, text: str, lang: str, pack: str) -> bool:
+    """Did the rules find anything in this sentence? On any doubt (an error, a timeout) say yes, so the brain answers as always."""
+    try:
+        async with http.post(
+            f"{ENGINE_URL}/api/agent/understand",
+            json={"text": text[:500], "lang": lang, "pack": pack},
+            headers={"Authorization": f"Bearer {_secret()}"},
+            timeout=aiohttp.ClientTimeout(total=2),
+        ) as r:
+            if r.status != 200:
+                return True
+            return bool((await r.json()).get("understood", True))
+    except Exception:
+        return True
+
+
+async def log_chat(http: aiohttp.ClientSession, session_id: str, lang: str, said: str, reply: str, confidence: float | None) -> None:
+    """Records a turn Gemini answered by itself, so the admin's Conversations page shows the whole chat."""
+    body = {"sessionId": session_id, "lang": lang, "said": said[:500], "reply": reply[:500]}
+    if confidence is not None:
+        body["confidence"] = confidence
+    try:
+        async with http.post(
+            f"{ENGINE_URL}/api/agent/chat-log",
+            json=body,
+            headers={"Authorization": f"Bearer {_secret()}"},
+            timeout=aiohttp.ClientTimeout(total=3),
+        ):
+            pass
+    except Exception as e:
+        log.warning("chat log failed: %s", e)
+
+
 async def fetch_keyterms(http: aiohttp.ClientSession, pack: str) -> list[str]:
     """The names customers say in this pack (stations, TVs, spellings added in the admin), to help the recogniser."""
     try:

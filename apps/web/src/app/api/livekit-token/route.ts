@@ -47,7 +47,8 @@ export async function POST(req: Request) {
   }
 
   // One place decides whether live voice can run: keys, the setting, and a worker that has reported in.
-  const agent = resolveModes(process.env, config, liveRuntime()).capabilities.agent;
+  const modes = resolveModes(process.env, config, liveRuntime());
+  const agent = modes.capabilities.agent;
   if (agent.status !== "ok") {
     const reason = { key_not_set: "key_not_set", disabled: "disabled", unavailable: "agent_not_running", ok: "ok" }[agent.status];
     return NextResponse.json({ error: reason }, { status: 503 });
@@ -65,7 +66,8 @@ export async function POST(req: Request) {
     // Closes the room soon after the customer leaves, which ends the agent's job and its billing.
     emptyTimeout: 30,
     departureTimeout: 20,
-    agents: [new RoomAgentDispatch({ agentName: AGENT_NAME, metadata: JSON.stringify({ sessionId, lang, pack }) })],
+    // mode: "gemini" lets Gemini answer what the rules do not understand (under guardrails); "brain" is the brain alone.
+    agents: [new RoomAgentDispatch({ agentName: AGENT_NAME, metadata: JSON.stringify({ sessionId, lang, pack, mode: modes.capabilities.chat.status === "ok" ? "gemini" : "brain" }) })],
   });
 
   return NextResponse.json({ url: LIVEKIT_URL.trim(), token: await token.toJwt(), room });

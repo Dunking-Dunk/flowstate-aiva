@@ -15,6 +15,7 @@ const FEATURES: [CapabilityName, string, string][] = [
   ["tts", "Voice out", "Speaking the answer"],
   ["nlu", "Language model", "Reads sentences the rules cannot"],
   ["avatar", "Avatar", "The face on screen"],
+  ["chat", "Open conversation", "Gemini answers what the rules do not understand"],
 ];
 const STATUS: Record<CapabilityStatus, { text: string; tone: "blue" | "plain" | "soft" }> = {
   ok: { text: "On", tone: "blue" },

@@ -10,17 +10,23 @@ const repoConfig = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../../../
 const SECRET = "lk-secret-for-tests-0123456789abcdef";
 const KEYS = { LIVEKIT_URL: "wss://example.livekit.cloud", LIVEKIT_API_KEY: "APItestkey", LIVEKIT_API_SECRET: SECRET, DEEPGRAM_API_KEY: "dg-test" };
 
-const writeConfig = (agent: boolean | "auto") =>
-  fs.writeFileSync(configFile, JSON.stringify({ ...repoConfig, modules: { ...repoConfig.modules, "agent.livekit": { enabled: agent } } }));
+const writeConfig = (agent: boolean | "auto", gemini = false) =>
+  fs.writeFileSync(
+    configFile,
+    JSON.stringify({ ...repoConfig, modules: { ...repoConfig.modules, "agent.livekit": { enabled: agent }, "agent.gemini": { enabled: gemini } } }),
+  );
+const GEMINI = { LLM_PROVIDER: "gemini", LLM_API_KEY: "gm-secret-for-tests", LLM_MODEL: "gemini-test" };
 
-async function boot(env: Record<string, string> = KEYS, agent: boolean | "auto" = "auto") {
-  for (const k of ["LIVEKIT_URL", "LIVEKIT_API_KEY", "LIVEKIT_API_SECRET", "DEEPGRAM_API_KEY", "SARVAM_API_KEY", "TOKEN_RATE_PER_MIN"]) delete process.env[k];
+async function boot(env: Record<string, string> = KEYS, agent: boolean | "auto" = "auto", gemini = false) {
+  for (const k of ["LIVEKIT_URL", "LIVEKIT_API_KEY", "LIVEKIT_API_SECRET", "DEEPGRAM_API_KEY", "SARVAM_API_KEY", "TOKEN_RATE_PER_MIN", "LLM_PROVIDER", "LLM_API_KEY", "LLM_MODEL"]) delete process.env[k];
   Object.assign(process.env, env, { DATA_DIR: dir, TENANT_CONFIG: configFile });
-  writeConfig(agent);
+  writeConfig(agent, gemini);
   for (const k of ["__aivaPlatform", "__aivaBus", "__aivaTokenLimiter", "__aivaAgentBeat"]) delete (globalThis as Record<string, unknown>)[k];
   vi.resetModules();
   const beat = (await import("@/app/api/agent/heartbeat/route")).POST;
   const context = (await import("@/app/api/agent/context/route")).GET;
+  const understandRoute = (await import("@/app/api/agent/understand/route")).POST;
+  const chatLog = (await import("@/app/api/agent/chat-log/route")).POST;
   const token = (await import("@/app/api/livekit-token/route")).POST;
   const packs = await import("@/core/packData");
   const health = (await import("@/app/api/health/route")).GET;
@@ -30,7 +36,7 @@ async function boot(env: Record<string, string> = KEYS, agent: boolean | "auto" 
   const getToken = (body: unknown = { sessionId: "s_abc12345", lang: "en" }, ip = "1.1.1.1") =>
     token(post("/api/livekit-token", body, { "x-forwarded-for": ip }));
   const agentIsUp = () => beat(post("/api/agent/heartbeat", { rooms: 0, version: "t" }, bearer()));
-  return { beat, context, token, packs, health, bearer, post, getToken, agentIsUp };
+  return { beat, context, token, packs, health, bearer, post, getToken, agentIsUp, understandRoute, chatLog };
 }
 
 const claims = (jwt: string) => JSON.parse(Buffer.from(jwt.split(".")[1], "base64url").toString("utf8"));
@@ -129,7 +135,7 @@ describe("the room token", () => {
     expect(c.video.roomAdmin).toBeFalsy();
     const dispatch = c.roomConfig.agents[0];
     expect(dispatch.agentName).toBe("aiva");
-    expect(JSON.parse(dispatch.metadata)).toEqual({ sessionId: "s_abc12345", lang: "hinglish", pack: "ticketing" });
+    expect(JSON.parse(dispatch.metadata)).toEqual({ sessionId: "s_abc12345", lang: "hinglish", pack: "ticketing", mode: "brain" });
     expect(c.roomConfig).toMatchObject({ emptyTimeout: 30, departureTimeout: 20 });
   });
 
@@ -170,5 +176,94 @@ describe("the room token", () => {
     for (let i = 0; i < 3; i++) expect((await a.getToken(undefined, "4.4.4.4")).status).toBe(200);
     expect((await a.getToken(undefined, "4.4.4.4")).status).toBe(429);
     expect((await a.getToken(undefined, "5.5.5.5")).status).toBe(200);
+  });
+});
+
+describe("open conversation (Gemini) is a separate, guarded switch", () => {
+  const modeOf = async (a: Awaited<ReturnType<typeof boot>>) => {
+    await a.agentIsUp();
+    return JSON.parse(claims((await (await a.getToken()).json()).token).roomConfig.agents[0].metadata).mode;
+  };
+
+  it("is off by default, even with a Gemini key: the brain alone answers", async () => {
+    expect(await modeOf(await boot({ ...KEYS, ...GEMINI }))).toBe("brain");
+  });
+
+  it("is on only when the switch is on, the key is Gemini's, and the live agent is up", async () => {
+    expect(await modeOf(await boot({ ...KEYS, ...GEMINI }, "auto", true))).toBe("gemini");
+    expect(await modeOf(await boot({ ...KEYS, ...GEMINI, LLM_PROVIDER: "openai" }, "auto", true))).toBe("brain"); // not a Gemini key
+    expect(await modeOf(await boot(KEYS, "auto", true))).toBe("brain"); // no key
+    // Gemini on while live voice is off is not a valid configuration (the module depends on live voice), so it is refused
+    // outright rather than quietly ignored; the admin editor refuses to save it with a reason.
+    const off = await boot({ ...KEYS, ...GEMINI }, false, true);
+    await off.agentIsUp();
+    expect((await off.getToken()).status).toBe(500);
+  });
+
+  it("shows in the status, without the key", async () => {
+    const a = await boot({ ...KEYS, ...GEMINI }, "auto", true);
+    await a.agentIsUp();
+    const body = await (await a.health()).json();
+    expect(body.capabilities.chat).toEqual({ status: "ok", using: "Gemini talks, the brain answers" });
+    expect(body.capabilities.tts.using).toMatch(/Gemini/);
+    expect(JSON.stringify(body)).not.toContain("gm-secret");
+  });
+});
+
+describe("the agent asks whether the rules understood", () => {
+  const ask = (a: Awaited<ReturnType<typeof boot>>, body: unknown, bearer = true) =>
+    a.understandRoute(a.post("/api/agent/understand", body, bearer ? a.bearer() : {}));
+
+  it("needs the LiveKit secret", async () => {
+    const a = await boot();
+    expect((await ask(a, { text: "hello", lang: "en", pack: "ticketing" }, false)).status).toBe(401);
+  });
+
+  it("yes for details, intents and small talk; no for anything else; and it changes nothing", async () => {
+    const a = await boot();
+    const says = async (text: string, lang = "en") => (await (await ask(a, { text, lang, pack: "ticketing" })).json()).understood;
+    expect(await says("two tickets to Central")).toBe(true);
+    expect(await says("hello")).toBe(true);
+    expect(await says("yes please")).toBe(true);
+    expect(await says("I want to talk to the staff")).toBe(true);
+    expect(await says("Central tak do ticket", "hinglish")).toBe(true);
+    expect(await says("is the airport station very far from the city centre")).toBe(true); // it names a station
+    expect(await says("do you sell umbrellas and where is the washroom")).toBe(false);
+    expect(await says("purple monkey dishwasher")).toBe(false);
+  });
+
+  it("refuses bad input", async () => {
+    const a = await boot();
+    expect((await ask(a, { text: "", lang: "en", pack: "ticketing" })).status).toBe(400);
+    expect((await ask(a, { text: "hi", lang: "klingon", pack: "ticketing" })).status).toBe(400);
+    expect((await ask(a, { text: "hi", lang: "en", pack: "../etc" })).status).toBe(400);
+  });
+});
+
+describe("chats the conversation model answered are logged for the admin", () => {
+  const conversations = path.join(dir, "conversations.jsonl");
+  beforeEach(() => fs.rmSync(conversations, { force: true }));
+
+  it("needs the secret, hides numbers and emails, and appears in the Conversations data", async () => {
+    const a = await boot();
+    const body = { sessionId: "s_chat1234", lang: "en", said: "my mail is a@b.co", reply: "Nice to meet you." };
+    expect((await a.chatLog(a.post("/api/agent/chat-log", body))).status).toBe(401);
+    expect((await a.chatLog(a.post("/api/agent/chat-log", body, a.bearer()))).status).toBe(200);
+    const saved = fs.readFileSync(conversations, "utf8");
+    expect(saved).toContain("agent.chat");
+    expect(saved).toContain("[email]");
+    expect(saved).not.toContain("a@b.co");
+  });
+
+  it("is not written when saving conversations is off", async () => {
+    const a = await boot();
+    fs.writeFileSync(configFile, JSON.stringify({ ...repoConfig, saveConversations: false }));
+    await a.chatLog(a.post("/api/agent/chat-log", { sessionId: "s_chat1234", lang: "en", said: "hi", reply: "hello" }, a.bearer()));
+    expect(fs.existsSync(conversations)).toBe(false);
+  });
+
+  it("refuses a bad session id", async () => {
+    const a = await boot();
+    expect((await a.chatLog(a.post("/api/agent/chat-log", { sessionId: "../x", lang: "en", said: "a", reply: "b" }, a.bearer()))).status).toBe(400);
   });
 });

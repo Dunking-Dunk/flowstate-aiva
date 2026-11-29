@@ -12,7 +12,7 @@ export type CapabilityStatus =
   | "disabled" // switched off, or not asked for
   | "unavailable"; // keys set, but the feature is not built or not reachable
 
-export type CapabilityName = "agent" | "stt" | "tts" | "nlu" | "avatar";
+export type CapabilityName = "agent" | "stt" | "tts" | "nlu" | "avatar" | "chat";
 
 export interface Capability {
   status: CapabilityStatus;
@@ -51,6 +51,7 @@ const NAMES: Record<CapabilityName, string> = {
   tts: "Voice out",
   nlu: "Language model",
   avatar: "Avatar video",
+  chat: "Open conversation",
 };
 
 // Compose passes empty strings for unset keys, so blank counts as not set.
@@ -76,6 +77,10 @@ export function resolveModes(env: Env, config: AppConfig, runtime: Runtime = RUN
     runtime.agentReachable,
   );
   const live = agent === "ok";
+  // Open conversation: Gemini answers what the rules do not understand (small talk, questions about the place), under guardrails,
+  // and gives Hindi and Tamil a voice. Needs the live agent, a Gemini key, and the switch on (it is off until someone turns it on).
+  const geminiKey = hasAll(env, "llm") && ["gemini", "google"].includes((env.LLM_PROVIDER ?? "").trim().toLowerCase());
+  const chat = status(toggle(config, "agent.gemini"), geminiKey, hasAny(env, "llm"), live && runtime.agentReachable);
   const nlu = status(toggle(config, "nlu.llm"), hasAll(env, "llm"), hasAny(env, "llm"), runtime.llmWired);
   // The vendor avatar rides on the live voice session, so it cannot run without it.
   const avatar = status(
@@ -92,10 +97,12 @@ export function resolveModes(env: Env, config: AppConfig, runtime: Runtime = RUN
     tts: { status: agent, using: live ? (voice === "Deepgram" ? "Deepgram (English), browser voice for the rest" : (voice ?? "agent")) : "browser voice" },
     nlu: { status: nlu, using: nlu === "ok" ? "rules, then language model" : "rules" },
     avatar: { status: avatar, using: avatar === "ok" ? "vendor avatar" : "drawn avatar" },
+    chat: { status: chat, using: chat === "ok" ? "Gemini talks, the brain answers" : "the brain only" },
   };
+  if (chat === "ok") capabilities.tts.using = "Deepgram (English), Gemini (Hindi, Tamil)";
 
   // Speech in and out follow the agent, so one notice covers all three.
-  const notices = (["agent", "nlu", "avatar"] as const).flatMap((name) => {
+  const notices = (["agent", "nlu", "avatar", "chat"] as const).flatMap((name) => {
     const c = capabilities[name];
     if (c.status === "key_not_set") return [`${NAMES[name]}: key not set. Using ${c.using}.`];
     if (c.status === "unavailable") return [`${NAMES[name]}: keys set but not available. Using ${c.using}.`];

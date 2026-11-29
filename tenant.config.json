@@ -22,6 +22,7 @@
     "tts.sarvam": { "enabled": false },
     "nlu.llm": { "enabled": "auto" },
     "agent.livekit": { "enabled": "auto" },
+    "agent.gemini": { "enabled": false },
     "avatar.vendor": { "enabled": "auto" }
   }
 }
