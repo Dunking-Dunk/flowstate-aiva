@@ -3,7 +3,8 @@
  "network": {
   "operator": "Chennai Metro Rail Limited",
   "fare_table_updated": "2026-10-09",
-  "timetable_effective": "2026-11-24"
+  "timetable_effective": "2026-11-24",
+  "upcoming_note": "Not open yet: names and lines only, from Wikipedia (2026-11-29). No fares, no timetable, no opening dates."
  },
  "lines": {
   "blue": {
@@ -3909,6 +3910,811 @@
     "hi": "वाशरमनपेट रेलवे स्टेशन"
    },
    "verified": true
+  }
+ ],
+ "upcoming": [
+  {
+   "id": "x-lighthouse",
+   "name": "Lighthouse",
+   "lines": [
+    "yellow"
+   ],
+   "aliases": [
+    "light house"
+   ]
+  },
+  {
+   "id": "x-kutchery-road",
+   "name": "Kutchery Road",
+   "lines": [
+    "yellow"
+   ],
+   "aliases": []
+  },
+  {
+   "id": "x-thirumayilai",
+   "name": "Thirumayilai",
+   "lines": [
+    "yellow",
+    "purple"
+   ],
+   "aliases": [
+    "mylapore"
+   ]
+  },
+  {
+   "id": "x-alwarpet",
+   "name": "Alwarpet",
+   "lines": [
+    "yellow"
+   ],
+   "aliases": []
+  },
+  {
+   "id": "x-bharathidasan-road",
+   "name": "Bharathidasan Road",
+   "lines": [
+    "yellow"
+   ],
+   "aliases": []
+  },
+  {
+   "id": "x-boat-club",
+   "name": "Boat Club",
+   "lines": [
+    "yellow"
+   ],
+   "aliases": []
+  },
+  {
+   "id": "x-panagal-park",
+   "name": "Panagal Park",
+   "lines": [
+    "yellow"
+   ],
+   "aliases": []
+  },
+  {
+   "id": "x-kodambakkam",
+   "name": "Kodambakkam",
+   "lines": [
+    "yellow"
+   ],
+   "aliases": []
+  },
+  {
+   "id": "x-kodambakkam-powerhouse",
+   "name": "Kodambakkam Powerhouse",
+   "lines": [
+    "yellow"
+   ],
+   "aliases": []
+  },
+  {
+   "id": "x-saligramam",
+   "name": "Saligramam",
+   "lines": [
+    "yellow"
+   ],
+   "aliases": []
+  },
+  {
+   "id": "x-virugambakkam-south",
+   "name": "Virugambakkam South",
+   "lines": [
+    "yellow"
+   ],
+   "aliases": []
+  },
+  {
+   "id": "x-alwarthirunagar",
+   "name": "Alwarthirunagar",
+   "lines": [
+    "yellow",
+    "red"
+   ],
+   "aliases": []
+  },
+  {
+   "id": "x-valasaravakkam",
+   "name": "Valasaravakkam",
+   "lines": [
+    "yellow",
+    "red"
+   ],
+   "aliases": []
+  },
+  {
+   "id": "x-karambakkam",
+   "name": "Karambakkam",
+   "lines": [
+    "yellow",
+    "red"
+   ],
+   "aliases": []
+  },
+  {
+   "id": "x-alapakkam",
+   "name": "Alapakkam",
+   "lines": [
+    "yellow",
+    "red"
+   ],
+   "aliases": [
+    "alapakkam junction"
+   ]
+  },
+  {
+   "id": "x-madhavaram-milk-colony",
+   "name": "Madhavaram Milk Colony",
+   "lines": [
+    "purple",
+    "red"
+   ],
+   "aliases": [
+    "madhavaram"
+   ]
+  },
+  {
+   "id": "x-madhavaram-high-road",
+   "name": "Madhavaram High Road",
+   "lines": [
+    "purple"
+   ],
+   "aliases": []
+  },
+  {
+   "id": "x-moolakadai",
+   "name": "Moolakadai",
+   "lines": [
+    "purple"
+   ],
+   "aliases": []
+  },
+  {
+   "id": "x-sembiyum",
+   "name": "Sembiyum",
+   "lines": [
+    "purple"
+   ],
+   "aliases": []
+  },
+  {
+   "id": "x-perambur-market",
+   "name": "Perambur Market",
+   "lines": [
+    "purple"
+   ],
+   "aliases": []
+  },
+  {
+   "id": "x-perambur",
+   "name": "Perambur",
+   "lines": [
+    "purple"
+   ],
+   "aliases": []
+  },
+  {
+   "id": "x-ayanavaram",
+   "name": "Ayanavaram",
+   "lines": [
+    "purple"
+   ],
+   "aliases": []
+  },
+  {
+   "id": "x-otteri",
+   "name": "Otteri",
+   "lines": [
+    "purple"
+   ],
+   "aliases": []
+  },
+  {
+   "id": "x-pattalam",
+   "name": "Pattalam",
+   "lines": [
+    "purple"
+   ],
+   "aliases": []
+  },
+  {
+   "id": "x-perambur-barracks-road",
+   "name": "Perambur Barracks Road",
+   "lines": [
+    "purple"
+   ],
+   "aliases": []
+  },
+  {
+   "id": "x-purasaiwakkam",
+   "name": "Purasaiwakkam",
+   "lines": [
+    "purple"
+   ],
+   "aliases": []
+  },
+  {
+   "id": "x-kellys",
+   "name": "Kellys",
+   "lines": [
+    "purple"
+   ],
+   "aliases": [
+    "kelly's",
+    "kellys junction"
+   ]
+  },
+  {
+   "id": "x-chetpet",
+   "name": "Chetpet",
+   "lines": [
+    "purple"
+   ],
+   "aliases": []
+  },
+  {
+   "id": "x-sterling-road",
+   "name": "Sterling Road",
+   "lines": [
+    "purple"
+   ],
+   "aliases": []
+  },
+  {
+   "id": "x-nungambakkam",
+   "name": "Nungambakkam",
+   "lines": [
+    "purple"
+   ],
+   "aliases": []
+  },
+  {
+   "id": "x-anna-flyover",
+   "name": "Anna Flyover",
+   "lines": [
+    "purple"
+   ],
+   "aliases": []
+  },
+  {
+   "id": "x-royapettah",
+   "name": "Royapettah",
+   "lines": [
+    "purple"
+   ],
+   "aliases": []
+  },
+  {
+   "id": "x-dr-radhakrishnan-salai",
+   "name": "Dr. Radhakrishnan Salai",
+   "lines": [
+    "purple"
+   ],
+   "aliases": []
+  },
+  {
+   "id": "x-mandaveli",
+   "name": "Mandaveli",
+   "lines": [
+    "purple"
+   ],
+   "aliases": [
+    "mandaiveli"
+   ]
+  },
+  {
+   "id": "x-greenways-road",
+   "name": "Greenways Road",
+   "lines": [
+    "purple"
+   ],
+   "aliases": []
+  },
+  {
+   "id": "x-adyar-junction",
+   "name": "Adyar Junction",
+   "lines": [
+    "purple"
+   ],
+   "aliases": []
+  },
+  {
+   "id": "x-adyar-depot",
+   "name": "Adyar Depot",
+   "lines": [
+    "purple"
+   ],
+   "aliases": []
+  },
+  {
+   "id": "x-indira-nagar",
+   "name": "Indira Nagar",
+   "lines": [
+    "purple"
+   ],
+   "aliases": [
+    "indira-nagar",
+    "indiranagar"
+   ]
+  },
+  {
+   "id": "x-thiruvanmiyur",
+   "name": "Thiruvanmiyur",
+   "lines": [
+    "purple"
+   ],
+   "aliases": []
+  },
+  {
+   "id": "x-tharamani",
+   "name": "Tharamani",
+   "lines": [
+    "purple"
+   ],
+   "aliases": [
+    "taramani"
+   ]
+  },
+  {
+   "id": "x-nehru-nagar",
+   "name": "Nehru Nagar",
+   "lines": [
+    "purple"
+   ],
+   "aliases": []
+  },
+  {
+   "id": "x-kandanchavadi",
+   "name": "Kandanchavadi",
+   "lines": [
+    "purple"
+   ],
+   "aliases": []
+  },
+  {
+   "id": "x-perungudi",
+   "name": "Perungudi",
+   "lines": [
+    "purple"
+   ],
+   "aliases": []
+  },
+  {
+   "id": "x-thoraipakkam",
+   "name": "Thoraipakkam",
+   "lines": [
+    "purple"
+   ],
+   "aliases": []
+  },
+  {
+   "id": "x-mettukuppam",
+   "name": "Mettukuppam",
+   "lines": [
+    "purple"
+   ],
+   "aliases": []
+  },
+  {
+   "id": "x-ptc-colony",
+   "name": "PTC Colony",
+   "lines": [
+    "purple"
+   ],
+   "aliases": []
+  },
+  {
+   "id": "x-okkiyampet",
+   "name": "Okkiyampet",
+   "lines": [
+    "purple"
+   ],
+   "aliases": [
+    "okkiyam pettai"
+   ]
+  },
+  {
+   "id": "x-karapakkam",
+   "name": "Karapakkam",
+   "lines": [
+    "purple"
+   ],
+   "aliases": []
+  },
+  {
+   "id": "x-okkiyam-thoraipakkam",
+   "name": "Okkiyam Thoraipakkam",
+   "lines": [
+    "purple"
+   ],
+   "aliases": []
+  },
+  {
+   "id": "x-sholinganallur",
+   "name": "Sholinganallur",
+   "lines": [
+    "purple",
+    "red"
+   ],
+   "aliases": []
+  },
+  {
+   "id": "x-sholinganallur-lake-i",
+   "name": "Sholinganallur Lake I",
+   "lines": [
+    "purple"
+   ],
+   "aliases": [
+    "sholinganallur lake 1"
+   ]
+  },
+  {
+   "id": "x-sholinganallur-lake-ii",
+   "name": "Sholinganallur Lake II",
+   "lines": [
+    "purple"
+   ],
+   "aliases": [
+    "sholinganallur lake 2"
+   ]
+  },
+  {
+   "id": "x-semmancheri-depot",
+   "name": "Semmancheri Depot",
+   "lines": [
+    "purple"
+   ],
+   "aliases": []
+  },
+  {
+   "id": "x-semmancheri-i",
+   "name": "Semmancheri I",
+   "lines": [
+    "purple"
+   ],
+   "aliases": [
+    "semmancheri 1"
+   ]
+  },
+  {
+   "id": "x-semmancheri-ii",
+   "name": "Semmancheri II",
+   "lines": [
+    "purple"
+   ],
+   "aliases": [
+    "semmancheri 2"
+   ]
+  },
+  {
+   "id": "x-gandhi-nagar",
+   "name": "Gandhi Nagar",
+   "lines": [
+    "purple"
+   ],
+   "aliases": []
+  },
+  {
+   "id": "x-navallur",
+   "name": "Navallur",
+   "lines": [
+    "purple"
+   ],
+   "aliases": []
+  },
+  {
+   "id": "x-siruseri",
+   "name": "Siruseri",
+   "lines": [
+    "purple"
+   ],
+   "aliases": []
+  },
+  {
+   "id": "x-sipcot-1",
+   "name": "SIPCOT 1",
+   "lines": [
+    "purple"
+   ],
+   "aliases": []
+  },
+  {
+   "id": "x-sipcot-2",
+   "name": "SIPCOT 2",
+   "lines": [
+    "purple"
+   ],
+   "aliases": []
+  },
+  {
+   "id": "x-madhavaram-depot",
+   "name": "Madhavaram Depot",
+   "lines": [
+    "red"
+   ],
+   "aliases": []
+  },
+  {
+   "id": "x-assisi-nagar",
+   "name": "Assisi Nagar",
+   "lines": [
+    "red"
+   ],
+   "aliases": []
+  },
+  {
+   "id": "x-manjambakkam",
+   "name": "Manjambakkam",
+   "lines": [
+    "red"
+   ],
+   "aliases": []
+  },
+  {
+   "id": "x-velmurugan-nagar",
+   "name": "Velmurugan Nagar",
+   "lines": [
+    "red"
+   ],
+   "aliases": []
+  },
+  {
+   "id": "x-madhavaram-bus-terminus",
+   "name": "Madhavaram Bus Terminus",
+   "lines": [
+    "red"
+   ],
+   "aliases": []
+  },
+  {
+   "id": "x-shastri-nagar",
+   "name": "Shastri Nagar",
+   "lines": [
+    "red"
+   ],
+   "aliases": [
+    "sastri nagar"
+   ]
+  },
+  {
+   "id": "x-retteri-junction",
+   "name": "Retteri Junction",
+   "lines": [
+    "red"
+   ],
+   "aliases": []
+  },
+  {
+   "id": "x-kolathur-junction",
+   "name": "Kolathur Junction",
+   "lines": [
+    "red"
+   ],
+   "aliases": []
+  },
+  {
+   "id": "x-srinivasa-nagar",
+   "name": "Srinivasa Nagar",
+   "lines": [
+    "red"
+   ],
+   "aliases": []
+  },
+  {
+   "id": "x-villivakkam",
+   "name": "Villivakkam",
+   "lines": [
+    "red"
+   ],
+   "aliases": [
+    "villivakam"
+   ]
+  },
+  {
+   "id": "x-villivakkam-bus-terminus",
+   "name": "Villivakkam Bus Terminus",
+   "lines": [
+    "red"
+   ],
+   "aliases": []
+  },
+  {
+   "id": "x-villivakkam-cth-road",
+   "name": "Villivakkam CTH Road",
+   "lines": [
+    "red"
+   ],
+   "aliases": []
+  },
+  {
+   "id": "x-anna-nagar-west",
+   "name": "Anna Nagar West",
+   "lines": [
+    "red"
+   ],
+   "aliases": []
+  },
+  {
+   "id": "x-anna-nagar-kv",
+   "name": "Anna Nagar KV",
+   "lines": [
+    "red"
+   ],
+   "aliases": []
+  },
+  {
+   "id": "x-koyambedu-market",
+   "name": "Koyambedu Market",
+   "lines": [
+    "red"
+   ],
+   "aliases": []
+  },
+  {
+   "id": "x-natesan-nagar",
+   "name": "Natesan Nagar",
+   "lines": [
+    "red"
+   ],
+   "aliases": []
+  },
+  {
+   "id": "x-virugambakkam",
+   "name": "Virugambakkam",
+   "lines": [
+    "red"
+   ],
+   "aliases": []
+  },
+  {
+   "id": "x-mugalivakkam",
+   "name": "Mugalivakkam",
+   "lines": [
+    "red"
+   ],
+   "aliases": []
+  },
+  {
+   "id": "x-ramapuram",
+   "name": "Ramapuram",
+   "lines": [
+    "red"
+   ],
+   "aliases": []
+  },
+  {
+   "id": "x-manapakkam",
+   "name": "Manapakkam",
+   "lines": [
+    "red"
+   ],
+   "aliases": []
+  },
+  {
+   "id": "x-chennai-trade-centre",
+   "name": "Chennai Trade Centre",
+   "lines": [
+    "red"
+   ],
+   "aliases": []
+  },
+  {
+   "id": "x-butt-road",
+   "name": "Butt Road",
+   "lines": [
+    "red"
+   ],
+   "aliases": []
+  },
+  {
+   "id": "x-adambakkam",
+   "name": "Adambakkam",
+   "lines": [
+    "red"
+   ],
+   "aliases": []
+  },
+  {
+   "id": "x-vanuvampet",
+   "name": "Vanuvampet",
+   "lines": [
+    "red"
+   ],
+   "aliases": []
+  },
+  {
+   "id": "x-ullagaram",
+   "name": "Ullagaram",
+   "lines": [
+    "red"
+   ],
+   "aliases": []
+  },
+  {
+   "id": "x-madipakkam",
+   "name": "Madipakkam",
+   "lines": [
+    "red"
+   ],
+   "aliases": []
+  },
+  {
+   "id": "x-kilkattalai",
+   "name": "Kilkattalai",
+   "lines": [
+    "red"
+   ],
+   "aliases": []
+  },
+  {
+   "id": "x-echangadu",
+   "name": "Echangadu",
+   "lines": [
+    "red"
+   ],
+   "aliases": []
+  },
+  {
+   "id": "x-kovilambakkam",
+   "name": "Kovilambakkam",
+   "lines": [
+    "red"
+   ],
+   "aliases": []
+  },
+  {
+   "id": "x-vellakkal",
+   "name": "Vellakkal",
+   "lines": [
+    "red"
+   ],
+   "aliases": []
+  },
+  {
+   "id": "x-medavakkam-i",
+   "name": "Medavakkam I",
+   "lines": [
+    "red"
+   ],
+   "aliases": [
+    "medavakkam 1"
+   ]
+  },
+  {
+   "id": "x-medavakkam-ii",
+   "name": "Medavakkam II",
+   "lines": [
+    "red"
+   ],
+   "aliases": [
+    "medavakkam 2"
+   ]
+  },
+  {
+   "id": "x-perumbakkam",
+   "name": "Perumbakkam",
+   "lines": [
+    "red"
+   ],
+   "aliases": []
+  },
+  {
+   "id": "x-classical-tamil-institute",
+   "name": "Classical Tamil Institute",
+   "lines": [
+    "red"
+   ],
+   "aliases": []
+  },
+  {
+   "id": "x-elcot",
+   "name": "Elcot",
+   "lines": [
+    "red"
+   ],
+   "aliases": []
   }
  ]
 }

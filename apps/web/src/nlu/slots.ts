@@ -28,6 +28,8 @@ const ValueSchema = z.object({
   /** The name to show in another language, by language code ("hi", "hinglish"). Falls back to `label`. */
   names: z.record(z.string(), z.string()).optional(),
   aliases: z.array(z.string()).default([]),
+  /** Understood but not available (a station still being built): the kiosk says so and never takes it as an answer. */
+  closed: z.boolean().optional(),
   /** Lower this when the alias is also an ordinary word ("kal" means both yesterday and tomorrow). */
   confidence: z.number().min(0).max(1).optional(),
 });

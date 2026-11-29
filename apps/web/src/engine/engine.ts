@@ -210,13 +210,14 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
   });
 
   /** Save the session and answer. */
+  let closedLabel: string | undefined; // set when the customer named a station that is not open yet: the answer starts by saying so
   const finish = async (reply: string, remember = true): Promise<TurnResult> => {
     // "Repeat" and the end of a staff call say the last real answer, not the reprompt or the staff line.
     if (remember) b.lastReply = reply;
     if (!input.system) s.lastActivity = now();
     s.meta = { ...s.meta, brain: b };
     await ports.sessions.set(s);
-    return result(reply, view());
+    return result(closedLabel && hasReply(replies, "not_open") ? `${say("not_open", { label: closedLabel })} ${reply}` : reply, view());
   };
 
   /** End the session now: wipe its data and say goodbye (or greet the next customer). */
@@ -288,7 +289,7 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
     const spec = specs.slots[slot];
     if (!spec) return [];
     if (spec.type === "entity" || spec.type === "choice") {
-      return spec.values.slice(0, 3).map((v) => ({ id: v.id, label: plainValue(spec, v.id, lang) }));
+      return spec.values.filter((v) => !v.closed).slice(0, 3).map((v) => ({ id: v.id, label: plainValue(spec, v.id, lang) }));
     }
     const list = spec.options ?? (spec.type === "count" ? [1, 2, 3, 4] : spec.type === "number" ? spec.allowed?.slice(0, 3) : undefined) ?? [];
     return list.map((n) => ({ id: String(n), label: displayValue(spec, n, lang) }));
@@ -576,6 +577,20 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
     }
   }
 
+  // A value marked `closed` (a station still being built) is understood but never taken as an answer: the kiosk says it is not open yet.
+  if (u && !input.partial) {
+    const closedUpdate = (up: SlotUpdate) => {
+      const spec = specs.slots[up.slot];
+      return !!spec && (spec.type === "entity" || spec.type === "choice") && spec.values.some((v) => v.id === up.value && v.closed);
+    };
+    const open = u.updates.filter((up) => !closedUpdate(up));
+    if (open.length !== u.updates.length) {
+      const hit = u.updates.find(closedUpdate)!;
+      closedLabel = plainValue(specs.slots[hit.slot], hit.value, lang);
+      u = { ...u, updates: open.map((up) => ({ ...up, ambiguousWith: up.ambiguousWith?.filter((v) => v !== hit.value) })) };
+    }
+  }
+
   const tap = input.tap;
   const button = tap?.kind === "button" ? tap.value : "";
   const intents = u?.intents.intents ?? [];
@@ -624,6 +639,18 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
     return finish(b.lastReply ?? say("greet"));
   }
   if (b.staff) return finish(say("staff"), false);
+
+  // Only a closed value was said: tell them it is not open yet, then ask the question again. Not a miss, nothing is changed.
+  if (closedLabel && u && u.updates.length === 0 && !tap && hasReply(replies, "not_open")) {
+    if (s.state === "IDLE") go("START");
+    const missing = missingRequired(flow.slots, s.slots);
+    if (s.state === "DISCOVER" && missing[0]) b.expecting = missing[0];
+    const again =
+      missing[0] && hasReply(replies, `ask_${missing[0]}`)
+        ? say(`ask_${missing[0]}`)
+        : (b.lastReply?.trim().split(/(?<=[.!?।])\s+/).pop() ?? say("greet"));
+    return finish(again); // finish puts "not open yet" in front
+  }
 
   // The customer taps a detail chip to change it (before paying).
   if (tap?.kind === "chip" && PRE_PAY.includes(s.state)) {

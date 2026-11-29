@@ -43,7 +43,15 @@ def main():
     flow["id"] = "chennai-metro"
     save("flow.json", flow)
     save("upsell.json", load("upsell.json"))
-    save("replies.json", load("replies.json"))
+    replies = load("replies.json")
+    replies["not_open"] = {
+        "en": "{label} is not open yet.",
+        "hi": "{label} अभी खुला नहीं है।",
+        "hinglish": "{label} abhi khula nahi hai.",
+        "ta": "{label} இன்னும் திறக்கப்படவில்லை.",
+        "thanglish": "{label} innum thirakkala.",
+    }
+    save("replies.json", replies)
 
     slots = load("slots.json")
     slots["pack"] = "chennai-metro"
@@ -61,6 +69,17 @@ def main():
             "names": {"hi": st["hi"], "ta": st["ta"]},
             "aliases": sorted(a for a in aliases if a and a.lower() != st["name"].lower()),
         })
+    # Stations still being built: understood by name, never taken as a destination (the engine says "not open yet"). No fares.
+    for up in metro.get("upcoming", []):
+        aliases = set()
+        for name in [up["name"], *up["aliases"]]:
+            aliases |= variants(name)
+        values.append({
+            "id": up["id"],
+            "label": up["name"],
+            "closed": True,
+            "aliases": sorted(a for a in aliases if a and a.lower() != up["name"].lower()),
+        })
     slots["slots"]["destination"]["values"] = values
     save("slots.json", slots)
 
@@ -75,7 +94,7 @@ def main():
             {"id": "addon_return", "label": "Make it a return", "price": 10, "attrs": {"kind": "addon", "fare": "od", "fareMultiplier": 1}},
         ],
     })
-    print(f"wrote {DST}: {len(values)} stations")
+    print(f"wrote {DST}: {len(values)} stations ({len(metro.get('upcoming', []))} not open yet)")
 
 
 if __name__ == "__main__":

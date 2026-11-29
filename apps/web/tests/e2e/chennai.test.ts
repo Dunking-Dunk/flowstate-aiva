@@ -41,6 +41,31 @@ describe("Chennai Metro pack: real stations, official fares", () => {
     expect(understood).toBe(50);
   }, 30_000); // 50 turns in a row: slower than the default limit when the whole suite runs at once
 
+  it("knows the stations still being built, says they are not open yet, and never sells a ticket to one", async () => {
+    const turn = await boot("central");
+    const upcoming: { id: string; name: string }[] = dataset.upcoming;
+    expect(upcoming.length).toBeGreaterThan(90);
+    let said = 0;
+    for (const st of upcoming) {
+      const r = await turn(`s_up_${st.id}`, `Two tickets to ${st.name}`);
+      const taken = r.view.chips.some((c) => c.slot === "destination" && c.value === st.name);
+      if (!taken && /not open yet/i.test(r.reply.text)) said++;
+      expect(r.view.cart).toHaveLength(0);
+    }
+    expect(said).toBe(upcoming.length); // every one: said plainly, none taken as a destination
+  }, 60_000);
+
+  it("asks for an open station afterwards and carries on, and offers closed ones as no tappable choice", async () => {
+    const turn = await boot("central");
+    const r1 = await turn("s_up2", "A ticket to Lighthouse");
+    expect(r1.reply.text).toMatch(/Lighthouse is not open yet\./);
+    expect(r1.reply.text).toMatch(/\?$/); // the question again, so the conversation goes on
+    const r2 = await turn("s_up2", "Guindy");
+    expect(r2.view.chips.some((c) => c.slot === "destination" && c.value === "Guindy")).toBe(true);
+    const t = await turn("s_up3", "Tickets to Thirumayilai", "ta");
+    expect(t.reply.text).toContain("இன்னும் திறக்கப்படவில்லை");
+  });
+
   it("prices a ticket with the official fare from the kiosk's station, per passenger, and a return as two", async () => {
     const turn = await boot("central");
     const r = await turn("s_fare1", "Two tickets to Egmore");
