@@ -310,6 +310,18 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
   };
 
   const showOptions = async (slot: string): Promise<TurnResult> => {
+    if (slot === "destination") {
+      // A store that lists its stations in the catalog shows them as cards to pick from, not three arbitrary ones.
+      const stations = await catalog.search({ filters: { pack: pack.id, kind: "station" }, limit: 60 });
+      if (stations.length) {
+        s.state = "BROWSE";
+        b.compare = undefined; b.compareCards = undefined; b.options = undefined; b.optionsFor = undefined; b.pending = undefined;
+        b.cards = stations.map((it): Card => ({ id: it.id, title: it.label, subtitle: it.attrs.subtitle ? String(it.attrs.subtitle) : undefined, price: it.price }));
+        b.expecting = slot;
+        events.push({ type: "recovery.options_shown", slot });
+        return finish(hasReply(replies, "stations_shown") ? say("stations_shown", { count: b.cards.length }) : say("options"));
+      }
+    }
     const list = optionsFor(slot);
     if (list.length === 0) return finish(say("sorry"));
     b.optionsFor = slot;

@@ -108,6 +108,8 @@ export const PlaceInputSchema = z.strictObject({
   names: z.record(z.string(), z.string().trim()).optional(),
   aliases: z.array(z.string().trim().min(1)).default([]),
   confidence: z.number().min(0).max(1).optional(),
+  /** Not open yet (a station still being built): understood, never sold. The admin does not set this; saving keeps it as it was. */
+  closed: z.boolean().optional(),
 });
 export type PlaceInput = z.infer<typeof PlaceInputSchema>;
 
@@ -183,6 +185,8 @@ export function savePlace(pack: PackId, slot: string, input: unknown): void {
   };
   if (Object.keys(clean.names ?? {}).length === 0) delete clean.names;
   const i = list.findIndex((v) => v.id === clean.id);
+  if (i >= 0 && list[i].closed) clean.closed = true; // a station that is not open yet stays so when its names are edited
+  else delete clean.closed;
   if (i >= 0) list[i] = clean;
   else list.push(clean);
   saveSlotsRaw(pack, raw);

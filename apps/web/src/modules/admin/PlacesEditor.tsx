@@ -13,6 +13,7 @@ interface Place {
   label: string;
   names?: Record<string, string>;
   aliases: string[];
+  closed?: boolean;
 }
 interface Group {
   slot: string;
@@ -147,6 +148,7 @@ export default function PlacesEditor({ pack, groups, edited }: { pack: string; g
                     <tr key={p.id}>
                       <td className="border-b border-[#E4E6EB] py-3 pr-4 align-top">
                         <span className="font-semibold">{p.label}</span>
+                        {p.closed && <span className="ml-2 rounded-md border border-[#111111] px-1.5 text-xs font-semibold uppercase">Not open yet</span>}
                         <span className="block font-mono text-xs text-[#5B6270]">{p.id}</span>
                       </td>
                       <td className="border-b border-[#E4E6EB] py-3 pr-4 align-top">{p.names?.hi ?? "-"}</td>

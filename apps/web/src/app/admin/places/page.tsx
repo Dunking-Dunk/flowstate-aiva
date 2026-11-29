@@ -1,10 +1,11 @@
+import { currentConfig } from "@/core/configStore";
 import { isPack, readPlaces } from "@/core/packData";
 import PlacesEditor from "@/modules/admin/PlacesEditor";
 import { Card, Empty, PackTabs, PageHeader } from "@/modules/admin/ui";
 
 export default async function PlacesPage({ searchParams }: { searchParams: Promise<{ pack?: string | string[] }> }) {
   const asked = (await searchParams).pack;
-  const pack = isPack(asked) ? asked : "ticketing";
+  const pack = isPack(asked) ? asked : currentConfig().config.activePack; // the store that is running
 
   let content;
   try {
