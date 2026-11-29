@@ -23,6 +23,69 @@ docker compose up --build
 Use **Chrome**. The microphone works only on `localhost` or HTTPS, and Chrome's speech recognition
 needs the internet. Typing and tapping work without a microphone.
 
+That is the whole kiosk, with no keys. Speech is the browser's own; understanding is by rules.
+
+## Live voice (optional, needs keys)
+
+Live voice streams the microphone to a small agent in a [LiveKit](https://livekit.io) room, which uses
+[Deepgram](https://deepgram.com) to hear the customer and the same engine to decide what to say.
+
+1. Copy `.env.example` to `.env` and fill in `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`
+   (LiveKit Cloud, Settings, API keys) and `DEEPGRAM_API_KEY` (console.deepgram.com).
+2. Start the app and the agent:
+
+```bash
+docker compose --profile voice up --build
+```
+
+3. Open the kiosk, choose a language and tap the microphone. The first time, allow the microphone.
+
+| Language | Hears | Speaks |
+|---|---|---|
+| English | Deepgram | Deepgram voice (`aura-2-orion-en`, male), from the agent |
+| Hindi, Hinglish | Deepgram | the browser's voice; with open conversation on, a Gemini voice (`Charon`, male) |
+| Tamil, Thanglish (draft) | Deepgram | Chrome has no Tamil voice, so text only; with open conversation on, the Gemini voice |
+
+If the agent's voice ever fails (a quota, an outage) the kiosk's own voice reads the reply instead of staying silent.
+
+**Talking face (optional, needs an NVIDIA GPU).** In the admin, switch on the talking face. The kiosk shows a still
+picture of the face (`data/avatar/poster.jpg`) and, in a live room, the animated face from the photoreal renderer
+(`services/avatar`, MuseTalk through LiveTalking; see its README). With no renderer it keeps the drawn face. The face
+photo and the model files are never committed.
+
+**Receipt.** After payment the kiosk asks for a phone number, said or typed. A number it heard is read back and sent
+only after a yes; the message carries the order, tickets, details and total. Sending is still simulated.
+
+If the keys are missing or the room cannot be joined, the kiosk uses browser speech and typing instead.
+
+**Language model (optional).** With `LLM_PROVIDER`, `LLM_API_KEY` and `LLM_MODEL` set (tested with
+`gemini` and `gemini-3.5-flash-lite`), a model helps only when the rules are unsure. It never states a
+price. This works with or without live voice.
+
+**Open conversation (optional, off by default).** In the admin's **Settings**, switch on **Open
+conversation (Gemini)**. It needs live voice and a Gemini key in the `LLM_*` settings. The engine still
+answers everything it understands; Gemini answers only the rest (small talk, "what is a metro
+station"), and the engine's own question follows. In this mode Hindi and Tamil replies use a Gemini
+voice (see "Known problems").
+
+**What leaves the machine.** With live voice on, audio goes through LiveKit to Deepgram. With a
+language model on, sentences the rules are unsure of go to that provider. With open conversation on, **any
+sentence the engine does not understand is sent to Google**, except sentences that carry a phone number, an
+email, a name, an address or a card or code: those go to the engine only. This is a word-and-pattern check, not
+a guarantee, so review it before switching it on for real customers.
+
+## Known problems
+
+- The Gemini free tier has a small daily limit for its voice. When it runs out, Hindi and Tamil replies fall back to the
+  kiosk's own voice until it resets.
+- Open conversation: the check on Gemini's replies is a word list (it refuses numbers, prices, availability, openings
+  like "Yes" and "Sure"), so it can still be passed by a new phrasing. Payment and prices on screen come only from the engine.
+- A long pause in the middle of a sentence can still split it into two turns (the wait is 0.7 s).
+- Typed replies in open conversation can take 4 to 8 s when Gemini is slow.
+- The photoreal face needs an NVIDIA GPU; the first mouth movement is about 1.5 s after the reply is decided.
+- The receipt is simulated: no WhatsApp or SMS provider is connected.
+- Not tested with real customers or with the microphone and speakers of a real kiosk.
+
 ## Try it
 
 Type these, or say them after tapping the mic. Choose the language first. These sentences were checked
@@ -53,6 +116,7 @@ Stations you can say: Central, Central Park, Sector 12, Airport, Old Fort, Unive
 
 **Safety paths** (any pack)
 
+- "Hello, can you hear me?" or "what are the options" gets an answer, then the same question again.
 - "staff se baat karni hai", or the **Call staff** button, hands over to a person.
 - "start over" begins again.
 - Two unclear inputs in a row bring up buttons to tap.
@@ -101,14 +165,16 @@ Set `ADMIN_PIN` before putting the app on a public address.
 
 ## What is real and what is not
 
-| Works | Simulated | Not built yet |
-|---|---|---|
-| Rule-based understanding, conversation flow, catalog search and compare, cart, staff handoff, event log, dashboard | Payment (the QR is plain text and cannot be paid), WhatsApp receipt | Sarvam speech, LLM, LiveKit voice agent, avatar video, Tamil and Thanglish, real payments |
+| Works with no keys | Works with keys | Simulated | Not built |
+|---|---|---|---|
+| Rule-based understanding, conversation flow, catalog search and compare, cart, staff handoff, event log, admin | Live voice (LiveKit and Deepgram), language-model help, open conversation | Payment (the QR is plain text and cannot be paid), WhatsApp receipt | Sarvam speech, avatar video (the face is drawn), real payments |
 
-- **No keys are used by any feature today.** `.env.example` lists the keys the planned features will
-  need. `/api/health` and the dashboard show each keyed feature as off, "key not set" or "not
-  available"; key values are never returned.
-- Speech in and out is the browser's own. The browser may send audio to its maker. We store no audio.
+- `/api/health` and the admin show each keyed feature as on, off, "key not set" or "not available"; key
+  values are never returned.
+- Without live voice, speech in and out is the browser's own. The browser may send audio to its maker.
+  We store no audio.
+- Tamil and Thanglish are drafts that no Tamil speaker has reviewed.
+- Live voice has been tested with computer-generated speech, not yet with customers.
 - Sessions are kept in memory and cleared on restart. `data/events.jsonl` records steps and events,
   with phone numbers masked.
 - Ticket fares are the same for every station.
@@ -147,9 +213,9 @@ docker-compose.yml  tenant.config.json  .env.example
 packs/                  Language packs and, per vertical, flow, slots, replies, upsell and catalog
 scripts/                Clean-clone test, sample events, CSV import
 data/                   Event log and config override (not committed)
-services/agent/         Placeholder for the planned voice agent
+services/agent/         Live voice agent (Python, LiveKit); see its README
 apps/web/src/
-  app/                  Kiosk (/), dashboard (/admin), API (/api/turn, /api/config, /api/health)
+  app/                  Kiosk (/), admin (/admin), API (/api/turn, /api/config, /api/health, /api/livekit-token)
   components/           Kiosk screens
   engine/ nlu/ flow/    Conversation engine
   core/                 Shared types, configuration, sessions, events, wiring
