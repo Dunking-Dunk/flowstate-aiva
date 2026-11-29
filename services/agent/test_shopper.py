@@ -29,9 +29,12 @@ def test_tool_arguments_become_engine_actions_only_when_they_make_sense():
     a = lambda n, args: shopper._ui_action(n, args, SHOP)  # noqa: E731
     assert a("show_catalog", {}) == {"action": "list"}
     assert a("show_catalog", {"size": 55.0, "max_price": 60000, "brand": " Nova ", "evil": "x"}) == {"action": "list", "filters": {"size": 55, "maxPrice": 60000, "brand": "Nova"}}
-    assert a("compare", {"first_id": "nova55", "second_id": "kiran55"}) == {"action": "compare", "ids": ["nova55", "kiran55"]}
-    assert a("compare", {"first_id": "nova55", "second_id": "nova55"}) is None  # the same TV twice
-    assert a("compare", {"first_id": "nova55", "second_id": "ghost"}) is None  # an id that is not in stock
+    assert a("compare", {"ids": ["nova55", "kiran55"]}) == {"action": "compare", "ids": ["nova55", "kiran55"]}
+    assert a("compare", {"ids": ["nova55", "nova55"]}) is None  # the same TV twice
+    assert a("compare", {"ids": ["nova55", "ghost"]}) is None  # an id that is not in stock
+    assert a("compare", {"ids": ["nova55"]}) is None  # one TV is not a comparison
+    assert a("compare", {"ids": ["nova55", "kiran55", "aura55", "x1", "x2"]}) is None  # a made-up id spoils it, and more than four are cut
+    assert a("compare", {"first_id": "nova55", "second_id": "kiran55"}) == {"action": "compare", "ids": ["nova55", "kiran55"]}  # the old two-id form still works
     assert a("add_to_cart", {"id": "ghost"}) is None and a("add_to_cart", {"id": "nova55"}) == {"action": "add", "id": "nova55"}
     assert a("set_details", {"size": 55, "budget": 60000, "use_case": "cricket", "colour": "red"}) == {"action": "set", "slots": {"size": 55, "budget": 60000, "use_case": "cricket"}}
     assert a("set_details", {"colour": "red"}) is None and a("pay", {}) is None  # nothing but the six tools
@@ -45,6 +48,10 @@ def test_the_models_words_may_only_use_what_the_tools_returned():
     assert ok("The Samsung Frame is better for you.")[1] == "unknown_name"
     assert ok("I can give you a discount on the Nova 55.")[1] == "added_claim"
     assert ok("The Nova 55 is booked for you.")[1] == "added_claim"
+    assert ok("The Nova 55 offers a smoother picture than the Kiran 55.")[0]  # "offers" as a verb is ordinary speech
+    assert ok("Today's special offer on the Nova 55.")[1] == "added_claim"
+    assert ok("It comes with a warranty.")[1] == "added_claim"  # a warranty the tools did not mention
+    assert shopper.reply_ok("It comes with a warranty.", facts + " warranty_years 2", NAMES, "en")[0]  # the catalogue lists one
     assert ok("Nice one. Good choice. Great screen. Fine.")[1] == "too_many_sentences"
     assert ok("Which size? Which budget?")[1] == "too_many_questions"
     assert ok("**Nova 55** is good")[1] == "markup" and ok("See www.nova.com")[1] == "markup" and ok("")[1] == "empty"

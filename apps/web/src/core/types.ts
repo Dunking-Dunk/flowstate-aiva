@@ -69,7 +69,7 @@ export interface TurnInput {
 
 export type UiAction =
   | { action: "list"; kind?: "main" | "stations" | "extras"; filters?: { size?: number; maxPrice?: number; brand?: string; panel?: string; line?: string; text?: string } } // the catalogue (or the stations, or the extras), all of it or a subset
-  | { action: "compare"; ids: string[] } // exactly two
+  | { action: "compare"; ids: string[] } // two to four, side by side
   | { action: "focus"; id: string } // one item on its own
   | { action: "back" } // from a comparison back to the list
   | { action: "add"; id: string } // choose it (the engine then offers the add-on and asks to confirm, as for a tap); a station sets the destination
