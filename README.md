@@ -66,8 +66,16 @@ price. This works with or without live voice.
 **Open conversation (optional, off by default).** In the admin's **Settings**, switch on **Open
 conversation (Gemini)**. It needs live voice and a Gemini key in the `LLM_*` settings. The engine still
 answers everything it understands; Gemini answers only the rest (small talk, "what is a metro
-station"), and the engine's own question follows. In this mode Hindi and Tamil replies use a Gemini
-voice (see "Known problems").
+station"), and the engine's own question follows.
+
+**The agent speaks in its own words (with open conversation on).** The store's engine still decides every
+fact and every step. The language model, prompted as the kiosk's voice, only words each reply: naturally, in the
+customer's language, aware of what it said recently. A guard then checks what it wrote: every number, name and
+question of the engine's line must stay, and it may not add a number, a price, a claim (booked, paid, free,
+available, a promise, a link), a second question, markup or another language. If anything fails, the engine's own
+line is spoken, so a bad answer costs variety, never correctness. Calling staff and the payment step are never
+reworded, and a customer sentence with a phone number, name or address is never sent to the model. Turn it off
+with `LLM_PHRASING=0`. In a test conversation 6 of 8 replies were reworded and 2 were refused by the guard.
 
 **What leaves the machine.** With live voice on, audio goes through LiveKit to Deepgram. With a
 language model on, sentences the rules are unsure of go to that provider. With open conversation on, **any

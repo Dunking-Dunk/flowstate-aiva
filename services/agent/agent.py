@@ -17,6 +17,7 @@ from livekit.plugins import silero
 
 import avatar as avatar_worker
 import chat
+import phrasing
 from brain import Brain, fetch_keyterms, heartbeat_loop, log_chat, understood
 from voice import BRAIN_LANGUAGE, speaks, stt_for, tts_for
 
@@ -81,6 +82,7 @@ class BrainAgent(Agent):
         self.mode = mode  # "brain": the brain alone; "gemini": Gemini also answers what the rules do not understand (guarded)
         self.http = http
         self.last_result: dict | None = None
+        self.memory = phrasing.Memory()  # what the agent said recently, so it can vary its wording
         self.voice_failed = False  # the agent's voice broke (a quota, an outage): the kiosk's own voice reads from then on
 
     def spoken(self) -> bool:
@@ -97,12 +99,32 @@ class BrainAgent(Agent):
         """One turn through the brain; the whole result goes to the kiosk so cards, chips and cart update."""
         result = await self.brain.turn(**fields)
         if result is not None:
+            result = await self.say_in_own_words(result, fields)
             self.last_result = result
             await self.publish(TOPIC_TURN, {"result": result, "spoken": self.spoken()})
         elif not fields.get("partial"):
             # The brain did not answer (down, or an error): say so, so the kiosk stops "thinking" and shows its notice
             # instead of leaving the customer looking at a silent screen.
             await self.publish(TOPIC_STATUS, {"state": "error"})
+        return result
+
+    async def say_in_own_words(self, result: dict, fields: dict) -> dict:
+        """Tier 1: the model words the brain's reply naturally; the guard throws the wording away unless it keeps every fact."""
+        canonical = result["reply"]["text"]
+        view = result.get("view", {})
+        skip = (
+            self.mode != "gemini"
+            or not phrasing.phrasing_enabled()
+            or fields.get("partial")
+            or view.get("banner") == "staff_requested"  # calling a person is never reworded
+            or view.get("state") == "PAY"  # nor is the payment step
+        )
+        if not skip:
+            wording, why = await phrasing.rephrase(self.http, canonical, str(fields.get("text") or ""), self.memory, self.lang, self.brain.pack)
+            log.info("phrasing: %s", "own words" if wording else f"brain's line ({why})")
+            if wording:
+                result = {**result, "reply": {**result["reply"], "text": wording}}
+        self.memory.remember(result["reply"]["text"])
         return result
 
     async def try_chat(self, text: str, confidence: float | None) -> str | None:

@@ -188,7 +188,7 @@ async def convo(http: aiohttp.ClientSession, args) -> int:
         try:
             data = await asyncio.wait_for(turns.get(), timeout=20)
             res = data["result"]
-            print(f"{i:2}. [{time.time() - t_start:4.0f}s] {text!r:36} -> {res['reply']['text'][:60]!r}  state={res['view']['state']}  answer {time.time() - ended:.1f}s")
+            print(f"{i:2}. [{time.time() - t_start:4.0f}s] {text!r:36} -> {res['reply']['text'][:110]!r}  state={res['view']['state']}  answer {time.time() - ended:.1f}s")
         except asyncio.TimeoutError:
             failures += 1
             print(f"{i:2}. [{time.time() - t_start:4.0f}s] {text!r:36} -> NO ANSWER in 20 s  <<<<<<")
