@@ -16,8 +16,8 @@ BRAIN_LANGUAGE = {"en": "en", "hi": "hi", "hinglish": "hinglish", "ta": "ta", "t
 # Deepgram speaks English only among our languages (its voices: en, es, fr, de, it, ja, nl). For the others the kiosk's
 # browser voice reads the reply, so the agent stays silent and sends the text.
 SPEAKS = {"en"}
-# A male voice, to match the face on the screen. Other Aura 2 English voices: apollo, arcas (male); thalia, luna, andromeda (female).
-TTS_MODEL = os.environ.get("DEEPGRAM_VOICE", "aura-2-orion-en")
+# A woman's voice, to match the 3D assistant on the screen (a girl). Other Aura 2 English voices: luna, andromeda (female); orion, apollo, arcas (male).
+TTS_MODEL = os.environ.get("DEEPGRAM_VOICE", "aura-2-thalia-en")
 
 # Keyterm prompting (store names) is documented for the major languages; it is tried and dropped if Deepgram refuses.
 KEYTERM_LANGUAGES = {"en-IN", "hi"}
@@ -102,7 +102,7 @@ GEMINI_VOICE_LANGUAGES = {"hi", "hinglish", "ta", "thanglish"}
 # google-genai 3.x defaults to an API version whose speech requests the service rejects (400 "Unknown name speechConfig"); v1beta accepts them.
 os.environ.setdefault("GOOGLE_GENAI_API_VERSION", "v1beta")
 GEMINI_TTS_MODEL = os.environ.get("GEMINI_TTS_MODEL", "gemini-3.8-flash-lite-tts")
-GEMINI_VOICE = os.environ.get("GEMINI_VOICE", "Charon")  # a male voice (Kore, Aoede, Leda are female; Puck, Orus, Fenrir male)
+GEMINI_VOICE = os.environ.get("GEMINI_VOICE", "Kore")  # a woman's voice (Kore, Aoede, Leda are female; Charon, Puck, Orus, Fenrir male)
 _STYLE = {
     "hi": "Speak in clear, natural Hindi, at a calm, friendly pace, like a helpful counter assistant.",
     "hinglish": "Read this Hindi, written in Latin letters, in clear, natural spoken Hindi at a calm, friendly pace.",
@@ -116,7 +116,7 @@ _STYLE = {
 # there is no Sarvam key). The key is read from SARVAM_API_KEY, or SARVAM_KEY.
 SARVAM_LANGUAGE = {"hi": "hi-IN", "hinglish": "hi-IN", "ta": "ta-IN", "thanglish": "ta-IN"}
 SARVAM_MODEL = os.environ.get("SARVAM_TTS_MODEL", "bulbul:v3")
-SARVAM_SPEAKER = os.environ.get("SARVAM_SPEAKER", "shubh")  # a male voice, to match the face (v3 speakers work in every language)
+SARVAM_SPEAKER = os.environ.get("SARVAM_SPEAKER", "ritu")  # a woman's voice, to match the 3D assistant (v3 speakers work in every language; shubh is a male one)
 SAMPLE_RATE = 24000  # the same for every voice, so a fallback does not change the pitch of the stream
 
 

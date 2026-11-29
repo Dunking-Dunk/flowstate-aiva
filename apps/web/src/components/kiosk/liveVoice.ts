@@ -21,6 +21,8 @@ export interface LiveHandlers {
   onState(state: "listening" | "thinking" | "speaking" | string): void;
   /** The agent's talking-face video arrived (a stream to show), or went away (null: back to the drawn face). */
   onVideo(stream: MediaStream | null): void;
+  /** The agent's own voice (no talking-face video): a stream to analyse, so the 3D character's mouth follows it. */
+  onAudio(stream: MediaStream | null): void;
   /** The agent detected the customer's language (auto mode): switch the screen's language to match. */
   onLanguage(lang: string): void;
   /** The room dropped after it had connected. */
@@ -109,9 +111,10 @@ export class LiveVoice {
           return;
         }
         if (track.kind === Track.Kind.Audio) {
-          const el = track.attach(); // no talking face: the agent's voice plays on its own
+          const el = track.attach(); // no talking face video: the agent's voice plays on its own
           document.body.appendChild(el);
           this.audio.push(el);
+          handlers.onAudio(new MediaStream([track.mediaStreamTrack])); // the character's mouth listens to the same voice
         }
       });
       room.on(RoomEvent.TrackUnsubscribed, (track, _pub, participant) => {
@@ -123,10 +126,13 @@ export class LiveVoice {
           }
         } else if (track.kind === Track.Kind.Video) {
           handlers.onVideo(null);
+        } else if (track.kind === Track.Kind.Audio) {
+          handlers.onAudio(null);
         }
       });
       room.on(RoomEvent.Disconnected, () => {
         handlers.onVideo(null);
+        handlers.onAudio(null);
         if (!this.closing) handlers.onDropped();
       });
 

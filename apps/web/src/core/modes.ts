@@ -23,6 +23,8 @@ export interface Modes {
   tier: 0 | 1;
   /** The agent draws a talking face and publishes it as video (switch "avatar.video"). */
   avatarVideo: boolean;
+  /** The 3D assistant, drawn in the browser (switch "avatar.character", on unless switched off). The default face in both tiers. */
+  avatarCharacter: boolean;
   capabilities: Record<CapabilityName, Capability>;
   notices: string[];
 }
@@ -84,6 +86,7 @@ export function resolveModes(env: Env, config: AppConfig, runtime: Runtime = RUN
   const geminiKey = hasAll(env, "llm") && ["gemini", "google"].includes((env.LLM_PROVIDER ?? "").trim().toLowerCase());
   // The talking face from the agent needs no key, only the live agent and the switch (off until someone turns it on).
   const video = toggle(config, "avatar.video") === true && live;
+  const character = toggle(config, "avatar.character") !== false; // on unless someone switches it off: no key, no server, no GPU
   const chat = status(toggle(config, "agent.gemini"), geminiKey, hasAny(env, "llm"), live && runtime.agentReachable);
   const nlu = status(toggle(config, "nlu.llm"), hasAll(env, "llm"), hasAny(env, "llm"), runtime.llmWired);
   // The vendor avatar rides on the live voice session, so it cannot run without it.
@@ -100,9 +103,12 @@ export function resolveModes(env: Env, config: AppConfig, runtime: Runtime = RUN
     // Deepgram speaks English only; for other languages the browser voice reads the reply even in Tier 1.
     tts: { status: agent, using: live ? (voice === "Deepgram" ? "Deepgram (English), browser voice for the rest" : (voice ?? "agent")) : "browser voice" },
     nlu: { status: nlu, using: nlu === "ok" ? "rules, then language model" : "rules" },
+    // `status` is about the keyed vendor avatar (it drives the notices); the 3D assistant needs nothing, so it only changes the description.
     avatar: video
-      ? { status: "ok", using: "talking face from the agent" }
-      : { status: avatar, using: avatar === "ok" ? "vendor avatar" : "drawn avatar" },
+      ? { status: "ok", using: "photoreal face from the GPU renderer" }
+      : avatar === "ok"
+        ? { status: avatar, using: "vendor avatar" }
+        : { status: avatar, using: character ? "3D assistant (drawn in the browser)" : "drawn avatar" },
     chat: { status: chat, using: chat === "ok" ? "Gemini talks, the brain answers" : "the brain only" },
   };
   // Who speaks Hindi and Tamil: Sarvam when its key is set (Gemini then stands behind it), otherwise Gemini in open conversation.
@@ -120,5 +126,5 @@ export function resolveModes(env: Env, config: AppConfig, runtime: Runtime = RUN
     return [];
   });
 
-  return { tier: live ? 1 : 0, avatarVideo: video, capabilities, notices };
+  return { tier: live ? 1 : 0, avatarVideo: video, avatarCharacter: character, capabilities, notices };
 }

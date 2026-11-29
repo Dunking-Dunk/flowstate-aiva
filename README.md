@@ -42,17 +42,29 @@ docker compose --profile voice up --build
 
 | Language | Hears | Speaks |
 |---|---|---|
-| English | Deepgram | Deepgram voice (`aura-2-orion-en`, male), from the agent |
-| Hindi, Hinglish | Deepgram | with `SARVAM_KEY` set: Sarvam (`bulbul:v3`, male `shubh`), about 1.5 s to the first sound; Gemini (`Charon`) is the backup when open conversation is on; otherwise the browser's voice |
+| English | Deepgram | Deepgram voice (`aura-2-thalia-en`, female, to match the 3D assistant), from the agent |
+| Hindi, Hinglish | Deepgram | with `SARVAM_KEY` set: Sarvam (`bulbul:v3`, female `ritu`), about 1.5 s to the first sound; Gemini (`Kore`, female) is the backup when open conversation is on; otherwise the browser's voice |
 | Tamil, Thanglish (draft) | Deepgram | with `SARVAM_KEY` set: Sarvam, the same way; otherwise the Gemini voice if open conversation is on; otherwise text only (Chrome has no Tamil voice) |
 
 Deepgram has no Hindi or Tamil voices (English, Spanish, German, French, Dutch, Italian and Japanese only), which is why Sarvam is used for them.
 If the agent's voice ever fails (a quota, an outage) it hands over to the next voice, and if there is none the kiosk's own voice reads the reply instead of staying silent.
 
-**Talking face (optional, needs an NVIDIA GPU).** In the admin, switch on the talking face. The kiosk shows a still
-picture of the face (`data/avatar/poster.jpg`) and, in a live room, the animated face from the photoreal renderer
-(`services/avatar`, MuseTalk through LiveTalking; see its README). With no renderer it keeps the drawn face. The face
-photo and the model files are never committed.
+**The face (3D assistant by default, both tiers).** The kiosk shows a 3D girl assistant drawn in the browser with
+[TalkingHead](https://github.com/met4citizen/TalkingHead) (MIT, vendored in `apps/web/public/talkinghead`) and its example
+avatar `brunette.glb`. No server, no GPU, no key, and it works in Tier 0 and Tier 1. The page plays the voice itself, so her
+mouth cannot drift from the sound: in Tier 1 the voice is analysed as it plays (loudness opens the jaw, brightness widens the
+mouth); in Tier 0 the browser's own voice cannot be analysed, so the mouth follows a speech-like rhythm while it speaks. She
+blinks, makes eye contact, moves her head, and shows listening, thinking, happy and sorry. If her libraries or model do not load, a
+simpler character is shown, and without WebGL the drawn face. In the admin's **Settings** the face has two switches: **3D assistant**
+(on by default) and **Photoreal face (needs a GPU)**, which replaces her with the MuseTalk renderer in `services/avatar`
+(about 1 to 2 seconds slower to speak; see its README).
+
+**Licence of the avatar.** `brunette.glb` was made at Ready Player Me and is free for **non-commercial use only** (CC BY-NC 4.0;
+attribution: Ready Player Me, via the TalkingHead project). Replace it with an avatar you may use commercially before a commercial
+deployment: any GLB with a Mixamo-compatible rig plus ARKit and Oculus viseme blend shapes works (see TalkingHead's Appendix A),
+for example `mpfb.glb` from the same project (CC0). Put it at `apps/web/public/avatars/brunette.glb` or change `AVATAR_URL` in
+`apps/web/src/modules/avatar/TalkingHeadAvatar.tsx`. The three.js files TalkingHead needs are copied from `node_modules` by
+`apps/web/scripts/vendor-three.mjs` on `npm run dev` and `npm run build`.
 
 **Receipt.** After payment the kiosk asks for a phone number, said or typed. A number it heard is read back and sent
 only after a yes; the message carries the order, tickets, details and total. Sending is still simulated.

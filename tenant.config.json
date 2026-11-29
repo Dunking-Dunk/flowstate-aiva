@@ -15,6 +15,7 @@
     "tts.browser": { "enabled": true },
     "nlu.rules": { "enabled": true },
     "avatar.drawn": { "enabled": true },
+    "avatar.character": { "enabled": true },
     "payment.demo": { "enabled": true },
     "notify.simulated": { "enabled": true },
     "analytics.jsonl": { "enabled": true },

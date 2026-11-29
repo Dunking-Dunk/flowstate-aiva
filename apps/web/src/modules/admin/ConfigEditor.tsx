@@ -25,7 +25,8 @@ const KEYED: { id: string; label: string; note: string }[] = [
   { id: "agent.gemini", label: "Open conversation (Gemini)", note: "Gemini answers what the rules do not understand, and speaks Hindi and Tamil. Prices, choices and payment always come from the store. Needs the live agent and a Gemini LLM key. Off until you turn it on." },
   { id: "stt.sarvam", label: "Sarvam speech in", note: "Tier 1." },
   { id: "tts.sarvam", label: "Sarvam voice out", note: "Tier 1." },
-  { id: "avatar.video", label: "Talking face (video)", note: "The agent publishes a face that moves its mouth with its voice, in place of the drawn face. A stand-in until a photoreal renderer is attached. Needs the live agent. Off until you turn it on." },
+  { id: "avatar.character", label: "3D assistant (default)", note: "A friendly 3D assistant drawn in the browser, whose mouth follows the voice. No key, no server, no GPU, in both tiers. Turn it off to show the plain drawn face instead." },
+  { id: "avatar.video", label: "Photoreal face (needs a GPU)", note: "Replaces the 3D assistant with the photoreal face from the GPU renderer (services/avatar), which adds about 1 to 2 seconds before the face speaks. Needs the live agent. Off by default." },
   { id: "avatar.vendor", label: "Avatar vendor", note: "Tier 1. Needs an avatar vendor key." },
 ];
 

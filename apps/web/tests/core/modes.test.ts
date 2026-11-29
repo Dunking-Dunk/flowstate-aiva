@@ -81,3 +81,30 @@ describe("mode matrix", () => {
     expect(auto.map((m) => m.id).sort()).toEqual(["agent.livekit", "avatar.vendor", "nlu.llm"]);
   });
 });
+
+describe("the face: 3D assistant by default, photoreal as the GPU option", () => {
+  const modesOf = (config: AppConfig, env: Record<string, string> = {}, runtime: Runtime = everything) => resolveModes(env, config, runtime);
+
+  it("shows the 3D assistant in both tiers with no key, no server and no setting", () => {
+    const tier0 = modesOf(base);
+    expect(tier0.avatarCharacter).toBe(true);
+    expect(tier0.avatarVideo).toBe(false);
+    expect(tier0.capabilities.avatar.using).toBe("3D assistant (drawn in the browser)");
+    const tier1 = modesOf(base, { ...livekit, ...deepgram });
+    expect(tier1.avatarCharacter).toBe(true);
+    expect(tier1.capabilities.avatar.using).toBe("3D assistant (drawn in the browser)");
+  });
+
+  it("can be switched off, which brings back the plain drawn face", () => {
+    const m = modesOf(withToggle("avatar.character", false));
+    expect(m.avatarCharacter).toBe(false);
+    expect(m.capabilities.avatar.using).toBe("drawn avatar");
+  });
+
+  it("the photoreal face is its own switch, needs the live agent, and replaces the 3D assistant while on", () => {
+    expect(modesOf(withToggle("avatar.video", true)).avatarVideo).toBe(false); // no live agent: stays off
+    const on = modesOf(withToggle("avatar.video", true), { ...livekit, ...deepgram });
+    expect(on.avatarVideo).toBe(true);
+    expect(on.capabilities.avatar.using).toBe("photoreal face from the GPU renderer");
+  });
+});

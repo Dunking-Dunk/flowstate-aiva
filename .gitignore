@@ -27,3 +27,6 @@ services/avatar/models/
 services/avatar/data/
 services/avatar/input/
 e2e_picture*.png
+
+# copied from node_modules by scripts/vendor-three.mjs
+apps/web/public/vendor/

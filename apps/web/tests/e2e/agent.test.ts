@@ -288,10 +288,10 @@ describe("the talking face (avatar video) is its own switch", () => {
   it("shows in the status as a stand-in, and the drawn face is the fallback when it is off", async () => {
     const on = await boot(KEYS, "auto", false, true);
     await on.agentIsUp();
-    expect((await (await on.health()).json()).capabilities.avatar).toEqual({ status: "ok", using: "talking face from the agent" });
+    expect((await (await on.health()).json()).capabilities.avatar).toEqual({ status: "ok", using: "photoreal face from the GPU renderer" });
     const off = await boot();
     await off.agentIsUp();
-    expect((await (await off.health()).json()).capabilities.avatar.using).toBe("drawn avatar");
+    expect((await (await off.health()).json()).capabilities.avatar.using).toBe("3D assistant (drawn in the browser)");
   });
 });
 
