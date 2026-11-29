@@ -2,7 +2,7 @@ import { AccessToken, RoomAgentDispatch, RoomConfiguration } from "livekit-serve
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { LangSchema } from "@/core/config";
-import { resolveModes } from "@/core/modes";
+import { resolveModes, hasAll } from "@/core/modes";
 import { checkConfig, getPlatform } from "@/core/platform";
 import { RateLimiter, clientId } from "@/core/rateLimit";
 import { liveRuntime } from "@/core/runtime";
@@ -20,7 +20,8 @@ const limiter = (holder.__aivaTokenLimiter ??= new RateLimiter(Number(process.en
 const BodySchema = z.object({
   // The kiosk's own session id; it becomes the room name, so it must be plain.
   sessionId: z.string().regex(/^[A-Za-z0-9_-]{4,64}$/),
-  lang: LangSchema,
+  // "auto": the agent hears in any language and detects which (Tier 1 with a Sarvam key); otherwise one of the five.
+  lang: z.union([LangSchema, z.literal("auto")]),
 });
 
 /**
@@ -48,6 +49,9 @@ export async function POST(req: Request) {
 
   // One place decides whether live voice can run: keys, the setting, and a worker that has reported in.
   const modes = resolveModes(process.env, config, liveRuntime());
+  if (lang === "auto" && !hasAll(process.env, "sarvam")) {
+    return NextResponse.json({ error: "auto_language_unavailable" }, { status: 400 }); // detection needs Sarvam's recogniser
+  }
   const agent = modes.capabilities.agent;
   if (agent.status !== "ok") {
     const reason = { key_not_set: "key_not_set", disabled: "disabled", unavailable: "agent_not_running", ok: "ok" }[agent.status];

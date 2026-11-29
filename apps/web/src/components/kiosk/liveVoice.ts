@@ -9,6 +9,7 @@ import type { TurnInput, TurnResult } from "@/core/types";
  *   aiva.turn     agent -> kiosk   { result: TurnResult, spoken }   what the brain answered
  *   aiva.caption  agent -> kiosk   { text, final }                  what was heard, live
  *   aiva.status   agent -> kiosk   { state }                        listening | thinking | speaking
+ *   aiva.language agent -> kiosk   { lang }                         auto mode: the language it detected
  *   aiva.input    kiosk -> agent   { source, text?, tap?, system?, lang? }   typed text, taps, silence timers
  *
  * Every failure is reported, never thrown at the customer: the caller then uses browser speech (Tier 0).
@@ -20,6 +21,8 @@ export interface LiveHandlers {
   onState(state: "listening" | "thinking" | "speaking" | string): void;
   /** The agent's talking-face video arrived (a stream to show), or went away (null: back to the drawn face). */
   onVideo(stream: MediaStream | null): void;
+  /** The agent detected the customer's language (auto mode): switch the screen's language to match. */
+  onLanguage(lang: string): void;
   /** The room dropped after it had connected. */
   onDropped(): void;
 }
@@ -91,19 +94,36 @@ export class LiveVoice {
       listen("aiva.turn", (d: { result: TurnResult; spoken: boolean }) => handlers.onTurn(d.result, d.spoken));
       listen("aiva.caption", (d: { text: string; final: boolean }) => handlers.onCaption(d.text, d.final));
       listen("aiva.status", (d: { state: string }) => handlers.onState(d.state));
+      listen("aiva.language", (d: { lang: string }) => handlers.onLanguage(d.lang));
 
+      // The talking face publishes its voice and its picture as two tracks of one participant. They go into ONE MediaStream that the
+      // <video> element plays, so the browser keeps the mouth and the sound in step. (Played as an <audio> element and a separate
+      // video stream, they drift apart by a few hundred milliseconds, and nothing can pull them back together.)
+      let face: MediaStream | null = null;
+      const onBehalf = (p: { attributes?: Record<string, string> }) => !!p.attributes?.["lk.publish_on_behalf"];
       room.on(RoomEvent.TrackSubscribed, (track, _pub, participant) => {
+        if (onBehalf(participant)) {
+          face ??= new MediaStream();
+          face.addTrack(track.mediaStreamTrack);
+          if (track.kind === Track.Kind.Video) handlers.onVideo(face); // shown once the picture is there; the voice joins the same stream
+          return;
+        }
         if (track.kind === Track.Kind.Audio) {
-          const el = track.attach(); // plays the agent's voice
+          const el = track.attach(); // no talking face: the agent's voice plays on its own
           document.body.appendChild(el);
           this.audio.push(el);
-        } else if (track.kind === Track.Kind.Video && participant.attributes?.["lk.publish_on_behalf"]) {
-          // The avatar worker publishes on the agent's behalf; its video replaces the drawn face.
-          handlers.onVideo(new MediaStream([track.mediaStreamTrack]));
         }
       });
-      room.on(RoomEvent.TrackUnsubscribed, (track) => {
-        if (track.kind === Track.Kind.Video) handlers.onVideo(null);
+      room.on(RoomEvent.TrackUnsubscribed, (track, _pub, participant) => {
+        if (onBehalf(participant) && face) {
+          face.removeTrack(track.mediaStreamTrack);
+          if (track.kind === Track.Kind.Video) {
+            handlers.onVideo(null);
+            face = null;
+          }
+        } else if (track.kind === Track.Kind.Video) {
+          handlers.onVideo(null);
+        }
       });
       room.on(RoomEvent.Disconnected, () => {
         handlers.onVideo(null);

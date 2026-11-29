@@ -29,6 +29,18 @@ Remove-Item services/avatar/data/avatars/aiva_face/full_imgs/face_square.png
 ```
 A good check: `coords.pkl`/`mask_coords.pkl` must stay inside the picture (the last box's y2 must be below the picture height).
 
+### Keep the face moving between sentences
+From a single photo the avatar has a single frame, so between sentences the face freezes into a picture. Give it many frames and the
+renderer cycles through them while nobody speaks (and blends the mouth into each while speaking). One photo can be turned into a
+seamless 4 s loop of subtle breathing and head movement:
+
+```powershell
+python services/avatar/tools/make_idle_frames.py services/avatar/input/face_square.png services/avatar/input/idle_frames
+# then build the avatar from the folder: the same docker run as above, with  --file input/idle_frames
+```
+A short real video of the person sitting still would look even more natural: pass the video file to `--file` instead.
+The first conversation after the renderer starts can run slower (the GPU is cold); the next ones hold 25 fps.
+
 ## Run it with the agent
 ```powershell
 $env:AVATAR_RENDERER_URL = "http://avatar:8010"

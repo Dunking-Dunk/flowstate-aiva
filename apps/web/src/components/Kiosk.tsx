@@ -45,6 +45,13 @@ const newSessionId = () => `s_${Math.random().toString(36).slice(2, 10)}`;
 
 export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?: FaceSource }) {
   const [lang, setLang] = useState<LangCode>("en");
+  // Auto language (Tier 1 with Sarvam): the agent detects which language the customer speaks and the screen follows. The customer can
+  // still pick a language by hand, which turns auto off for that customer.
+  const [autoLang, setAutoLang] = useState(false);
+  const autoTouched = useRef(false);
+  const autoLangRef = useRef(false);
+  const roomLang = useRef<string | null>(null);
+  const allowedRef = useRef<LangCode[]>(DEFAULT_LANGUAGES);
   const [result, setResult] = useState<TurnResult | null>(null);
   const [heard, setHeard] = useState("");
   const [partial, setPartial] = useState("");
@@ -184,6 +191,25 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
     [lang, live, applyTurn],
   );
 
+  const autoAvailable = !!(health?.keys.livekit && health?.keys.sarvam);
+  useEffect(() => {
+    autoLangRef.current = autoLang;
+    allowedRef.current = cfg?.languages ?? DEFAULT_LANGUAGES;
+  }, [autoLang, cfg]);
+  // Auto is the default whenever the agent can detect languages, until the customer picks one by hand.
+  useEffect(() => {
+    if (autoAvailable && !autoTouched.current) setAutoLang(true);
+  }, [autoAvailable]);
+  const pickLang = useCallback((l: LangCode) => {
+    autoTouched.current = true;
+    setAutoLang(false);
+    setLang(l);
+  }, []);
+  const pickAuto = useCallback(() => {
+    autoTouched.current = true;
+    setAutoLang(true);
+  }, []);
+
   const resetSession = useCallback(() => {
     stt.abort(); // discard words already heard so they can't reach the next session
     void live.disconnect(); // the next customer gets a new room
@@ -200,8 +226,10 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
     setTyped("");
     setKeepListening(false); // the next customer taps the microphone to begin
     noSpeechRuns.current = 0;
+    autoTouched.current = false; // the next customer starts in auto again
+    setAutoLang(autoAvailable);
     loadConfig(); // a change made in the admin applies to the next customer
-  }, [stt, tts, live, loadConfig]);
+  }, [stt, tts, live, loadConfig, autoAvailable]);
 
   const onTap: Tap = useCallback(
     (kind, value) => {
@@ -274,6 +302,10 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
         }
       },
       onVideo: (stream) => setFaceStream(stream),
+      onLanguage: (l) => {
+        // The agent heard another language: follow it, if the store has that language switched on.
+        if (autoLangRef.current && (allowedRef.current as string[]).includes(l)) setLang(l as LangCode);
+      },
       onDropped: () => {
         // The room dropped mid-session: back to browser speech (Tier 0); the screen and the conversation stay.
         setLiveOn(false);
@@ -288,7 +320,9 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
   const startLive = useCallback(async () => {
     setMicNotice(null);
     setListening(true);
-    const r = await live.connect(sessionId.current, lang, liveHandlers);
+    const want = autoLang ? "auto" : lang;
+    const r = await live.connect(sessionId.current, want, liveHandlers);
+    if (r.ok) roomLang.current = want;
     if (!r.ok && r.reason === "cancelled") return; // the session was reset, or a newer connect took over: not a failure to recover from
     if (r.ok) {
       setLiveOn(true);
@@ -330,14 +364,16 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
     startListening();
   }, [liveOn, listening, live, health, startLive, startListening, stt, tts]);
 
-  // A different language needs a different room (the agent hears in one language per room).
+  // A fixed language needs its own room (the agent hears in one language per room). In auto mode the agent follows the customer inside
+  // one room, so a language it detected does not restart anything.
   useEffect(() => {
     if (!liveOn) return;
+    if (roomLang.current === (autoLang ? "auto" : lang)) return;
     void live.disconnect();
     setLiveOn(false);
     setListening(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lang]);
+  }, [lang, autoLang]);
 
   useEffect(() => () => void live.disconnect(), [live]);
 
@@ -423,7 +459,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
         )}
       </div>
       <div className="flex items-center gap-4">
-        {!onGreeting && <LanguagePicker lang={lang} onLang={setLang} allowed={cfg?.languages ?? DEFAULT_LANGUAGES} />}
+        {!onGreeting && <LanguagePicker lang={lang} onLang={pickLang} auto={autoLang} autoAvailable={autoAvailable} onAuto={pickAuto} allowed={cfg?.languages ?? DEFAULT_LANGUAGES} />}
         <button
           onClick={() => onTap("button", TAP.staff)}
           className="flex h-12 items-center gap-2.5 rounded-full bg-white px-5 text-[17px] font-semibold text-slate-900 shadow-sm ring-1 ring-slate-900/15 transition hover:ring-slate-900/40 portrait:h-[60px] portrait:text-xl"
@@ -510,7 +546,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
               <h1 className="m-0 text-[52px] font-extrabold leading-[1.05] tracking-tight portrait:text-7xl">{t.greetingTitle}</h1>
               <p className="m-0 text-xl text-slate-500 portrait:text-3xl">{t.greetingSub}</p>
             </div>
-            <LanguagePicker lang={lang} onLang={setLang} large allowed={cfg?.languages ?? DEFAULT_LANGUAGES} />
+            <LanguagePicker lang={lang} onLang={pickLang} auto={autoLang} autoAvailable={autoAvailable} onAuto={pickAuto} large allowed={cfg?.languages ?? DEFAULT_LANGUAGES} />
             <div className="relative">
               {!listening && !micBlocked && (
                 <span className="pointer-events-none absolute inset-0 animate-pulse rounded-full bg-blue-500/25 blur-xl" aria-hidden="true" />

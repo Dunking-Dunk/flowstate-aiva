@@ -294,3 +294,30 @@ describe("the talking face (avatar video) is its own switch", () => {
     expect((await (await off.health()).json()).capabilities.avatar.using).toBe("drawn avatar");
   });
 });
+
+describe("auto language: the agent detects the customer's language (needs Sarvam's recogniser)", () => {
+  it("is refused without a Sarvam key, and the five fixed languages still work", async () => {
+    const a = await boot();
+    await a.agentIsUp();
+    const res = await a.getToken({ sessionId: "s_auto1234", lang: "auto" });
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toBe("auto_language_unavailable");
+    expect((await a.getToken({ sessionId: "s_auto1234", lang: "hi" })).status).toBe(200);
+  });
+
+  it("with a Sarvam key it gives a room named auto and asks the agent for auto mode", async () => {
+    const a = await boot({ ...KEYS, SARVAM_API_KEY: "sv-test" });
+    await a.agentIsUp();
+    const res = await a.getToken({ sessionId: "s_auto5678", lang: "auto" });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.room).toBe("aiva-s_auto5678-auto");
+    expect(JSON.parse(claims(body.token).roomConfig.agents[0].metadata).lang).toBe("auto");
+  });
+
+  it("rejects a language that is neither auto nor one of the five", async () => {
+    const a = await boot({ ...KEYS, SARVAM_API_KEY: "sv-test" });
+    await a.agentIsUp();
+    expect((await a.getToken({ sessionId: "s_auto9999", lang: "fr" })).status).toBe(400);
+  });
+});
