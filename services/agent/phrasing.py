@@ -22,6 +22,7 @@ from collections import deque
 import aiohttp
 
 import chat
+from role import Role, style_block
 
 log = logging.getLogger("aiva.phrasing")
 
@@ -46,6 +47,10 @@ GUIDE_NOTE = """
 
 This is a tour-guide answer about getting somewhere by metro. Keep EVERY fact (the place, the station names, the line names, the direction, the number of stops, the fare, any change of line and the last suggestion). You may join sentences and make it sound friendly, in up to four sentences, but do not add anything."""
 GUIDE_LIMITS = (560, 6)
+# a sales answer: the store's pick with its reasons and price, in the manner the store set
+ADVICE_NOTE = """
+
+This is a recommendation from a sales assistant. Keep EVERY fact (the TV names, the sizes, panels, refresh rates, the prices). You may join sentences and make it sound like a thoughtful person who listened, in up to three sentences, but do not add any feature, claim, price or offer, and do not push."""
 
 _NUMBER = re.compile(r"\d[\d,.]*")
 _QUESTION = re.compile(r"[?？]")
@@ -141,7 +146,9 @@ class Memory:
             self.replies.append(reply)
 
 
-async def rephrase(http: aiohttp.ClientSession, canonical: str, said: str, memory: Memory, lang: str, pack: str, guide: bool = False) -> tuple[str | None, str]:
+async def rephrase(
+    http: aiohttp.ClientSession, canonical: str, said: str, memory: Memory, lang: str, pack: str, guide: bool = False, role: Role | None = None, advice: bool = False
+) -> tuple[str | None, str]:
     """The model's wording of `canonical`, or None with the reason (the brain's own line is then spoken). Never raises."""
     key = os.environ.get("LLM_API_KEY", "").strip()
     model = os.environ.get("LLM_MODEL", "").strip()
@@ -158,7 +165,13 @@ async def rephrase(http: aiohttp.ClientSession, canonical: str, said: str, memor
     }
     body = {
         "systemInstruction": {
-            "parts": [{"text": PERSONA.format(place=chat.PLACE.get(pack, "a kiosk"), language=chat.LANGUAGE_NAME.get(lang, "English")) + (GUIDE_NOTE if guide else "")}]
+            "parts": [
+                {
+                    "text": PERSONA.format(place=role.place if role and role.place else chat.PLACE.get(pack, "a kiosk"), language=chat.LANGUAGE_NAME.get(lang, "English"))
+                    + style_block(role)
+                    + (GUIDE_NOTE if guide else ADVICE_NOTE if advice else "")
+                }
+            ]
         },
         "contents": [{"role": "user", "parts": [{"text": json.dumps(payload, ensure_ascii=False)}]}],
         "generationConfig": {"temperature": 0.7, "maxOutputTokens": 160, "responseMimeType": "application/json", "responseSchema": SCHEMA},
@@ -176,5 +189,5 @@ async def rephrase(http: aiohttp.ClientSession, canonical: str, said: str, memor
         candidate = str(json.loads(data["candidates"][0]["content"]["parts"][0]["text"]).get("reply", "")).strip()
     except Exception as e:  # noqa: BLE001 - timeout, network, a reply of the wrong shape
         return None, type(e).__name__
-    ok, why = acceptable(canonical, candidate, lang, *(GUIDE_LIMITS if guide else ()))
+    ok, why = acceptable(canonical, candidate, lang, *(GUIDE_LIMITS if guide or advice else ()))
     return (candidate, "ok") if ok else (None, f"guard:{why}")

@@ -31,6 +31,16 @@ export const ConfigSchema = z.strictObject({
     .default({ hearing: "sarvam", voice: "sarvam" }),
   /** The station this kiosk stands in (an id from the Chennai Metro dataset): the guide gives routes and fares from here. */
   kioskStation: z.string().min(1).default("central"),
+  /**
+   * What each store's assistant is like, set in the admin: the role prompt (its manner: warm, consultative, brief) and whether the sales
+   * agent may look a term up on trusted websites. Style only: facts, prices and the guard are code and never come from here.
+   */
+  roles: z
+    .partialRecord(
+      z.enum(["ticketing", "tv-retail", "chennai-metro"]),
+      z.strictObject({ prompt: z.string().trim().max(800).optional(), web: z.boolean().optional() }),
+    )
+    .default({}),
   /** Keep what customers say (numbers and emails hidden) for the admin's Conversations page. */
   saveConversations: z.boolean().default(true),
   thresholds: z
