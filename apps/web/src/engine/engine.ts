@@ -702,7 +702,7 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
       let items = await catalog.search({ filters: { pack: pack.id, kind }, text: f.text?.trim() || undefined, limit: 60 });
       if (f.line) items = items.filter((it) => String(it.attrs.lines ?? "").split(",").includes(f.line!.trim().toLowerCase()));
       if (kind === "addon") items.sort((a, c) => a.price - c.price);
-      const cards = items.slice(0, 30).map((it): Card => ({ id: it.id, title: it.label, subtitle: it.attrs.subtitle ? String(it.attrs.subtitle) : undefined, price: it.price }));
+      const cards = items.slice(0, kind === "station" ? 60 : 30).map((it): Card => ({ id: it.id, title: it.label, subtitle: it.attrs.subtitle ? String(it.attrs.subtitle) : undefined, price: it.price }));
       toBrowse();
       b.cards = cards;
       const key = ui.kind === "stations" ? "stations_shown" : "extras_shown";
