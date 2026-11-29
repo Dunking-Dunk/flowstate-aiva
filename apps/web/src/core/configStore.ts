@@ -12,7 +12,7 @@ import { DATA_DIR, TENANT_CONFIG } from "./paths";
  * `data/config.override.json` (never committed) and apply from the next customer. Server-side only.
  */
 export const ConfigPatchSchema = z.strictObject({
-  activePack: z.enum(["ticketing", "tv-retail"]).optional(),
+  activePack: z.enum(["ticketing", "tv-retail", "chennai-metro"]).optional(),
   languages: z.array(LangSchema).min(1).optional(),
   turnMode: z.enum(["manual", "stt"]).optional(),
   handsFree: z.boolean().optional(),

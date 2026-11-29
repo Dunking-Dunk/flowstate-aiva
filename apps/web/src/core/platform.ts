@@ -1,4 +1,5 @@
 import { createEngine, loadPack } from "@/engine";
+import { fareBetween } from "./metroData";
 import { appendTurn, turnRecord } from "@/modules/analytics/conversations";
 import { appendRecord, attachJsonlLogger } from "@/modules/analytics/logger";
 import { loadCatalog } from "@/modules/catalog/catalog";
@@ -92,6 +93,13 @@ export function runTurn(input: TurnInput): Promise<TurnResult> {
       defaultPack: pack,
       confidenceThreshold: config.thresholds.sttConfidence,
       maxQuestions: config.thresholds.maxQuestions,
+      // A pack may price a fare per pair of stations (attrs.fare = "od"): the OFFICIAL fare from this kiosk's station to the destination.
+      priceItem: (item, { slots }) => {
+        if (item.attrs.fare !== "od") return item;
+        const destination = slots.destination?.value;
+        const fare = typeof destination === "string" ? fareBetween(config.kioskStation, destination) : null;
+        return fare === null ? item : { ...item, price: fare * Number(item.attrs.fareMultiplier ?? 1) };
+      },
       // Switched off in the settings means rules only, even with a key.
       llm: config.modules["nlu.llm"]?.enabled === false ? null : llm,
     });

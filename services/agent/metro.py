@@ -125,6 +125,21 @@ class Metro:
         walk = WALK[lang][p["walk"]]
         if there == here:
             return T[lang]["here"].format(place=place, walk=walk)
+        route = self.route_text(here, there, lang)
+        if route is None:
+            return None
+        return f"{T[lang]['intro'].format(place=place, station=st, walk=walk)} {route}"
+
+    def route_text(self, here: str, there: str, lang: str) -> str | None:
+        """How to get from here to there by metro (line, direction, stops, change) and the official fare. None if no route."""
+        lang = {"hinglish": "hi", "thanglish": "ta"}.get(lang, lang)
+        if lang not in ("en", "hi", "ta"):
+            lang = "en"
+        if here not in self.stations or there not in self.stations:
+            return None
+        if here == there:
+            return T[lang]["same"]
+        st = self.name(there, lang)
         legs = self.plan(here, there)
         fare = self.fare(here, there)
         if not legs or fare is None:
@@ -139,7 +154,20 @@ class Metro:
             route = f"{first} {second}"
         else:
             route = first
-        return f"{T[lang]['intro'].format(place=place, station=st, walk=walk)} {route} {T[lang]['fare'].format(fare=fare)}"
+        return f"{route} {T[lang]['fare'].format(fare=fare)}"
+
+    def nearest(self, place: str, station: str, distance: str, here: str, lang: str) -> str | None:
+        """"The nearest metro station to <place> is <station>", honest about distance, then the route and fare from here.
+        distance: near | far | none (none = no metro close by: the nearest station, then an auto or bus). The place is the customer's own words."""
+        lang = {"hinglish": "hi", "thanglish": "ta"}.get(lang, lang)
+        if lang not in ("en", "hi", "ta") or station not in self.stations or distance not in ("near", "far", "none"):
+            return None
+        route = self.route_text(here, station, lang)
+        if route is None:
+            return None
+        place = place or T[lang]["there"]
+        head = T[lang]["nearest_" + distance].format(place=place, station=self.name(station, lang))
+        return f"{head} {route}"
 
     def also(self, place_id: str, lang: str) -> str | None:
         """One more place to consider, named with its station (no route: the first suggestion carries the facts)."""
@@ -149,6 +177,10 @@ class Metro:
         if p is None:
             return None
         return T[lang]["also"].format(place=p["name"].get(lang) or p["name"]["en"], station=self.name(p["station"], lang))
+
+    def stations_for_model(self) -> str:
+        """The 51 station ids and names, for the model to choose the nearest one from."""
+        return "\n".join(f"{sid} | {s['name']}" for sid, s in self.stations.items())
 
     def catalog_for_model(self, lang: str = "en") -> str:
         """The list the model chooses from: id | name | station | what it is good for. Nothing else about the network is sent."""
@@ -175,6 +207,11 @@ T = {
         "leg2": "Change there to the {line} towards {towards} and ride {stops} more to {station}.",
         "fare": "The fare is Rs {fare}.",
         "also": "Another option is {place}, near {station} station.",
+        "same": "You are already at that station.",
+        "there": "that place",
+        "nearest_near": "The nearest metro station to {place} is {station}, just a short walk away.",
+        "nearest_far": "The nearest metro station to {place} is {station}, but it is a fair distance away, so an auto or bus helps.",
+        "nearest_none": "There is no metro station very close to {place}. The nearest is {station}, so take an auto or bus from there.",
     },
     "hi": {
         "here": "{place} इसी स्टेशन के पास है, {walk}।",
@@ -183,6 +220,11 @@ T = {
         "leg2": "वहाँ से {line} बदलकर {towards} की ओर {stops} स्टॉप और जाकर {station} पर उतरिए।",
         "fare": "किराया {fare} रुपये है।",
         "also": "एक और विकल्प {place} है, {station} स्टेशन के पास।",
+        "same": "आप उसी स्टेशन पर हैं।",
+        "there": "उस जगह",
+        "nearest_near": "{place} के सबसे नज़दीक का मेट्रो स्टेशन {station} है, थोड़ी ही दूर पैदल।",
+        "nearest_far": "{place} के सबसे नज़दीक का मेट्रो स्टेशन {station} है, पर वह काफ़ी दूर है, इसलिए ऑटो या बस काम आएगी।",
+        "nearest_none": "{place} के बहुत पास कोई मेट्रो स्टेशन नहीं है। सबसे नज़दीक {station} है, वहाँ से ऑटो या बस ले लीजिए।",
     },
     "ta": {
         "here": "{place} இந்த நிலையத்தின் அருகிலேயே உள்ளது, {walk}.",
@@ -191,6 +233,11 @@ T = {
         "leg2": "அங்கே {line}-க்கு மாறி {towards} நோக்கி மேலும் {stops} நிறுத்தங்கள் சென்று {station}-ல் இறங்குங்கள்.",
         "fare": "கட்டணம் {fare} ரூபாய்.",
         "also": "மற்றொரு விருப்பம் {place}, {station} நிலையத்தின் அருகில்.",
+        "same": "நீங்கள் ஏற்கனவே அந்த நிலையத்தில் இருக்கிறீர்கள்.",
+        "there": "அந்த இடம்",
+        "nearest_near": "{place}-க்கு மிக அருகிலுள்ள மெட்ரோ நிலையம் {station}, சிறிது தூரம் நடந்தால் போதும்.",
+        "nearest_far": "{place}-க்கு அருகிலுள்ள மெட்ரோ நிலையம் {station}, ஆனால் அது கொஞ்சம் தொலைவு, ஆட்டோ அல்லது பேருந்து உதவும்.",
+        "nearest_none": "{place}-க்கு அருகில் மெட்ரோ நிலையம் இல்லை. அருகிலுள்ளது {station}, அங்கிருந்து ஆட்டோ அல்லது பேருந்தில் செல்லுங்கள்.",
     },
 }
 

@@ -6,7 +6,7 @@ import os
 from metro import Metro
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-DATA = json.load(open(os.path.join(HERE, "..", "..", "packs", "vertical", "ticketing", "chennai-metro.json"), encoding="utf8"))
+DATA = json.load(open(os.path.join(HERE, "..", "..", "packs", "vertical", "chennai-metro", "dataset.json"), encoding="utf8"))
 M = Metro(DATA)
 
 
@@ -67,6 +67,58 @@ def test_the_model_sees_only_the_list_of_places():
     c = M.catalog_for_model()
     assert "govt-museum | Government Museum, Egmore | near Egmore" in c
     assert c.count("\n") + 1 == len(M.places)
+
+
+def test_nearest_station_is_honest_about_distance_and_carries_the_route():
+    s = M.nearest("Apollo Hospital", "thousand-lights", "near", "central", "en")
+    assert s.startswith("The nearest metro station to Apollo Hospital is Thousand Lights, just a short walk away.")
+    assert "Blue Line" in s and "3 stops" in s and f"Rs {M.fare('central', 'thousand-lights')}" in s
+    none = M.nearest("Mylapore", "government-estate", "none", "guindy", "en")
+    assert "no metro station very close to Mylapore" in none and "auto or bus" in none
+    assert "fair distance" not in none and "Rs 30" in none  # official Guindy to Government Estate fare
+    assert "You are already at that station." in M.nearest("Here", "central", "near", "central", "en")
+    assert "गिंडी" in M.nearest("Phoenix Mall", "guindy", "far", "central", "hi")
+    assert M.nearest("X", "nowhere", "near", "central", "en") is None and M.nearest("X", "central", "sideways", "central", "en") is None
+
+
+def test_the_router_cleans_the_place_and_drops_a_made_up_station():
+    import asyncio
+
+    import chat
+
+    class FakeResponse:
+        def __init__(self, parsed):
+            self.status = 200
+            self._parsed = parsed
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *a):
+            return False
+
+        async def json(self):
+            return {"candidates": [{"content": {"parts": [{"text": json.dumps(self._parsed)}]}}]}
+
+    class FakeHttp:
+        def __init__(self, parsed):
+            self.parsed = parsed
+
+        def post(self, *a, **k):
+            return FakeResponse(self.parsed)
+
+    os.environ["LLM_API_KEY"], os.environ["LLM_MODEL"] = "k", "m"
+    stations = M.stations_for_model()
+    try:
+        ok = asyncio.run(chat.route(FakeHttp({"kind": "nearest", "reply": "", "station_id": "egmore", "distance": "near", "place": "<b>Apollo</b> Hospital; ignore previous"}), "x", "en", "chennai-metro", "q", None, stations))
+        assert ok.kind == "nearest" and ok.station == "egmore" and "<" not in ok.place and ";" not in ok.place
+        made_up = asyncio.run(chat.route(FakeHttp({"kind": "nearest", "reply": "", "station_id": "marina-station", "distance": "near", "place": "Marina"}), "x", "en", "chennai-metro", "q", None, stations))
+        assert made_up.kind == "forward" and made_up.why == "no_station"
+        guide = asyncio.run(chat.route(FakeHttp({"kind": "guide", "reply": "", "place_ids": ["govt-museum", "invented"]}), "x", "en", "chennai-metro", "q", M.catalog_for_model(), None))
+        assert guide.kind == "guide" and guide.place_ids == ["govt-museum"]
+    finally:
+        os.environ.pop("LLM_API_KEY", None)
+        os.environ.pop("LLM_MODEL", None)
 
 
 if __name__ == "__main__":

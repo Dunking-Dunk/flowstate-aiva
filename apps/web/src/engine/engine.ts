@@ -1,4 +1,4 @@
-import type { Ports } from "@/core/ports";
+import type { CatalogItem, Ports } from "@/core/ports";
 import { TAP, phoneFromTap } from "@/core/taps";
 import { digitsFromSpeech, indianMobile, readable, spoken } from "@/core/phone";
 import type {
@@ -53,6 +53,8 @@ export interface EngineOptions {
   confidenceThreshold?: number;
   /** Most questions asked before showing tappable choices. Default: the pack's flow.json. */
   maxQuestions?: number;
+  /** Sets an item's price from the session (the Chennai Metro pack prices a ticket per pair of stations). Called for every item the engine reads. */
+  priceItem?: (item: CatalogItem, ctx: { pack: string; slots: Record<string, SlotValue> }) => CatalogItem;
   /**
    * Price and quantity slots (`critical` in flow.json) said by voice below this score are confirmed
    * with a yes/no question right away, even though they pass the threshold. They are also read back
@@ -150,6 +152,18 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
   s.lang = lang;
   const b: Brain = { cards: [], lines: [], offerAsked: 0, queue: [], ...((s.meta?.brain as Partial<Brain> | undefined) ?? {}) };
 
+  // The catalog as THIS session sees it: a pack may price an item for the customer's situation (the Chennai Metro pack prices a ticket per pair of
+  // stations, opts.priceItem). `s.slots` is read when called, so the price follows what the customer has chosen so far.
+  const priceOf = (item: CatalogItem): CatalogItem => (opts.priceItem ? opts.priceItem(item, { pack: pack.id, slots: s.slots }) : item);
+  const catalog = {
+    search: async (q: Parameters<Ports["catalog"]["search"]>[0]) => (await ports.catalog.search(q)).map(priceOf),
+    get: async (id: string) => {
+      const it = await ports.catalog.get(id);
+      return it ? priceOf(it) : it;
+    },
+    compare: (ids: string[]) => ports.catalog.compare(ids),
+  };
+
   // --- helpers ---------------------------------------------------------------------------------
   // "1 tickets" reads badly: a template may have a `<key>_one` variant, used when the count is one.
   const say = (key: string, vars: Record<string, string | number> = {}) =>
@@ -240,7 +254,7 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
         filters[k] = v;
       }
     }
-    const items = await ports.catalog.search({ filters, limit: 10 });
+    const items = await catalog.search({ filters, limit: 10 });
     const rank = flow.catalog.rank;
     const byMotion = rank && when(rank.when, slots);
     items.sort((a, c) => (byMotion ? Number(c.attrs[rank.highest] ?? 0) - Number(a.attrs[rank.highest] ?? 0) : 0) || a.price - c.price);
@@ -250,7 +264,7 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
   const rebuildCart = async () => {
     const lines: CartLine[] = [];
     for (const l of b.lines) {
-      const item = await ports.catalog.get(l.id);
+      const item = await catalog.get(l.id);
       if (item) lines.push({ id: item.id, label: item.label, unitPrice: item.price, qty: l.perUnit ? qtyOf(s.slots) : 1 });
     }
     s.cart = lines;
@@ -262,7 +276,7 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
 
   const makeOfferCard = async () => {
     if (!b.offer) return;
-    const item = await ports.catalog.get(b.offer.id);
+    const item = await catalog.get(b.offer.id);
     if (!item) { b.offer = undefined; return; }
     const price = b.offer.perUnit ? item.price * qtyOf(s.slots) : item.price;
     b.offerCard = { id: item.id, title: item.label, price };
@@ -470,7 +484,7 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
     upsell.offers.find((o) => !o.when || o.when.chosen.includes(chosenId));
 
   const chooseCard = async (id: string | undefined): Promise<TurnResult> => {
-    const item = id ? await ports.catalog.get(id) : null;
+    const item = id ? await catalog.get(id) : null;
     if (!item) return finish(say("sorry"));
     b.lines = [{ id: item.id, perUnit: true }];
     await rebuildCart();
@@ -512,9 +526,9 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
     const cmp = flow.catalog.compare;
     if (!cmp || b.cards.length < 2 || nextState(machine, s.state, "COMPARE") === null) return null;
     const [first, second] = b.cards;
-    const [ia, ib] = await Promise.all([ports.catalog.get(first.id), ports.catalog.get(second.id)]);
+    const [ia, ib] = await Promise.all([catalog.get(first.id), catalog.get(second.id)]);
     if (!ia || !ib) return null;
-    const table = await ports.catalog.compare([ia.id, ib.id]);
+    const table = await catalog.compare([ia.id, ib.id]);
     const ha = Number(ia.attrs[cmp.attr] ?? 0);
     const hb = Number(ib.attrs[cmp.attr] ?? 0);
     const text = say(ha === hb ? cmp.sameReply : cmp.reply, {

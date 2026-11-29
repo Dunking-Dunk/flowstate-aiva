@@ -1,0 +1,80 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { describe, expect, it, vi } from "vitest";
+import type { TurnInput, TurnResult } from "@/core/types";
+
+/** The Chennai Metro pack end to end through POST /api/turn: all 51 stations, and the OFFICIAL fare for the pair (kiosk station, destination). */
+const repoConfig = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../../../../tenant.config.json"), "utf8"));
+const dataset = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../../../../packs/vertical/chennai-metro/dataset.json"), "utf8"));
+const fare = (a: string, b: string): number => dataset.fares[dataset.fare_order.indexOf(a)][dataset.fare_order.indexOf(b)];
+
+async function boot(kioskStation: string) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aiva-chennai-"));
+  const configFile = path.join(dir, "tenant.config.json");
+  fs.writeFileSync(configFile, JSON.stringify({ ...repoConfig, activePack: "chennai-metro", kioskStation }));
+  process.env.DATA_DIR = dir;
+  process.env.TENANT_CONFIG = configFile;
+  vi.resetModules();
+  const { POST } = await import("@/app/api/turn/route");
+  return async (sessionId: string, step: string | { option: string } | { button: string }, lang: TurnInput["lang"] = "en"): Promise<TurnResult> => {
+    const input: TurnInput =
+      typeof step === "string"
+        ? { sessionId, lang, source: "typed", text: step }
+        : { sessionId, lang, source: "tap", tap: "option" in step ? { kind: "option", value: step.option } : { kind: "button", value: step.button } };
+    const res = await POST(new Request("http://x/api/turn", { method: "POST", body: JSON.stringify(input) }));
+    expect(res.status).toBe(200);
+    return res.json();
+  };
+}
+
+describe("Chennai Metro pack: real stations, official fares", () => {
+  it("every one of the 51 stations is a destination the kiosk understands", async () => {
+    const turn = await boot("central");
+    const stations: Record<string, { name: string }> = dataset.stations;
+    let understood = 0;
+    for (const [id, st] of Object.entries(stations)) {
+      if (id === "central") continue; // the kiosk's own station
+      const r = await turn(`s_all_${id}`, `Two tickets to ${st.name}`);
+      if (r.view.chips.some((c) => c.slot === "destination")) understood++;
+    }
+    expect(understood).toBe(50);
+  });
+
+  it("prices a ticket with the official fare from the kiosk's station, per passenger, and a return as two", async () => {
+    const turn = await boot("central");
+    const r = await turn("s_fare1", "Two tickets to Egmore");
+    expect(r.view.state).toBe("BROWSE");
+    const single = r.view.cards.find((c) => c.id === "single");
+    const back = r.view.cards.find((c) => c.id === "return");
+    expect(single?.price).toBe(2 * fare("central", "egmore"));
+    expect(back?.price).toBe(2 * 2 * fare("central", "egmore"));
+    const r2 = await turn("s_fare2", "Three tickets to the Airport");
+    expect(r2.view.cards.find((c) => c.id === "single")?.price).toBe(3 * fare("central", "airport"));
+  });
+
+  it("the same journey costs what the official table says from another station", async () => {
+    const turn = await boot("guindy");
+    const r = await turn("s_fare3", "Two tickets to Egmore");
+    expect(fare("guindy", "egmore")).not.toBe(fare("central", "egmore")); // guards the test: the two kiosks really differ
+    expect(r.view.cards.find((c) => c.id === "single")?.price).toBe(2 * fare("guindy", "egmore"));
+  });
+
+  it("a purchase goes through to the receipt with the official total", async () => {
+    const turn = await boot("central");
+    await turn("s_buy", "Two tickets to Koyambedu");
+    await turn("s_buy", { option: "single" });
+    let r = await turn("s_buy", "no");
+    expect(r.view.state).toBe("CONFIRM");
+    expect(r.view.cart).toEqual([{ id: "single", label: "Single journey", unitPrice: fare("central", "koyambedu"), qty: 2 }]);
+    r = await turn("s_buy", { button: "yes" });
+    expect(r.view.state).toBe("PAY");
+    expect(r.events).toContainEqual(expect.objectContaining({ type: "order.created", total: 2 * fare("central", "koyambedu") }));
+  });
+
+  it("understands Tamil and Hindi station names", async () => {
+    const turn = await boot("central");
+    expect((await turn("s_ta", "இரண்டு டிக்கெட் எழும்பூர்", "ta")).view.chips.some((c) => c.slot === "destination")).toBe(true);
+    expect((await turn("s_hi", "वडापलनी के लिए दो टिकट", "hi")).view.chips.some((c) => c.slot === "destination")).toBe(true);
+  });
+});

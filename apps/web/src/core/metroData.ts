@@ -3,7 +3,7 @@ import path from "node:path";
 import { PACKS_DIR } from "./paths";
 
 /**
- * The Chennai Metro dataset (packs/vertical/ticketing/chennai-metro.json, built by scripts/build_chennai_metro.py): lines, 51 stations,
+ * The Chennai Metro dataset (packs/vertical/chennai-metro/dataset.json, built by scripts/build_chennai_metro.py): lines, 51 stations,
  * the official fare for every pair of stations, the official timetable, and a curated list of places near stations.
  */
 export interface MetroStation {
@@ -25,7 +25,7 @@ export interface MetroData {
 
 let cached: MetroData | null = null;
 export function loadMetro(): MetroData {
-  cached ??= JSON.parse(fs.readFileSync(path.join(PACKS_DIR, "vertical", "ticketing", "chennai-metro.json"), "utf8")) as MetroData;
+  cached ??= JSON.parse(fs.readFileSync(path.join(PACKS_DIR, "vertical", "chennai-metro", "dataset.json"), "utf8")) as MetroData;
   return cached;
 }
 

@@ -1,0 +1,226 @@
+{
+  "greet": {
+    "en": "Namaste. Where would you like to go?",
+    "hi": "नमस्ते। आपको कहाँ जाना है?",
+    "hinglish": "Namaste. Aapko kahan jaana hai?",
+    "ta": "வணக்கம். நீங்கள் எங்கே செல்ல வேண்டும்?",
+    "thanglish": "Vanakkam. Neenga enga ponum?"
+  },
+  "ask_destination": {
+    "en": "Which station are you going to?",
+    "hi": "किस स्टेशन जाना है?",
+    "hinglish": "Kaunse station jaana hai?",
+    "ta": "எந்த ஸ்டேஷனுக்குப் போக வேண்டும்?",
+    "thanglish": "Endha station-ku ponum?"
+  },
+  "ask_passengers": {
+    "en": "How many tickets?",
+    "hi": "कितने टिकट चाहिए?",
+    "hinglish": "Kitne ticket chahiye?",
+    "ta": "எத்தனை டிக்கெட் வேண்டும்?",
+    "thanglish": "Ethanai ticket venum?"
+  },
+  "results": {
+    "en": "{n} tickets to {destination}. Which ticket would you like?",
+    "hi": "{destination} के लिए {n} टिकट। कौन सा टिकट चाहिए?",
+    "hinglish": "{destination} ke liye {n} ticket. Kaunsa ticket chahiye?",
+    "ta": "{destination} போக {n} டிக்கெட். எந்த டிக்கெட் வேண்டும்?",
+    "thanglish": "{destination} poga {n} ticket. Endha ticket venum?"
+  },
+  "results_one": {
+    "en": "1 ticket to {destination}. Which ticket would you like?",
+    "hi": "{destination} के लिए 1 टिकट। कौन सा टिकट चाहिए?",
+    "hinglish": "{destination} ke liye 1 ticket. Kaunsa ticket chahiye?",
+    "ta": "{destination} போக 1 டிக்கெட். எந்த டிக்கெட் வேண்டும்?",
+    "thanglish": "{destination} poga 1 ticket. Endha ticket venum?"
+  },
+  "ask_date_time": {
+    "en": "When are you travelling?",
+    "hi": "कब जाना है?",
+    "hinglish": "Kab jaana hai?",
+    "ta": "எப்போது போக வேண்டும்?",
+    "thanglish": "Eppo ponum?"
+  },
+  "smalltalk_hello": {
+    "en": "Hello!",
+    "hi": "नमस्ते!",
+    "hinglish": "Namaste!",
+    "ta": "வணக்கம்!",
+    "thanglish": "Vanakkam!"
+  },
+  "smalltalk_hear": {
+    "en": "Yes, I can hear you.",
+    "hi": "जी, मुझे सुनाई दे रहा है।",
+    "hinglish": "Ji, mujhe sunai de raha hai.",
+    "ta": "ஆம், எனக்குக் கேட்கிறது.",
+    "thanglish": "Aama, enakku ketkudhu."
+  },
+  "smalltalk_help": {
+    "en": "You can just tell me, or tap one below.",
+    "hi": "आप बोल सकते हैं, या नीचे से चुनें।",
+    "hinglish": "Aap bol sakte hain, ya neeche se chuniye.",
+    "ta": "நீங்கள் சொல்லலாம், அல்லது கீழே தட்டலாம்.",
+    "thanglish": "Neenga sollalam, illa keezha tap pannalam."
+  },
+  "smalltalk_help_choose": {
+    "en": "Say the name of one, or tap it.",
+    "hi": "किसी का नाम बोलिए, या उसे टैप कीजिए।",
+    "hinglish": "Kisi ka naam boliye, ya use tap kariye.",
+    "ta": "ஒன்றின் பெயரைச் சொல்லுங்கள், அல்லது தட்டுங்கள்.",
+    "thanglish": "Onnoda peyara sollunga, illa tap pannunga."
+  },
+  "smalltalk_thanks": {
+    "en": "You are welcome!",
+    "hi": "आपका स्वागत है!",
+    "hinglish": "Aapka swagat hai!",
+    "ta": "மகிழ்ச்சி!",
+    "thanglish": "Parava illa!"
+  },
+  "no_results": {
+    "en": "Sorry, I have no tickets for that right now. Please call staff.",
+    "hi": "माफ़ कीजिए, अभी इसके लिए टिकट नहीं हैं। कृपया स्टाफ़ को बुलाएँ।",
+    "hinglish": "Sorry, abhi iske liye ticket nahi hain. Please staff ko bulaiye.",
+    "ta": "மன்னிக்கவும், இதற்கு இப்போது டிக்கெட் இல்லை. தயவுசெய்து ஊழியரை அழையுங்கள்.",
+    "thanglish": "Sorry, ippo idhukku ticket illa. Please staff-a koopdunga."
+  },
+  "price": {
+    "en": "{item} is ₹{price}.",
+    "hi": "{item} ₹{price} का है।",
+    "hinglish": "{item} ₹{price} ka hai.",
+    "ta": "{item} ₹{price} ஆகும்.",
+    "thanglish": "{item} ₹{price} aagum."
+  },
+  "upsell": {
+    "en": "{offer} for ₹{price} more. Yes or no?",
+    "hi": "{offer}, ₹{price} ज़्यादा में। हाँ या नहीं?",
+    "hinglish": "{offer}, ₹{price} extra mein. Haan ya nahi?",
+    "ta": "{offer}, இன்னும் ₹{price} மட்டும். ஆம் அல்லது இல்லை?",
+    "thanglish": "{offer}, innum ₹{price} mattum. Aama, illa?"
+  },
+  "confirm": {
+    "en": "{item} for {n}, total ₹{total}. Shall I go ahead?",
+    "hi": "{n} के लिए {item}, कुल ₹{total}। आगे बढ़ें?",
+    "hinglish": "{n} ke liye {item}, total ₹{total}. Aage badhein?",
+    "ta": "{n} பேருக்கு {item}, மொத்தம் ₹{total}. தொடரலாமா?",
+    "thanglish": "{n} perukku {item}, mottham ₹{total}. Thodaralaama?"
+  },
+  "need_yes": {
+    "en": "Please say a clear yes to continue, or tap Yes.",
+    "hi": "आगे बढ़ने के लिए साफ़ हाँ बोलें या हाँ छूएँ।",
+    "hinglish": "Aage badhne ke liye saaf haan boliye ya Yes tap kariye.",
+    "ta": "தொடர தெளிவாக ஆம் என்று சொல்லுங்கள் அல்லது Yes தட்டுங்கள்.",
+    "thanglish": "Thodara clear-a aama nu sollunga, illa Yes-a tap pannunga."
+  },
+  "pay": {
+    "en": "Scan to pay ₹{total}. This is a demo, so no money is taken.",
+    "hi": "₹{total} के लिए स्कैन करें। यह डेमो है, पैसे नहीं कटेंगे।",
+    "hinglish": "₹{total} ke liye scan kariye. Ye demo hai, paise nahi katenge.",
+    "ta": "₹{total} செலுத்த ஸ்கேன் செய்யுங்கள். இது டெமோ, பணம் எடுக்கப்படாது.",
+    "thanglish": "₹{total} pay panna scan pannunga. Idhu demo, panam edukka maatom."
+  },
+  "bill": {
+    "en": "Done! Say or type your phone number, and I will send the receipt and your ticket details.",
+    "hi": "हो गया! अपना फ़ोन नंबर बोलिए या टाइप कीजिए, मैं रसीद और टिकट की जानकारी भेज दूँगी।",
+    "hinglish": "Ho gaya! Apna phone number bolo ya type karo, main receipt aur ticket details bhej dungi.",
+    "ta": "முடிந்தது! தொலைபேசி எண்ணைச் சொல்லுங்கள் அல்லது தட்டச்சு செய்யுங்கள், ரசீது மற்றும் டிக்கெட் விவரங்களை அனுப்புகிறேன்.",
+    "thanglish": "Mudinjuchu! Phone number-ah sollunga illa type pannunga, receipt-um ticket details-um anuppuren."
+  },
+  "bill_sent": {
+    "en": "Sent the receipt and your ticket details to the number ending {last2}. Have a good trip!",
+    "hi": "{last2} पर खत्म होने वाले नंबर पर रसीद और टिकट की जानकारी भेज दी। यात्रा शुभ हो!",
+    "hinglish": "{last2} wale number pe receipt aur ticket details bhej di. Happy journey!",
+    "ta": "{last2} என்று முடியும் எண்ணுக்கு ரசீது மற்றும் டிக்கெட் விவரங்களை அனுப்பினோம். இனிய பயணம்!",
+    "thanglish": "{last2} nu mudiyura number-ku receipt-um ticket details-um anuppitom. Iniya payanam!"
+  },
+  "end": {
+    "en": "Thank you! Have a good day.",
+    "hi": "धन्यवाद! आपका दिन शुभ हो।",
+    "hinglish": "Thank you! Aapka din accha ho.",
+    "ta": "நன்றி! நல்ல நாளாக அமையட்டும்.",
+    "thanglish": "Nandri! Nalla naala amaiyattum."
+  },
+  "staff": {
+    "en": "A staff member is on the way. Please wait here.",
+    "hi": "स्टाफ़ आ रहे हैं। कृपया यहीं रुकें।",
+    "hinglish": "Staff aa rahe hain. Please yahin rukiye.",
+    "ta": "ஊழியர் வருகிறார். தயவுசெய்து இங்கேயே இருங்கள்.",
+    "thanglish": "Staff varaanga. Please inga irukkunga."
+  },
+  "reprompt": {
+    "en": "Are you still there? Tap the mic or a card.",
+    "hi": "क्या आप अभी भी हैं? माइक या कार्ड छूएँ।",
+    "hinglish": "Kya aap abhi bhi hain? Mic ya card tap kariye.",
+    "ta": "இன்னும் இருக்கிறீர்களா? மைக் அல்லது கார்டைத் தட்டுங்கள்.",
+    "thanglish": "Innum irukeengala? Mic illa card-a tap pannunga."
+  },
+  "sorry": {
+    "en": "Sorry, I didn't catch that. Could you say it again?",
+    "hi": "माफ़ कीजिए, समझ नहीं आया। फिर से बोलेंगे?",
+    "hinglish": "Sorry, samajh nahi aaya. Phir se bolenge?",
+    "ta": "மன்னிக்கவும், புரியவில்லை. மீண்டும் சொல்லுங்களேன்?",
+    "thanglish": "Sorry, puriyala. Marupadi sollunga?"
+  },
+  "options": {
+    "en": "Sorry, I didn't catch that. Please tap one below.",
+    "hi": "माफ़ कीजिए, समझ नहीं आया। नीचे से एक छूएँ।",
+    "hinglish": "Sorry, samajh nahi aaya. Neeche se ek tap kariye.",
+    "ta": "மன்னிக்கவும், புரியவில்லை. கீழே ஒன்றைத் தட்டுங்கள்.",
+    "thanglish": "Sorry, puriyala. Keezha onnu tap pannunga."
+  },
+  "did_you_mean": {
+    "en": "Did you mean {label}? Tap one below.",
+    "hi": "क्या आपका मतलब {label} था? नीचे से छूएँ।",
+    "hinglish": "Kya aapka matlab {label} tha? Neeche se tap kariye.",
+    "ta": "{label} என்று சொன்னீர்களா? கீழே தட்டுங்கள்.",
+    "thanglish": "{label} nu sonneengala? Keezha tap pannunga."
+  },
+  "card_sub": {
+    "en": "₹{unit} × {n} · demo fare",
+    "hi": "₹{unit} × {n} · डेमो किराया",
+    "hinglish": "₹{unit} × {n} · demo fare",
+    "ta": "₹{unit} × {n} · டெமோ கட்டணம்",
+    "thanglish": "₹{unit} × {n} · demo fare"
+  },
+  "badge_best": {
+    "en": "Best match",
+    "hi": "सबसे बढ़िया",
+    "hinglish": "Best match",
+    "ta": "சிறந்த பொருத்தம்",
+    "thanglish": "Best match"
+  },
+  "confirm_critical": {
+    "en": "{label}: {value}. Is that right?",
+    "hi": "{label}: {value}। क्या यह सही है?",
+    "hinglish": "{label}: {value}. Kya ye sahi hai?",
+    "ta": "{label}: {value}. சரியா?",
+    "thanglish": "{label}: {value}. Sariya?"
+  },
+  "yes_value": {
+    "en": "Yes, {value}",
+    "hi": "हाँ, {value}",
+    "hinglish": "Haan, {value}",
+    "ta": "ஆம், {value}",
+    "thanglish": "Aama, {value}"
+  },
+  "no_label": {
+    "en": "No",
+    "hi": "नहीं",
+    "hinglish": "Nahi",
+    "ta": "இல்லை",
+    "thanglish": "Illa"
+  },
+  "bill_confirm": {
+    "en": "Send it to {phoneSpoken}? Say yes, or say the number again.",
+    "hi": "क्या इस नंबर पर भेजूँ: {phoneSpoken}? हाँ बोलिए, या नंबर दोबारा बताइए।",
+    "hinglish": "Is number pe bhejun: {phoneSpoken}? Haan bolo, ya number dobara batao.",
+    "ta": "இந்த எண்ணுக்கு அனுப்பவா: {phoneSpoken}? ஆம் என்று சொல்லுங்கள், அல்லது எண்ணை மீண்டும் சொல்லுங்கள்.",
+    "thanglish": "Indha number-ku anuppava: {phoneSpoken}? Aama nu sollunga, illa number-ah thirumba sollunga."
+  },
+  "bill_digits": {
+    "en": "I heard {n} digits. Please say or type the full 10-digit number.",
+    "hi": "मुझे {n} अंक सुनाई दिए। कृपया पूरा 10 अंकों का नंबर बोलिए या टाइप कीजिए।",
+    "hinglish": "Mujhe {n} digits sunai diye. Poora 10 digit ka number bolo ya type karo.",
+    "ta": "{n} இலக்கங்கள் கேட்டன. முழு 10 இலக்க எண்ணைச் சொல்லுங்கள் அல்லது தட்டச்சு செய்யுங்கள்.",
+    "thanglish": "{n} digits ketten. Muzhu 10 digit number-ah sollunga illa type pannunga."
+  }
+}

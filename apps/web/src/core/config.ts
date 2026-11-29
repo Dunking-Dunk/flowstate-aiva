@@ -12,7 +12,7 @@ export const LangSchema = z.enum(["en", "hi", "hinglish", "ta", "thanglish"]);
 
 export const ConfigSchema = z.strictObject({
   tenant: z.string().min(1),
-  activePack: z.enum(["ticketing", "tv-retail"]),
+  activePack: z.enum(["ticketing", "tv-retail", "chennai-metro"]),
   languages: z.array(LangSchema).min(1),
   turnMode: z.enum(["manual", "stt"]).default("manual"),
   /** After the first tap the kiosk keeps listening between answers, so the customer just talks. */

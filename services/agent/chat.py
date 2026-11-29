@@ -101,6 +101,7 @@ LANGUAGE_NAME = {
 PLACE = {
     "ticketing": "a metro ticket counter (stations, single, return and day-pass tickets)",
     "tv-retail": "a television showroom",
+    "chennai-metro": "a Chennai Metro ticket counter (stations, single and return tickets)",
 }
 
 SYSTEM = """You are the voice of a self-service kiosk at {place}. A customer is talking to it. Another system (the store) handles every purchase, choice, price, payment and call for staff; you never do.
@@ -115,9 +116,12 @@ Hard rules for a chat reply: no numbers or digits at all, never mention prices, 
 SCHEMA = {
     "type": "OBJECT",
     "properties": {
-        "kind": {"type": "STRING", "enum": ["chat", "forward", "guide"]},
+        "kind": {"type": "STRING", "enum": ["chat", "forward", "guide", "nearest"]},
         "reply": {"type": "STRING"},
         "place_ids": {"type": "ARRAY", "items": {"type": "STRING"}},
+        "station_id": {"type": "STRING"},
+        "distance": {"type": "STRING", "enum": ["near", "far", "none"]},
+        "place": {"type": "STRING"},
     },
     "required": ["kind", "reply"],
 }
@@ -128,6 +132,9 @@ class Routed:
     kind: str  # "chat", "guide" or "forward"
     reply: str = ""
     place_ids: list = field(default_factory=list)  # guide only: ids from the dataset's list of places, best first
+    station: str = ""  # nearest only: a station id from the dataset
+    distance: str = ""  # nearest only: near | far | none
+    place: str = ""  # nearest only: the place, in the customer's words (cleaned)
     why: str = ""  # for the log: why it was forwarded
 
 
@@ -137,7 +144,12 @@ GUIDE_RULE = """
 Choose by what the customer wants (their interest, with kids, in the evening). If nothing on the list fits, use "forward"."""
 
 
-async def route(http: aiohttp.ClientSession, text: str, lang: str, pack: str, question: str, catalog: str | None = None) -> Routed:
+NEAREST_RULE = """
+- kind = "nearest" when the customer asks which metro station is nearest to, or how to get by metro to, a place, area, hospital, college, mall, temple or address that is NOT itself a metro station and is NOT in the list above. Then reply is empty and you ALWAYS fill all of station_id, distance and place: station_id is the id of the metro station nearest to it, chosen ONLY from this list (id | name), place is the place's name in the customer's own words (a few words), and distance is "near" if the station is a short walk from it, "far" if it is a fair distance (an auto or bus helps), or "none" if there is no metro station reasonably close (still give the nearest). If you do not know where the place is, use "forward".
+{stations}"""
+
+
+async def route(http: aiohttp.ClientSession, text: str, lang: str, pack: str, question: str, catalog: str | None = None, stations: str | None = None) -> Routed:
     """Ask Gemini whether this is small talk. Never raises: every failure is 'forward', so the brain answers."""
     if has_personal_data(text):
         return Routed("forward", why="personal")  # checked first: nothing personal is ever sent to the model
@@ -146,9 +158,9 @@ async def route(http: aiohttp.ClientSession, text: str, lang: str, pack: str, qu
     if not key or not model:
         return Routed("forward", why="no_key")
     body = {
-        "systemInstruction": {"parts": [{"text": SYSTEM.format(place=PLACE.get(pack, "a kiosk"), language=LANGUAGE_NAME.get(lang, "English")) + (GUIDE_RULE.format(catalog=catalog) if catalog else "")}]},
+        "systemInstruction": {"parts": [{"text": SYSTEM.format(place=PLACE.get(pack, "a kiosk"), language=LANGUAGE_NAME.get(lang, "English")) + (GUIDE_RULE.format(catalog=catalog) if catalog else "") + (NEAREST_RULE.format(stations=stations) if stations else "")}]},
         "contents": [{"role": "user", "parts": [{"text": json.dumps({"customer_said": text[:300], "kiosk_just_asked": question}, ensure_ascii=False)}]}],
-        "generationConfig": {"temperature": 0.3, "maxOutputTokens": 160, "responseMimeType": "application/json", "responseSchema": SCHEMA},
+        "generationConfig": {"temperature": 0.3, "maxOutputTokens": 220, "responseMimeType": "application/json", "responseSchema": SCHEMA},
     }
     try:
         async with http.post(
@@ -167,6 +179,22 @@ async def route(http: aiohttp.ClientSession, text: str, lang: str, pack: str, qu
         allowed = {line.split(" | ")[0] for line in catalog.splitlines()}
         ids = [i for i in (parsed.get("place_ids") or []) if isinstance(i, str) and i in allowed][:2]  # an id the model made up is dropped
         return Routed("guide", place_ids=ids) if ids else Routed("forward", why="no_place")
+    if parsed.get("kind") == "nearest" and stations:
+        # the model may answer with the id or with the station's name: accept both, as long as it is one of OUR stations
+        slug = lambda s: re.sub(r"[^a-z0-9]+", "-", str(s).lower()).strip("-")  # noqa: E731
+        by = {}
+        for line in stations.splitlines():
+            sid_, _, name_ = line.partition(" | ")
+            by[slug(sid_)] = sid_
+            by[slug(name_)] = sid_
+        sid = by.get(slug(parsed.get("station_id", "")))
+        dist = parsed.get("distance")
+        place = re.sub(r"[^\w\s.'&-]", "", str(parsed.get("place", ""))).strip()[:40]  # the customer's words, cleaned: letters, digits, spaces, . ' & -
+        if dist not in ("near", "far", "none"):
+            dist = "far"  # the model left it out: say the cautious thing, "a fair distance", rather than promise a short walk
+        if sid:
+            return Routed("nearest", station=sid, distance=dist, place=place if len(place) >= 2 else "")  # no place: the answer says "that place"
+        return Routed("forward", why="no_station")
     if parsed.get("kind") != "chat":
         return Routed("forward", why="model_forwarded")
     reply = str(parsed.get("reply", "")).strip()

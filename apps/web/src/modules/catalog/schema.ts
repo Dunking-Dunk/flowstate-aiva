@@ -10,7 +10,7 @@ export const CatalogItemSchema = z.strictObject({
 
 export const CatalogFileSchema = z
   .strictObject({
-    pack: z.enum(["ticketing", "tv-retail"]),
+    pack: z.enum(["ticketing", "tv-retail", "chennai-metro"]),
     demo: z.literal(true), // every name and price here is invented
     note: z.string().min(1),
     currency: z.literal("INR"),
