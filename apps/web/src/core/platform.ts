@@ -95,6 +95,10 @@ export function runTurn(input: TurnInput): Promise<TurnResult> {
       maxQuestions: config.thresholds.maxQuestions,
       // A pack may price a fare per pair of stations (attrs.fare = "od"): the OFFICIAL fare from this kiosk's station to the destination.
       priceItem: (item, { slots }) => {
+        if (item.attrs.kind === "station" && typeof item.attrs.station === "string") {
+          const fare = fareBetween(config.kioskStation, item.attrs.station);
+          return fare === null ? item : { ...item, price: fare };
+        }
         if (item.attrs.fare !== "od") return item;
         const destination = slots.destination?.value;
         const fare = typeof destination === "string" ? fareBetween(config.kioskStation, destination) : null;

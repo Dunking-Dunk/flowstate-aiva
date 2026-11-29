@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { currentConfig } from "@/core/configStore";
+import { isPack } from "@/core/packData";
 import ClearConversations from "@/modules/admin/ClearConversations";
 import { Badge, Card, Empty, LANGUAGE, OUTCOME_TONE, PackTabs, PageHeader, Table, Tile, cell, inr, packName, percent, quiet, span, when } from "@/modules/admin/ui";
 import { groupConversations, readTurns } from "@/modules/analytics/conversations";
@@ -11,7 +12,7 @@ const input = "h-11 rounded-xl border-[1.5px] border-[#D5D8DE] bg-white px-3 tex
 
 export default async function ConversationsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const sp = await searchParams;
-  const pack = one(sp.pack) === "ticketing" || one(sp.pack) === "tv-retail" ? one(sp.pack) : undefined;
+  const pack = isPack(one(sp.pack)) ? one(sp.pack) : undefined;
   const outcome = OUTCOMES.includes(one(sp.outcome)) ? one(sp.outcome) : "";
   const lang = Object.keys(LANGUAGE).includes(one(sp.lang)) ? one(sp.lang) : "";
   const q = one(sp.q).trim().toLowerCase().slice(0, 80);

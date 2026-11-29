@@ -15,6 +15,7 @@ export const LANGUAGE: Record<LangCode, string> = {
 export const PACKS = [
   { id: "ticketing", label: "Ticketing", does: "Tickets at a counter" },
   { id: "tv-retail", label: "TV retail", does: "TVs in a showroom" },
+  { id: "chennai-metro", label: "Chennai Metro", does: "Chennai Metro tickets: every station, at the official fare" },
 ] as const;
 export const packName = (id: string) => PACKS.find((p) => p.id === id)?.label ?? id;
 

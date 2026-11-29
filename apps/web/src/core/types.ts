@@ -68,11 +68,12 @@ export interface TurnInput {
 }
 
 export type UiAction =
-  | { action: "list"; filters?: { size?: number; maxPrice?: number; brand?: string; panel?: string } } // the catalogue, all of it or a subset
+  | { action: "list"; kind?: "main" | "stations" | "extras"; filters?: { size?: number; maxPrice?: number; brand?: string; panel?: string; line?: string; text?: string } } // the catalogue (or the stations, or the extras), all of it or a subset
   | { action: "compare"; ids: string[] } // exactly two
   | { action: "focus"; id: string } // one item on its own
   | { action: "back" } // from a comparison back to the list
-  | { action: "add"; id: string } // choose it (the engine then offers the add-on and asks to confirm, as for a tap)
+  | { action: "add"; id: string } // choose it (the engine then offers the add-on and asks to confirm, as for a tap); a station sets the destination
+  | { action: "extra"; id: string } // add an extra (an accessory, a return upgrade) to what was chosen
   | { action: "set"; slots: Record<string, string | number> }; // details the customer gave (size, budget, use): checked like anything they say
 
 export interface Card {
@@ -112,6 +113,15 @@ export interface ViewModel {
   compare?: CompareTable;
   banner?: "reprompt" | "reset_soon" | "staff_requested" | "demo_payment";
   paymentQr?: string; // DEMO string only; the QR cannot take money
+  /** How to get somewhere by metro, drawn as a card. Added by the voice assistant from the metro data; the engine never makes one. */
+  route?: RouteCard;
+}
+
+export interface RouteCard {
+  from: string;
+  to: string;
+  fare: number;
+  steps: { line: string; text: string }[];
 }
 
 export type BusEvent =

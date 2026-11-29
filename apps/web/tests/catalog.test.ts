@@ -31,9 +31,9 @@ describe("ticketing catalog", () => {
 });
 
 describe("tv catalog", () => {
-  it("has 15 TVs covering every size the parser accepts", async () => {
+  it("has 23 TVs covering every size the parser accepts", async () => {
     const all = await tvs.search({ filters: { kind: "tv" }, limit: 100 });
-    expect(all).toHaveLength(15);
+    expect(all).toHaveLength(23);
     for (const size of [32, 43, 50, 55, 65, 75]) expect(all.some((i) => i.attrs.size === size)).toBe(true);
   });
 
@@ -41,7 +41,7 @@ describe("tv catalog", () => {
     const q = { filters: { size: 55, maxPrice: 50000, use_case: "cricket" } };
     expect(await ids(tvs.search(q))).toEqual(["nova55", "kiran55", "aura55"]);
     expect(await ids(tvs.search({ ...q, limit: 2 }))).toEqual(["nova55", "kiran55"]);
-    expect(await ids(tvs.search({ filters: { size: 55, use_case: "movies" } }))).toEqual(["orbit55", "nova55", "kiran55"]);
+    expect(await ids(tvs.search({ filters: { size: 55, use_case: "movies" } }))).toEqual(["orbit55", "lumen55", "kiran55"]); // the OLED Lumen 55 ranks second for movies
     expect(await tvs.search({ filters: { size: 55, maxPrice: 1000 } })).toEqual([]);
   });
 

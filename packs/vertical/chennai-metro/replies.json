@@ -223,6 +223,20 @@
     "ta": "{n} இலக்கங்கள் கேட்டன. முழு 10 இலக்க எண்ணைச் சொல்லுங்கள் அல்லது தட்டச்சு செய்யுங்கள்.",
     "thanglish": "{n} digits ketten. Muzhu 10 digit number-ah sollunga illa type pannunga."
   },
+  "stations_shown": {
+    "en": "Here are {count} stations. Tap one, or tell me where you are going.",
+    "hi": "ये रहे {count} स्टेशन। एक छूएँ, या बताएँ कि कहाँ जाना है।",
+    "hinglish": "Ye rahe {count} station. Ek tap kariye, ya batayiye kahan jana hai.",
+    "ta": "இதோ {count} நிலையங்கள். ஒன்றைத் தட்டுங்கள், அல்லது எங்கே போகிறீர்கள் என்று சொல்லுங்கள்.",
+    "thanglish": "Idho {count} station. Onnu tap pannunga, illa enga pogaporeenga nu sollunga."
+  },
+  "extras_shown": {
+    "en": "Here is what can go with your ticket.",
+    "hi": "आपके टिकट के साथ ये जुड़ सकता है।",
+    "hinglish": "Aapke ticket ke saath ye judd sakta hai.",
+    "ta": "உங்கள் டிக்கெட்டுடன் இதைச் சேர்க்கலாம்.",
+    "thanglish": "Ungal ticket-oda idhai serkalam."
+  },
   "not_open": {
     "en": "{label} is not open yet.",
     "hi": "{label} अभी खुला नहीं है।",

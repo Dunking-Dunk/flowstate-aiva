@@ -44,6 +44,20 @@ def main():
     save("flow.json", flow)
     save("upsell.json", load("upsell.json"))
     replies = load("replies.json")
+    replies["stations_shown"] = {
+        "en": "Here are {count} stations. Tap one, or tell me where you are going.",
+        "hi": "ये रहे {count} स्टेशन। एक छूएँ, या बताएँ कि कहाँ जाना है।",
+        "hinglish": "Ye rahe {count} station. Ek tap kariye, ya batayiye kahan jana hai.",
+        "ta": "இதோ {count} நிலையங்கள். ஒன்றைத் தட்டுங்கள், அல்லது எங்கே போகிறீர்கள் என்று சொல்லுங்கள்.",
+        "thanglish": "Idho {count} station. Onnu tap pannunga, illa enga pogaporeenga nu sollunga.",
+    }
+    replies["extras_shown"] = {
+        "en": "Here is what can go with your ticket.",
+        "hi": "आपके टिकट के साथ ये जुड़ सकता है।",
+        "hinglish": "Aapke ticket ke saath ye judd sakta hai.",
+        "ta": "உங்கள் டிக்கெட்டுடன் இதைச் சேர்க்கலாம்.",
+        "thanglish": "Ungal ticket-oda idhai serkalam.",
+    }
     replies["not_open"] = {
         "en": "{label} is not open yet.",
         "hi": "{label} अभी खुला नहीं है।",
@@ -83,15 +97,34 @@ def main():
     slots["slots"]["destination"]["values"] = values
     save("slots.json", slots)
 
+    # One catalog row per OPEN station, so the stations can be listed, searched and chosen like anything else for sale. The price is the official fare
+    # from the station this kiosk stands in, worked out at the time (platform.priceItem); the number saved here is the fare from Central.
+    names = {"blue": "Blue Line", "green": "Green Line", "yellow": "Yellow Line"}
+    station_items, seen = [], set()
+    for line in ("blue", "green", "yellow"):
+        for sid in metro["lines"][line]["stations"]:
+            if sid in seen:
+                continue
+            seen.add(sid)
+            st = metro["stations"][sid]
+            from_central = metro["fares"][metro["fare_order"].index("central")][metro["fare_order"].index(sid)]
+            station_items.append({
+                "id": "to-" + sid,
+                "label": "Ticket to " + st["name"],
+                "price": max(from_central, 10),
+                "attrs": {"kind": "station", "station": sid, "lines": ",".join(st["lines"]), "subtitle": " · ".join(names[x] for x in st["lines"]), "stock": True},
+            })
+    assert len(station_items) == len(metro["fare_order"]), (len(station_items), len(metro["fare_order"]))
     save("catalog.json", {
         "pack": "chennai-metro",
         "demo": True,
-        "note": "Fares are the official CMRL single-journey fares (fare table updated 09/10/2026), worked out for each pair of stations by the engine from the dataset (dataset.json); the price written on each item is only the minimum fare, used if a pair is unknown. Payment is a demo and cannot take money. Return is two single fares.",
+        "note": "Fares are the official CMRL single-journey fares (fare table updated 09/10/2026), worked out for each pair of stations by the engine from the dataset (dataset.json); the price written on each item is only the minimum fare, used if a pair is unknown. Payment is a demo and cannot take money. Return is two single fares. Each open station is also listed here as a ticket to that station (its price is the fare from the kiosk station, worked out at the time).",
         "currency": "INR",
         "items": [
             {"id": "single", "label": "Single journey", "price": 10, "attrs": {"kind": "fare", "validity": "Today, one way", "fare": "od", "fareMultiplier": 1}},
             {"id": "return", "label": "Return journey", "price": 20, "attrs": {"kind": "fare", "validity": "Today, both ways", "fare": "od", "fareMultiplier": 2}},
             {"id": "addon_return", "label": "Make it a return", "price": 10, "attrs": {"kind": "addon", "fare": "od", "fareMultiplier": 1}},
+            *station_items,
         ],
     })
     print(f"wrote {DST}: {len(values)} stations ({len(metro.get('upcoming', []))} not open yet)")

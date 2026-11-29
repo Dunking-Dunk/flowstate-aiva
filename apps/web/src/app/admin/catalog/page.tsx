@@ -28,7 +28,14 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
           <li>The kiosk reads every name and price from this list; it cannot invent one.</li>
           <li>An item marked out of stock is never offered or chosen.</li>
           <li>An add-on is offered once after a choice, and only the add-ons the pack's offer rule points at are offered. Those can be changed (name, price) but not removed.</li>
-          <li>Ticket fares are the same for every station.</li>
+          {pack === "chennai-metro" ? (
+            <li>
+              A station's price is the official CMRL fare from the station this kiosk stands in (Settings), worked out from the fare table; the price saved here is the
+              fare from Central. Only open stations are listed: stations still being built cannot be bought.
+            </li>
+          ) : (
+            <li>Ticket fares are the same for every station.</li>
+          )}
         </ul>
       </Card>
       {content}

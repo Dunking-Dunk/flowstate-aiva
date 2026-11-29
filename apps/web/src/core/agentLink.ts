@@ -43,6 +43,17 @@ export function recordHeartbeat(body: unknown, now: number = Date.now()): AgentB
   return beat;
 }
 
+/** The agent reports that the language model answered 429 (out of quota or too fast). Shown in the admin; forgotten after half an hour. */
+const LIMIT_MAX_AGE_MS = 30 * 60_000;
+const limitHolder = globalThis as typeof globalThis & { __aivaLlmLimitedAt?: number };
+export const recordLlmLimit = (now: number = Date.now()): void => {
+  limitHolder.__aivaLlmLimitedAt = now;
+};
+export const llmLimitedAt = (now: number = Date.now()): number | undefined => {
+  const at = limitHolder.__aivaLlmLimitedAt;
+  return at !== undefined && now - at < LIMIT_MAX_AGE_MS ? at : undefined;
+};
+
 export const lastHeartbeat = (): AgentBeat | undefined => holder.__aivaAgentBeat;
 
 /** True when the worker has reported in recently. */

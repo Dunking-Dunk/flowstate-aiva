@@ -124,6 +124,12 @@ can reach payment. The model's words are checked (numbers only from what the too
 fail, the store's own line is spoken and the screen still shows what the tools did. The rules still handle confirming, paying, yes or no and taps; if the
 model calls no tool, the usual path answers. Each customer sentence costs one to four model calls, so a Gemini key on a free tier can run out of
 requests per minute (then the rules answer).
+The **Chennai Metro** assistant has the same kind of tools: `set_trip` (a station and the passengers), `show_stations` (all of them, one line, or a name), `route_info`,
+`nearest_station`, `suggest_places` and `buy_ticket`. Every open station is a row in the Metro catalog (admin > What you sell > Chennai Metro) priced with
+the official fare from this kiosk's station; tapping or choosing one sets the destination. The way (line, direction, stops, change, fare) is computed from
+the metro data and drawn as a **route card** on the kiosk screen. A station still being built is answered "not open yet". The sales agent also lists and adds
+extras (soundbar, wall mount, streaming stick...). **If Gemini has run out of requests** (the free tier allows a few hundred a day) every one of these quietly
+falls back to the rules; the admin's Settings page now says so when the agent sees a 429.
 Besides that, it works like a person at the counter: asked "which TV for a small bedroom?" or "is the 55 or 65 better for my hall?", Gemini
 picks one or two in-stock TVs and which details matter, and the sentences and prices come from the catalog. "What is OLED versus QLED?" can be
 answered from trusted websites (an allowlist in `pack.json`): Gemini uses Google Search, and the answer is spoken only if a source it used is on the list,

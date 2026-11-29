@@ -130,9 +130,18 @@ class BrainAgent(Agent):
         """The sales agent: the model decides what the screen shows by calling tools that the engine runs. Rules keep the moments that must stay exact
         (confirming, paying, a yes or no, a short answer to the add-on offer), and anything the model does not turn into a tool call goes the usual way."""
         role = self.role
-        shop = sales.Shop(role) if role else None
-        if self.mode != "gemini" or not role or not role.has("screen") or not shop:
+        if self.mode != "gemini" or not role or not role.has("screen"):
             return None
+        if role.kind == "sales":
+            shop = sales.Shop(role)
+            if not shop:
+                return None
+            tools: shopper.SalesTools | shopper.MetroTools = shopper.SalesTools(shop, role)
+        else:
+            metro = await metro_data.get(self.http)
+            if metro is None:
+                return None
+            tools = shopper.MetroTools(metro, self.here, self.lang)
         view = (self.last_result or {}).get("view", {})
         if view.get("state") in ("CONFIRM", "PAY", "BILL", "END"):
             return None
@@ -141,7 +150,7 @@ class BrainAgent(Agent):
         if view.get("state") == "UPSELL" and len(text.split()) < 4:
             return None  # "yes", "no thanks": the add-on offer is answered by the rules
         question = self.flow_question or (chat.last_sentence(self.last_result["reply"]["text"]) if self.last_result else "")
-        led = await shopper.run(self.http, self.brain, role, shop, text, self.lang, view, question, self.history)
+        led = await shopper.run_tools(self.http, self.brain, role, tools, text, self.lang, self.last_result, question, self.history)
         if led is None:
             return None
         result = led.result
@@ -153,6 +162,8 @@ class BrainAgent(Agent):
             self.memory.remember(reply)
         log.info("screen led by the model: %s (%s)", result.get("view", {}).get("state"), "its own words" if led.own_words else f"the store's line, {led.why}")
         shown = {**result, "reply": {**result["reply"], "text": reply}}
+        if led.route:
+            shown = {**shown, "view": {**shown.get("view", {}), "route": led.route}}  # the way, drawn as a card from the metro data
         self.last_result = shown
         if shown.get("view", {}).get("banner") not in ("reprompt", "staff_requested"):
             self.flow_question = chat.last_sentence(reply)

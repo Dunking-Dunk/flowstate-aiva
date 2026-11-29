@@ -152,6 +152,123 @@ def test_at_most_three_tool_calls_per_sentence():
     assert len(brain.sent) == 3 and led is not None
 
 
+def test_a_long_answer_is_cut_at_a_sentence_end_not_thrown_away():
+    long = "One. Two. Three. Four. Five."
+    assert shopper._trim(long) == "One. Two. Three."
+    assert shopper._trim("Short.") == "Short."
+
+
+def _go_with_screen(model, text, last_result):
+    os.environ["LLM_API_KEY"], os.environ["LLM_MODEL"] = "k", "m"
+    brain = _Brain()
+    try:
+        led = asyncio.run(shopper.run_tools(model, brain, ROLE, shopper.SalesTools(SHOP, ROLE), text, "en", last_result, "What is your budget?", []))  # type: ignore[arg-type]
+    finally:
+        os.environ.pop("LLM_API_KEY", None)
+        os.environ.pop("LLM_MODEL", None)
+    return led, brain
+
+
+SCREEN = {"reply": {"text": "Here are 2 TVs that fit.", "lang": "en"}, "view": {"state": "BROWSE", "cards": [{"id": "nova55", "title": "Nova 55", "price": 52990}], "chips": [], "cart": []}, "events": []}
+
+
+def test_a_question_about_what_is_on_screen_is_answered_in_words_without_changing_it():
+    model = _Model([[{"text": "The Nova 55 has 120 Hz, so cricket looks smoother than on the Kiran 55. Shall I show them together?"}]])
+    led, brain = _go_with_screen(model, "which one is better for cricket", SCREEN)
+    assert brain.sent == [] and led.own_words and "smoother" in led.reply and led.route is None
+    # a plain answer that breaks the guard is not used (the usual path answers), and with no screen yet nothing is said at all
+    bad = _Model([[{"text": "The Nova 55 is only Rs 30,000 today."}]])
+    assert _go_with_screen(bad, "how much is the nova", SCREEN)[0] is None
+    assert _go_with_screen(_Model([[{"text": "Hello!"}]]), "hello", None)[0] is None
+
+
+def test_a_spec_quoted_for_the_tv_it_belongs_to_is_a_fact_but_another_number_is_not():
+    model = _Model([[{"functionCall": {"name": "add_to_cart", "args": {"id": "nova55"}}}], [{"text": "Good choice, the Nova 55 has a smooth 120 Hz panel. Want a wall mount with it?"}]])
+    led, _ = _go_with_screen(model, "I will take the Nova 55", SCREEN)
+    assert led.own_words, led.why
+    wrong = _Model([[{"functionCall": {"name": "add_to_cart", "args": {"id": "nova55"}}}], [{"text": "Good choice, the Nova 55 has a smooth 144 Hz panel."}]])
+    assert not _go_with_screen(wrong, "I will take the Nova 55", SCREEN)[0].own_words
+
+
+# --- the metro tools ---------------------------------------------------------------------------------------------------------------------
+
+import json  # noqa: E402
+
+from metro import Metro  # noqa: E402
+
+DATA = json.load(open(os.path.join(os.path.dirname(__file__), "..", "..", "packs", "vertical", "chennai-metro", "dataset.json"), encoding="utf8"))
+METRO = Metro(DATA)
+METRO_ROLE = role_mod.from_json({"pack": "chennai-metro", "role": "guide", "place": "a Chennai Metro counter", "prompt": "Be a local.", "tools": ["screen", "guide", "nearest"]})
+
+
+class _MetroBrain:
+    def __init__(self):
+        self.sent = []
+
+    async def turn(self, **fields):
+        self.sent.append(fields)
+        return {"reply": {"text": "Where to?", "lang": "en"}, "view": {"state": "DISCOVER", "cards": [], "chips": [], "cart": [], "total": 0}, "events": []}
+
+
+def _metro_go(model, text="how do I get to Guindy", last_result=None):
+    os.environ["LLM_API_KEY"], os.environ["LLM_MODEL"] = "k", "m"
+    brain = _MetroBrain()
+    try:
+        led = asyncio.run(shopper.run_tools(model, brain, METRO_ROLE, shopper.MetroTools(METRO, "central", "en"), text, "en", last_result, "Where to?", []))  # type: ignore[arg-type]
+    finally:
+        os.environ.pop("LLM_API_KEY", None)
+        os.environ.pop("LLM_MODEL", None)
+    return led, brain
+
+
+def test_the_way_is_drawn_from_the_metro_data_and_the_model_may_only_repeat_it():
+    model = _Model([[{"functionCall": {"name": "route_info", "args": {"station": "guindy"}}}], [{"text": "Take the Blue Line towards Chennai International Airport for 9 stops to Guindy. The fare is Rs 30."}]])
+    led, brain = _metro_go(model)
+    assert led.own_words and led.route["to"] == "Guindy" and led.route["fare"] == METRO.fare("central", "guindy")
+    assert led.route["steps"][0]["line"] == "blue" and "stops" in led.route["steps"][0]["text"]
+    assert [s["action"] for s in [f["ui"] for f in brain.sent]] == ["back"]  # no screen yet: a plain one is put under the route card
+    wrong = _Model([[{"functionCall": {"name": "route_info", "args": {"station": "guindy"}}}], [{"text": "It is only 5 stops and the fare is Rs 12."}]])
+    led, _ = _metro_go(wrong)
+    assert not led.own_words and led.reply == METRO.route_text("central", "guindy", "en")  # the dataset's own sentences are said instead
+    assert led.route is not None  # and the card is still shown
+
+
+def test_a_station_that_is_not_open_yet_is_said_so_and_sent_nowhere():
+    model = _Model([[{"functionCall": {"name": "set_trip", "args": {"destination": "Lighthouse"}}}], [{"text": "Lighthouse is not open yet. Where else would you like to go?"}]])
+    led, brain = _metro_go(model, "two tickets to Lighthouse")
+    assert brain.sent == [] and led is not None and "not open yet" in led.reply
+    route = _Model([[{"functionCall": {"name": "route_info", "args": {"station": "x-lighthouse"}}}], [{"text": "Sorry, that station is not open yet."}]])
+    assert _metro_go(route, "how to reach Lighthouse")[1].sent == []
+
+
+def test_a_trip_and_a_ticket_go_through_the_engine_with_only_valid_ids():
+    model = _Model([[{"functionCall": {"name": "set_trip", "args": {"destination": "Egmore", "passengers": 2}}}], [{"text": "Two to Egmore, noted."}]])
+    led, brain = _metro_go(model, "two to egmore")
+    assert brain.sent == [{"source": "typed", "ui": {"action": "set", "slots": {"destination": "egmore", "passengers": 2}}}]
+    made_up = _Model([[{"functionCall": {"name": "set_trip", "args": {"destination": "Atlantis"}}}], [{"text": "Sorry."}]])
+    assert _metro_go(made_up)[1].sent == []
+    bad_kind = _Model([[{"functionCall": {"name": "buy_ticket", "args": {"kind": "vip"}}}], [{"text": "Sorry."}]])
+    assert _metro_go(bad_kind)[1].sent == []
+    good = _Model([[{"functionCall": {"name": "buy_ticket", "args": {"kind": "return"}}}], [{"text": "Done."}]])
+    assert _metro_go(good)[1].sent == [{"source": "typed", "ui": {"action": "add", "id": "return"}}]
+
+
+def test_the_nearest_station_must_be_one_of_ours_and_is_honest_about_distance():
+    ok = _Model([[{"functionCall": {"name": "nearest_station", "args": {"place": "IIT Madras", "station": "guindy", "distance": "far"}}}], [{"text": "Guindy is the nearest, but it is a fair distance, so an auto helps."}]])
+    led, _ = _metro_go(ok, "nearest station to IIT Madras")
+    assert led.route["to"] == "Guindy" and "fair distance" in METRO.nearest("IIT Madras", "guindy", "far", "central", "en")
+    nope = _Model([[{"functionCall": {"name": "nearest_station", "args": {"place": "Phoenix", "station": "velachery", "distance": "near"}}}], [{"text": "Sorry."}]])
+    assert _metro_go(nope, "nearest to Phoenix")[0] is None  # an unknown station changes nothing and the usual path answers
+
+
+def test_the_metro_resolves_names_and_closed_stations():
+    assert METRO.resolve("Arignar Anna Alandur") == ("alandur", None) or METRO.resolve("alandur")[0] == "alandur"
+    assert METRO.resolve("Lighthouse") == (None, "Lighthouse")
+    assert METRO.resolve("Atlantis") == (None, None)
+    card = METRO.route_card("central", "airport", "en")
+    assert card["fare"] == METRO.fare("central", "airport") and card["steps"] and METRO.route_card("central", "central", "en") is None
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

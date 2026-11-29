@@ -1,4 +1,5 @@
 import { currentConfig } from "@/core/configStore";
+import { isPack } from "@/core/packData";
 import Overview from "@/modules/admin/Overview";
 import { computeStats } from "@/modules/admin/stats";
 import { groupConversations, readTurns } from "@/modules/analytics/conversations";
@@ -6,7 +7,7 @@ import { readRecords } from "@/modules/analytics/logger";
 
 export default async function OverviewPage({ searchParams }: { searchParams: Promise<{ pack?: string | string[] }> }) {
   const asked = (await searchParams).pack;
-  const pack = asked === "ticketing" || asked === "tv-retail" ? asked : undefined;
+  const pack = isPack(asked) ? asked : undefined;
 
   let saving = true;
   try {

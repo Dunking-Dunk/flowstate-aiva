@@ -6,6 +6,7 @@ import { currentConfig } from "@/core/configStore";
 import { DATA_DIR } from "@/core/paths";
 import { getPlatform } from "@/core/platform";
 import { liveRuntime } from "@/core/runtime";
+import { llmLimitedAt } from "@/core/agentLink";
 import { loadMetro } from "@/core/metroData";
 import { readManifests } from "@/core/packManifest";
 import ConfigEditor from "@/modules/admin/ConfigEditor";
@@ -82,6 +83,13 @@ export default async function SettingsPage() {
   return (
     <>
       <PageHeader title="Settings" subtitle="How the kiosk listens, how long it waits, which languages it offers, and what is switched on. A change reaches the next customer; nobody mid-conversation is interrupted." />
+
+      {llmLimitedAt() !== undefined && (
+        <p role="alert" className="mb-5 rounded-[14px] border border-[#111111] bg-[#F4F5F7] p-4 font-medium">
+          Gemini refused a request at {when(llmLimitedAt()!)} because the key is out of requests (the free tier allows a few hundred a day) or going too fast. While that lasts,
+          the assistant answers with its rules only: lists, comparisons and routes will not be chosen by the model. Use a key or model with more room, or wait for the quota to reset.
+        </p>
+      )}
 
       {problem && (
         <p role="alert" className="mb-5 rounded-[14px] border border-[#111111] bg-[#F4F5F7] p-4 font-medium">
