@@ -75,6 +75,36 @@ def test_sarvam_first_gemini_as_the_backup_when_both_are_there():
         os.environ.pop("LLM_API_KEY", None)
 
 
+def test_detect_language_from_the_recogniser_then_from_the_script():
+    from voice import detect_language
+
+    assert detect_language("hi-IN", "", "en") == "hi"
+    assert detect_language("ta-IN", "x", "en") == "ta"
+    assert detect_language("en-IN", "two tickets", "hi") == "en"
+    assert detect_language("hi", "x", "en") == "hi"
+    # no usable code: the script of the words decides
+    assert detect_language(None, "मुझे दो टिकट चाहिए", "en") == "hi"
+    assert detect_language(None, "எனக்கு இரண்டு டிக்கெட்", "en") == "ta"
+    assert detect_language(None, "two tickets to Central", "hi") == "en"
+    # another language, or nothing to go on: keep what we have
+    assert detect_language("bn-IN", "আমার দুটি টিকিট", "en") is None
+    assert detect_language(None, "", "hi") is None
+    assert detect_language(None, "123 456", "hi") is None
+
+
+def test_auto_hearing_needs_sarvam_and_uses_it():
+    import os
+
+    from livekit.plugins import sarvam
+    from voice import stt_for
+
+    os.environ["SARVAM_KEY"] = "test-key"
+    try:
+        assert isinstance(stt_for("auto", []), sarvam.STT)
+    finally:
+        _without_sarvam()
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

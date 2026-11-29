@@ -77,6 +77,13 @@ line is spoken, so a bad answer costs variety, never correctness. Calling staff 
 reworded, and a customer sentence with a phone number, name or address is never sent to the model. Turn it off
 with `LLM_PHRASING=0`. In a test conversation 6 of 8 replies were reworded and 2 were refused by the guard.
 
+**Auto language (Tier 1, needs a Sarvam key).** The language buttons gain an **Auto** choice, which is the default when it is available.
+In auto mode the agent hears with Sarvam's recogniser, which says which language it heard (English, Hindi or Tamil; Hindi mixed with
+English counts as Hindi). The agent then answers in that language with the right voice, and the screen switches to it, without
+restarting anything. A single word ("yes", "okay") never changes the language once a conversation has started. The customer can still
+pick a language by hand, which turns auto off for that customer. Tier 0 (no keys) still asks for a language, because the browser's speech
+recognition needs one. Without a Sarvam key Auto is not offered.
+
 **What leaves the machine.** With live voice on, audio goes through LiveKit to Deepgram. With a
 language model on, sentences the rules are unsure of go to that provider. With open conversation on, **any
 sentence the engine does not understand is sent to Google**, except sentences that carry a phone number, an

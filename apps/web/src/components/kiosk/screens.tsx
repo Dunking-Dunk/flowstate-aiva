@@ -52,11 +52,18 @@ export function LanguagePicker({
   onLang,
   large,
   allowed = ["en", "hi", "hinglish"],
+  auto = false,
+  autoAvailable = false,
+  onAuto,
 }: {
   lang: LangCode;
   onLang: (l: LangCode) => void;
   large?: boolean;
   allowed?: LangCode[];
+  /** Auto: the agent detects the customer's language. Offered only when it can (Tier 1 with a Sarvam key). */
+  auto?: boolean;
+  autoAvailable?: boolean;
+  onAuto?: () => void;
 }) {
   const langs = ALL_LANGUAGES.filter((l) => allowed.includes(l.code));
   if (large) {
@@ -64,13 +71,24 @@ export function LanguagePicker({
       <div className="flex flex-col gap-2.5">
         <span className="text-sm font-semibold uppercase tracking-[0.14em] text-slate-500 portrait:text-lg">Language</span>
         <div className="inline-flex w-fit gap-1.5 rounded-full bg-slate-200/70 p-1.5" role="group" aria-label="Language">
+          {autoAvailable && (
+            <button
+              onClick={onAuto}
+              aria-pressed={auto}
+              className={`h-12 rounded-full px-7 text-xl font-semibold transition portrait:h-[72px] portrait:px-10 portrait:text-3xl ${
+                auto ? "bg-white text-slate-900 shadow-[0_2px_8px_rgba(15,23,42,0.18)]" : "text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              Auto
+            </button>
+          )}
           {langs.map((l) => (
             <button
               key={l.code}
               onClick={() => onLang(l.code)}
-              aria-pressed={lang === l.code}
+              aria-pressed={!auto && lang === l.code}
               className={`h-12 rounded-full px-7 text-xl font-semibold transition portrait:h-[72px] portrait:px-10 portrait:text-3xl ${
-                lang === l.code ? "bg-white text-slate-900 shadow-[0_2px_8px_rgba(15,23,42,0.18)]" : "text-slate-600 hover:text-slate-900"
+                !auto && lang === l.code ? "bg-white text-slate-900 shadow-[0_2px_8px_rgba(15,23,42,0.18)]" : "text-slate-600 hover:text-slate-900"
               }`}
             >
               {l.label}
@@ -82,13 +100,24 @@ export function LanguagePicker({
   }
   return (
     <div className="flex gap-1 rounded-full bg-slate-200/70 p-1" role="group" aria-label="Language">
+      {autoAvailable && (
+        <button
+          onClick={onAuto}
+          aria-pressed={auto}
+          className={`h-10 rounded-full px-4 text-[15px] font-semibold portrait:h-12 portrait:text-lg ${
+            auto ? "bg-white text-slate-900 shadow-[0_1px_4px_rgba(15,23,42,0.2)]" : "text-slate-600"
+          }`}
+        >
+          Auto
+        </button>
+      )}
       {langs.map((l) => (
         <button
           key={l.code}
           onClick={() => onLang(l.code)}
-          aria-pressed={lang === l.code}
+          aria-pressed={!auto && lang === l.code}
           className={`h-10 rounded-full px-4 text-[15px] font-semibold portrait:h-12 portrait:text-lg ${
-            lang === l.code ? "bg-white text-slate-900 shadow-[0_1px_4px_rgba(15,23,42,0.2)]" : "text-slate-600"
+            !auto && lang === l.code ? "bg-white text-slate-900 shadow-[0_1px_4px_rgba(15,23,42,0.2)]" : "text-slate-600"
           }`}
         >
           {l.code === "en" ? "EN" : l.label}

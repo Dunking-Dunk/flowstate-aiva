@@ -112,7 +112,7 @@ async def join(body: dict, turns: asyncio.Queue, audio: dict, extra: list[str]) 
         else:
             extra.append(f"{r.info.topic}:{data}")
 
-    for topic in ("aiva.turn", "aiva.caption", "aiva.status"):
+    for topic in ("aiva.turn", "aiva.caption", "aiva.status", "aiva.language"):
         room.register_text_stream_handler(topic, lambda r, who: asyncio.create_task(reader(r, who)))
 
     @room.on("disconnected")
@@ -245,6 +245,7 @@ async def main() -> int:
         audio["answered"] = answered
         res = data["result"]
         print(f"heard: {[e[len('aiva.caption:'):] for e in extra if e.startswith('aiva.caption')][-2:]}")
+        print(f"language events: {[e for e in extra if e.startswith('aiva.language')]}")
         print(f"state: {res['view']['state']}   chips: {[c['label'] + ': ' + c['value'] for c in res['view']['chips']]}")
         print(f"reply: {res['reply']['text']!r}   (agent speaks it: {data['spoken']})")
         print(f"cards: {[c['title'] for c in res['view']['cards']]}")

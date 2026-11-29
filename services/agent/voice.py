@@ -58,7 +58,36 @@ def fit_keyterms(terms: list[str], code: str) -> list[str]:
     return out
 
 
-def stt_for(lang: str, keyterms: list[str]) -> deepgram.STT:
+SARVAM_STT_MODEL = os.environ.get("SARVAM_STT_MODEL", "saaras:v4")
+
+
+def _auto_stt():
+    """Auto language: Sarvam's recogniser hears English, Hindi and Tamil (and more) and says which one it heard."""
+    return sarvam.STT(language="unknown", model=SARVAM_STT_MODEL, api_key=sarvam_key())
+
+
+def detect_language(code: object, transcript: str, current: str) -> str | None:
+    """Our language for what the recogniser heard: its own language code first, then the script of the words.
+    None when it is another language or there are no words (keep what we have). Hindi mixed with English comes back as Hindi."""
+    c = str(code or "").split("-")[0].split("_")[0].lower()
+    if c in ("en", "hi", "ta"):
+        return c
+    letters = [ch for ch in transcript if ch.isalpha()]
+    if not letters:
+        return None
+    share = lambda lo, hi: sum(1 for ch in letters if lo <= ord(ch) <= hi) / len(letters)  # noqa: E731
+    if share(0x0900, 0x097F) > 0.5:
+        return "hi"
+    if share(0x0B80, 0x0BFF) > 0.5:
+        return "ta"
+    if share(0x41, 0x7A) > 0.8:
+        return "en"
+    return None
+
+
+def stt_for(lang: str, keyterms: list[str]):
+    if lang == "auto":
+        return _auto_stt()
     code = STT_LANGUAGE.get(lang, "en-IN")
     kwargs: dict = {"model": "nova-3", "language": code, "interim_results": True, "punctuate": True, "smart_format": True}
     fitted = fit_keyterms(keyterms, code) if code in KEYTERM_LANGUAGES else []

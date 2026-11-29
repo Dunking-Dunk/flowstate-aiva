@@ -9,6 +9,7 @@ import type { TurnInput, TurnResult } from "@/core/types";
  *   aiva.turn     agent -> kiosk   { result: TurnResult, spoken }   what the brain answered
  *   aiva.caption  agent -> kiosk   { text, final }                  what was heard, live
  *   aiva.status   agent -> kiosk   { state }                        listening | thinking | speaking
+ *   aiva.language agent -> kiosk   { lang }                         auto mode: the language it detected
  *   aiva.input    kiosk -> agent   { source, text?, tap?, system?, lang? }   typed text, taps, silence timers
  *
  * Every failure is reported, never thrown at the customer: the caller then uses browser speech (Tier 0).
@@ -20,6 +21,8 @@ export interface LiveHandlers {
   onState(state: "listening" | "thinking" | "speaking" | string): void;
   /** The agent's talking-face video arrived (a stream to show), or went away (null: back to the drawn face). */
   onVideo(stream: MediaStream | null): void;
+  /** The agent detected the customer's language (auto mode): switch the screen's language to match. */
+  onLanguage(lang: string): void;
   /** The room dropped after it had connected. */
   onDropped(): void;
 }
@@ -91,6 +94,7 @@ export class LiveVoice {
       listen("aiva.turn", (d: { result: TurnResult; spoken: boolean }) => handlers.onTurn(d.result, d.spoken));
       listen("aiva.caption", (d: { text: string; final: boolean }) => handlers.onCaption(d.text, d.final));
       listen("aiva.status", (d: { state: string }) => handlers.onState(d.state));
+      listen("aiva.language", (d: { lang: string }) => handlers.onLanguage(d.lang));
 
       // The talking face publishes its voice and its picture as two tracks of one participant. They go into ONE MediaStream that the
       // <video> element plays, so the browser keeps the mouth and the sound in step. (Played as an <audio> element and a separate

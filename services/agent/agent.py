@@ -19,7 +19,7 @@ import avatar as avatar_worker
 import chat
 import phrasing
 from brain import Brain, fetch_keyterms, heartbeat_loop, log_chat, understood
-from voice import BRAIN_LANGUAGE, speaks, stt_for, tts_for
+from voice import BRAIN_LANGUAGE, detect_language, speaks, stt_for, tts_for
 
 VERSION = "0.1.0"
 AGENT_NAME = "aiva"  # the name the token asks LiveKit to dispatch (apps/web/src/app/api/livekit-token)
@@ -28,6 +28,7 @@ AGENT_NAME = "aiva"  # the name the token asks LiveKit to dispatch (apps/web/src
 TOPIC_TURN = "aiva.turn"  # agent -> kiosk: { result: TurnResult, spoken: bool }
 TOPIC_INPUT = "aiva.input"  # kiosk -> agent: { source: "typed"|"tap", text?, tap?, system?, lang? }
 TOPIC_CAPTION = "aiva.caption"  # agent -> kiosk: { text, final } while the customer is still talking
+TOPIC_LANGUAGE = "aiva.language"  # agent -> kiosk: { lang } auto mode: the language it detected
 TOPIC_STATUS = "aiva.status"  # agent -> kiosk: { state: "listening"|"thinking"|"speaking" }
 
 log = logging.getLogger("aiva.agent")
@@ -168,6 +169,9 @@ async def entrypoint(ctx: JobContext) -> None:
     meta = json.loads(ctx.job.metadata or "{}")
     session_id = meta.get("sessionId") or ctx.room.name
     lang = meta.get("lang", "en")
+    auto = lang == "auto"  # the kiosk asked the agent to detect the customer's language (Tier 1 with Sarvam)
+    if auto:
+        lang = "en"  # until the customer speaks: English, then the agent follows what it hears
     pack = meta.get("pack", "ticketing")
     mode = meta.get("mode", "brain")
     want_avatar = bool(meta.get("avatar"))  # the admin switched on the talking face video
@@ -182,7 +186,7 @@ async def entrypoint(ctx: JobContext) -> None:
     log.info("keyterms for the recogniser: %d", len(keyterms))
 
     session = AgentSession(
-        stt=stt_for(lang, keyterms),
+        stt=stt_for("auto" if auto else lang, keyterms),
         tts=tts_for(lang, mode),
         llm=NoLLM(),
         vad=ctx.proc.userdata["vad"],
@@ -191,8 +195,28 @@ async def entrypoint(ctx: JobContext) -> None:
     )
     agent = BrainAgent(ctx.room, brain, lang, mode, http)
 
+    heard_words = {"n": 0}
+
+    def apply_language(new: str) -> None:
+        """The customer speaks another language: the brain answers in it, the right voice speaks it, and the kiosk follows."""
+        old, agent.lang = agent.lang, new
+        brain.lang = BRAIN_LANGUAGE.get(new, new)
+        voice = tts_for(new, mode)
+        if voice is not None:
+            agent.update_options(tts=voice)
+        session.output.set_audio_enabled(speaks(new, mode) and not agent.voice_failed)
+        log.info("language: %s -> %s", old, new)
+        asyncio.get_event_loop().create_task(agent.publish(TOPIC_LANGUAGE, {"lang": new}))
+
     @session.on("user_input_transcribed")
     def _heard(ev) -> None:  # noqa: ANN001
+        if auto and ev.is_final:
+            # A single word ("yes", "okay") says little about the language: once the conversation has started, only a real sentence switches it.
+            words = len(ev.transcript.split())
+            new = detect_language(getattr(ev, "language", None), ev.transcript, agent.lang)
+            if new and new != agent.lang and (heard_words["n"] == 0 or words >= 2):
+                apply_language(new)
+            heard_words["n"] += 1
         asyncio.get_event_loop().create_task(agent.publish(TOPIC_CAPTION, {"text": ev.transcript, "final": ev.is_final}))
 
     @session.on("agent_state_changed")
@@ -220,7 +244,10 @@ async def entrypoint(ctx: JobContext) -> None:
             return
         fields = {k: v for k, v in data.items() if k in ("source", "text", "tap", "system", "partial", "sttConfidence")}
         if "lang" in data:
-            brain.lang = BRAIN_LANGUAGE.get(data["lang"], data["lang"])
+            if auto and data["lang"] in BRAIN_LANGUAGE and data["lang"] != agent.lang:
+                apply_language(data["lang"])  # typed in another language (or picked on the screen): the voice follows
+            elif not auto:
+                brain.lang = BRAIN_LANGUAGE.get(data["lang"], data["lang"])
         said = None
         if fields.get("source") == "typed" and fields.get("text"):
             said = await agent.try_chat(str(fields["text"]), None)  # typed questions get the same guarded treatment
@@ -236,7 +263,7 @@ async def entrypoint(ctx: JobContext) -> None:
         # The face: a second participant plays the agent's voice with moving video. If it cannot start, the agent simply keeps
         # speaking directly and the kiosk keeps its drawn face.
         await avatar_worker.start_avatar(ctx, session)
-    if not speaks(lang, mode):
+    if not agent.spoken():
         # No voice for this language (Deepgram speaks English only, and Gemini's voice is off): the kiosk's browser voice reads
         # the reply, so the agent sends text and stays silent. Without this LiveKit raised "tts_node called but no TTS node is available" on every turn.
         session.output.set_audio_enabled(False)
