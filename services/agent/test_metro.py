@@ -18,6 +18,18 @@ def test_the_network_is_complete():
     assert all(s["lines"] for s in M.stations.values())
 
 
+def test_stations_not_open_yet_have_no_fares_and_are_never_offered_to_the_model():
+    up = DATA["upcoming"]
+    assert len(up) > 90 and len({u["id"] for u in up}) == len(up)
+    open_names = {s["name"].lower() for s in DATA["stations"].values()}
+    for u in up:
+        assert u["id"].startswith("x-") and u["id"] not in DATA["stations"] and u["id"] not in DATA["fare_order"]  # no fare row, no route
+        assert u["name"].lower() not in open_names  # an open station is never repeated as closed
+        assert set(u["lines"]) <= {"yellow", "purple", "red"}
+    assert not any(line.startswith("x-") for line in M.stations_for_model().splitlines())  # the router only chooses among open stations
+    assert M.plan("central", up[0]["id"]) is None and M.fare("central", up[0]["id"]) is None
+
+
 def test_official_fares_are_symmetric_and_in_the_published_range():
     for a in M.order:
         for b in M.order:

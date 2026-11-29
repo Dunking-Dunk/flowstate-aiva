@@ -222,5 +222,12 @@
     "hinglish": "Mujhe {n} digits sunai diye. Poora 10 digit ka number bolo ya type karo.",
     "ta": "{n} இலக்கங்கள் கேட்டன. முழு 10 இலக்க எண்ணைச் சொல்லுங்கள் அல்லது தட்டச்சு செய்யுங்கள்.",
     "thanglish": "{n} digits ketten. Muzhu 10 digit number-ah sollunga illa type pannunga."
+  },
+  "not_open": {
+    "en": "{label} is not open yet.",
+    "hi": "{label} अभी खुला नहीं है।",
+    "hinglish": "{label} abhi khula nahi hai.",
+    "ta": "{label} இன்னும் திறக்கப்படவில்லை.",
+    "thanglish": "{label} innum thirakkala."
   }
 }

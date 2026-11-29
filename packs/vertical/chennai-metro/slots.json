@@ -905,6 +905,919 @@
             "பூந்தமல்லி புறவழிச்சாலை",
             "பூந்தமல்லி புறவழிச்சாலை ஸ்டேஷன்"
           ]
+        },
+        {
+          "id": "x-lighthouse",
+          "label": "Lighthouse",
+          "closed": true,
+          "aliases": [
+            "light house",
+            "light house metro",
+            "light house station",
+            "lighthouse metro",
+            "lighthouse station"
+          ]
+        },
+        {
+          "id": "x-kutchery-road",
+          "label": "Kutchery Road",
+          "closed": true,
+          "aliases": [
+            "kutchery road metro",
+            "kutchery road station"
+          ]
+        },
+        {
+          "id": "x-thirumayilai",
+          "label": "Thirumayilai",
+          "closed": true,
+          "aliases": [
+            "mylapore",
+            "mylapore metro",
+            "mylapore station",
+            "thirumayilai metro",
+            "thirumayilai station"
+          ]
+        },
+        {
+          "id": "x-alwarpet",
+          "label": "Alwarpet",
+          "closed": true,
+          "aliases": [
+            "alwarpet metro",
+            "alwarpet station"
+          ]
+        },
+        {
+          "id": "x-bharathidasan-road",
+          "label": "Bharathidasan Road",
+          "closed": true,
+          "aliases": [
+            "bharathidasan road metro",
+            "bharathidasan road station"
+          ]
+        },
+        {
+          "id": "x-boat-club",
+          "label": "Boat Club",
+          "closed": true,
+          "aliases": [
+            "boat club metro",
+            "boat club station"
+          ]
+        },
+        {
+          "id": "x-panagal-park",
+          "label": "Panagal Park",
+          "closed": true,
+          "aliases": [
+            "panagal park metro",
+            "panagal park station"
+          ]
+        },
+        {
+          "id": "x-kodambakkam",
+          "label": "Kodambakkam",
+          "closed": true,
+          "aliases": [
+            "kodambakkam metro",
+            "kodambakkam station"
+          ]
+        },
+        {
+          "id": "x-kodambakkam-powerhouse",
+          "label": "Kodambakkam Powerhouse",
+          "closed": true,
+          "aliases": [
+            "kodambakkam powerhouse metro",
+            "kodambakkam powerhouse station"
+          ]
+        },
+        {
+          "id": "x-saligramam",
+          "label": "Saligramam",
+          "closed": true,
+          "aliases": [
+            "saligramam metro",
+            "saligramam station"
+          ]
+        },
+        {
+          "id": "x-virugambakkam-south",
+          "label": "Virugambakkam South",
+          "closed": true,
+          "aliases": [
+            "virugambakkam south metro",
+            "virugambakkam south station"
+          ]
+        },
+        {
+          "id": "x-alwarthirunagar",
+          "label": "Alwarthirunagar",
+          "closed": true,
+          "aliases": [
+            "alwarthirunagar metro",
+            "alwarthirunagar station"
+          ]
+        },
+        {
+          "id": "x-valasaravakkam",
+          "label": "Valasaravakkam",
+          "closed": true,
+          "aliases": [
+            "valasaravakkam metro",
+            "valasaravakkam station"
+          ]
+        },
+        {
+          "id": "x-karambakkam",
+          "label": "Karambakkam",
+          "closed": true,
+          "aliases": [
+            "karambakkam metro",
+            "karambakkam station"
+          ]
+        },
+        {
+          "id": "x-alapakkam",
+          "label": "Alapakkam",
+          "closed": true,
+          "aliases": [
+            "alapakkam junction",
+            "alapakkam junction metro",
+            "alapakkam junction station",
+            "alapakkam metro",
+            "alapakkam station"
+          ]
+        },
+        {
+          "id": "x-madhavaram-milk-colony",
+          "label": "Madhavaram Milk Colony",
+          "closed": true,
+          "aliases": [
+            "madhavaram",
+            "madhavaram metro",
+            "madhavaram milk colony metro",
+            "madhavaram milk colony station",
+            "madhavaram station"
+          ]
+        },
+        {
+          "id": "x-madhavaram-high-road",
+          "label": "Madhavaram High Road",
+          "closed": true,
+          "aliases": [
+            "madhavaram high road metro",
+            "madhavaram high road station"
+          ]
+        },
+        {
+          "id": "x-moolakadai",
+          "label": "Moolakadai",
+          "closed": true,
+          "aliases": [
+            "moolakadai metro",
+            "moolakadai station"
+          ]
+        },
+        {
+          "id": "x-sembiyum",
+          "label": "Sembiyum",
+          "closed": true,
+          "aliases": [
+            "sembiyum metro",
+            "sembiyum station"
+          ]
+        },
+        {
+          "id": "x-perambur-market",
+          "label": "Perambur Market",
+          "closed": true,
+          "aliases": [
+            "perambur market metro",
+            "perambur market station"
+          ]
+        },
+        {
+          "id": "x-perambur",
+          "label": "Perambur",
+          "closed": true,
+          "aliases": [
+            "perambur metro",
+            "perambur station"
+          ]
+        },
+        {
+          "id": "x-ayanavaram",
+          "label": "Ayanavaram",
+          "closed": true,
+          "aliases": [
+            "ayanavaram metro",
+            "ayanavaram station"
+          ]
+        },
+        {
+          "id": "x-otteri",
+          "label": "Otteri",
+          "closed": true,
+          "aliases": [
+            "otteri metro",
+            "otteri station"
+          ]
+        },
+        {
+          "id": "x-pattalam",
+          "label": "Pattalam",
+          "closed": true,
+          "aliases": [
+            "pattalam metro",
+            "pattalam station"
+          ]
+        },
+        {
+          "id": "x-perambur-barracks-road",
+          "label": "Perambur Barracks Road",
+          "closed": true,
+          "aliases": [
+            "perambur barracks road metro",
+            "perambur barracks road station"
+          ]
+        },
+        {
+          "id": "x-purasaiwakkam",
+          "label": "Purasaiwakkam",
+          "closed": true,
+          "aliases": [
+            "purasaiwakkam metro",
+            "purasaiwakkam station"
+          ]
+        },
+        {
+          "id": "x-kellys",
+          "label": "Kellys",
+          "closed": true,
+          "aliases": [
+            "kelly's",
+            "kelly's metro",
+            "kelly's station",
+            "kellys junction",
+            "kellys junction metro",
+            "kellys junction station",
+            "kellys metro",
+            "kellys station"
+          ]
+        },
+        {
+          "id": "x-chetpet",
+          "label": "Chetpet",
+          "closed": true,
+          "aliases": [
+            "chetpet metro",
+            "chetpet station"
+          ]
+        },
+        {
+          "id": "x-sterling-road",
+          "label": "Sterling Road",
+          "closed": true,
+          "aliases": [
+            "sterling road metro",
+            "sterling road station"
+          ]
+        },
+        {
+          "id": "x-nungambakkam",
+          "label": "Nungambakkam",
+          "closed": true,
+          "aliases": [
+            "nungambakkam metro",
+            "nungambakkam station"
+          ]
+        },
+        {
+          "id": "x-anna-flyover",
+          "label": "Anna Flyover",
+          "closed": true,
+          "aliases": [
+            "anna flyover metro",
+            "anna flyover station"
+          ]
+        },
+        {
+          "id": "x-royapettah",
+          "label": "Royapettah",
+          "closed": true,
+          "aliases": [
+            "royapettah metro",
+            "royapettah station"
+          ]
+        },
+        {
+          "id": "x-dr-radhakrishnan-salai",
+          "label": "Dr. Radhakrishnan Salai",
+          "closed": true,
+          "aliases": [
+            "dr radhakrishnan salai",
+            "dr. radhakrishnan salai metro",
+            "dr. radhakrishnan salai station"
+          ]
+        },
+        {
+          "id": "x-mandaveli",
+          "label": "Mandaveli",
+          "closed": true,
+          "aliases": [
+            "mandaiveli",
+            "mandaiveli metro",
+            "mandaiveli station",
+            "mandaveli metro",
+            "mandaveli station"
+          ]
+        },
+        {
+          "id": "x-greenways-road",
+          "label": "Greenways Road",
+          "closed": true,
+          "aliases": [
+            "greenways road metro",
+            "greenways road station"
+          ]
+        },
+        {
+          "id": "x-adyar-junction",
+          "label": "Adyar Junction",
+          "closed": true,
+          "aliases": [
+            "adyar junction metro",
+            "adyar junction station"
+          ]
+        },
+        {
+          "id": "x-adyar-depot",
+          "label": "Adyar Depot",
+          "closed": true,
+          "aliases": [
+            "adyar depot metro",
+            "adyar depot station"
+          ]
+        },
+        {
+          "id": "x-indira-nagar",
+          "label": "Indira Nagar",
+          "closed": true,
+          "aliases": [
+            "indira nagar metro",
+            "indira nagar station",
+            "indira-nagar",
+            "indira-nagar metro",
+            "indira-nagar station",
+            "indiranagar",
+            "indiranagar metro",
+            "indiranagar station"
+          ]
+        },
+        {
+          "id": "x-thiruvanmiyur",
+          "label": "Thiruvanmiyur",
+          "closed": true,
+          "aliases": [
+            "thiruvanmiyur metro",
+            "thiruvanmiyur station"
+          ]
+        },
+        {
+          "id": "x-tharamani",
+          "label": "Tharamani",
+          "closed": true,
+          "aliases": [
+            "taramani",
+            "taramani metro",
+            "taramani station",
+            "tharamani metro",
+            "tharamani station"
+          ]
+        },
+        {
+          "id": "x-nehru-nagar",
+          "label": "Nehru Nagar",
+          "closed": true,
+          "aliases": [
+            "nehru nagar metro",
+            "nehru nagar station"
+          ]
+        },
+        {
+          "id": "x-kandanchavadi",
+          "label": "Kandanchavadi",
+          "closed": true,
+          "aliases": [
+            "kandanchavadi metro",
+            "kandanchavadi station"
+          ]
+        },
+        {
+          "id": "x-perungudi",
+          "label": "Perungudi",
+          "closed": true,
+          "aliases": [
+            "perungudi metro",
+            "perungudi station"
+          ]
+        },
+        {
+          "id": "x-thoraipakkam",
+          "label": "Thoraipakkam",
+          "closed": true,
+          "aliases": [
+            "thoraipakkam metro",
+            "thoraipakkam station"
+          ]
+        },
+        {
+          "id": "x-mettukuppam",
+          "label": "Mettukuppam",
+          "closed": true,
+          "aliases": [
+            "mettukuppam metro",
+            "mettukuppam station"
+          ]
+        },
+        {
+          "id": "x-ptc-colony",
+          "label": "PTC Colony",
+          "closed": true,
+          "aliases": [
+            "ptc colony metro",
+            "ptc colony station"
+          ]
+        },
+        {
+          "id": "x-okkiyampet",
+          "label": "Okkiyampet",
+          "closed": true,
+          "aliases": [
+            "okkiyam pettai",
+            "okkiyam pettai metro",
+            "okkiyam pettai station",
+            "okkiyampet metro",
+            "okkiyampet station"
+          ]
+        },
+        {
+          "id": "x-karapakkam",
+          "label": "Karapakkam",
+          "closed": true,
+          "aliases": [
+            "karapakkam metro",
+            "karapakkam station"
+          ]
+        },
+        {
+          "id": "x-okkiyam-thoraipakkam",
+          "label": "Okkiyam Thoraipakkam",
+          "closed": true,
+          "aliases": [
+            "okkiyam thoraipakkam metro",
+            "okkiyam thoraipakkam station"
+          ]
+        },
+        {
+          "id": "x-sholinganallur",
+          "label": "Sholinganallur",
+          "closed": true,
+          "aliases": [
+            "sholinganallur metro",
+            "sholinganallur station"
+          ]
+        },
+        {
+          "id": "x-sholinganallur-lake-i",
+          "label": "Sholinganallur Lake I",
+          "closed": true,
+          "aliases": [
+            "sholinganallur lake 1",
+            "sholinganallur lake 1 metro",
+            "sholinganallur lake 1 station",
+            "sholinganallur lake i metro",
+            "sholinganallur lake i station"
+          ]
+        },
+        {
+          "id": "x-sholinganallur-lake-ii",
+          "label": "Sholinganallur Lake II",
+          "closed": true,
+          "aliases": [
+            "sholinganallur lake 2",
+            "sholinganallur lake 2 metro",
+            "sholinganallur lake 2 station",
+            "sholinganallur lake ii metro",
+            "sholinganallur lake ii station"
+          ]
+        },
+        {
+          "id": "x-semmancheri-depot",
+          "label": "Semmancheri Depot",
+          "closed": true,
+          "aliases": [
+            "semmancheri depot metro",
+            "semmancheri depot station"
+          ]
+        },
+        {
+          "id": "x-semmancheri-i",
+          "label": "Semmancheri I",
+          "closed": true,
+          "aliases": [
+            "semmancheri 1",
+            "semmancheri 1 metro",
+            "semmancheri 1 station",
+            "semmancheri i metro",
+            "semmancheri i station"
+          ]
+        },
+        {
+          "id": "x-semmancheri-ii",
+          "label": "Semmancheri II",
+          "closed": true,
+          "aliases": [
+            "semmancheri 2",
+            "semmancheri 2 metro",
+            "semmancheri 2 station",
+            "semmancheri ii metro",
+            "semmancheri ii station"
+          ]
+        },
+        {
+          "id": "x-gandhi-nagar",
+          "label": "Gandhi Nagar",
+          "closed": true,
+          "aliases": [
+            "gandhi nagar metro",
+            "gandhi nagar station"
+          ]
+        },
+        {
+          "id": "x-navallur",
+          "label": "Navallur",
+          "closed": true,
+          "aliases": [
+            "navallur metro",
+            "navallur station"
+          ]
+        },
+        {
+          "id": "x-siruseri",
+          "label": "Siruseri",
+          "closed": true,
+          "aliases": [
+            "siruseri metro",
+            "siruseri station"
+          ]
+        },
+        {
+          "id": "x-sipcot-1",
+          "label": "SIPCOT 1",
+          "closed": true,
+          "aliases": [
+            "sipcot 1 metro",
+            "sipcot 1 station"
+          ]
+        },
+        {
+          "id": "x-sipcot-2",
+          "label": "SIPCOT 2",
+          "closed": true,
+          "aliases": [
+            "sipcot 2 metro",
+            "sipcot 2 station"
+          ]
+        },
+        {
+          "id": "x-madhavaram-depot",
+          "label": "Madhavaram Depot",
+          "closed": true,
+          "aliases": [
+            "madhavaram depot metro",
+            "madhavaram depot station"
+          ]
+        },
+        {
+          "id": "x-assisi-nagar",
+          "label": "Assisi Nagar",
+          "closed": true,
+          "aliases": [
+            "assisi nagar metro",
+            "assisi nagar station"
+          ]
+        },
+        {
+          "id": "x-manjambakkam",
+          "label": "Manjambakkam",
+          "closed": true,
+          "aliases": [
+            "manjambakkam metro",
+            "manjambakkam station"
+          ]
+        },
+        {
+          "id": "x-velmurugan-nagar",
+          "label": "Velmurugan Nagar",
+          "closed": true,
+          "aliases": [
+            "velmurugan nagar metro",
+            "velmurugan nagar station"
+          ]
+        },
+        {
+          "id": "x-madhavaram-bus-terminus",
+          "label": "Madhavaram Bus Terminus",
+          "closed": true,
+          "aliases": [
+            "madhavaram bus terminus metro",
+            "madhavaram bus terminus station"
+          ]
+        },
+        {
+          "id": "x-shastri-nagar",
+          "label": "Shastri Nagar",
+          "closed": true,
+          "aliases": [
+            "sastri nagar",
+            "sastri nagar metro",
+            "sastri nagar station",
+            "shastri nagar metro",
+            "shastri nagar station"
+          ]
+        },
+        {
+          "id": "x-retteri-junction",
+          "label": "Retteri Junction",
+          "closed": true,
+          "aliases": [
+            "retteri junction metro",
+            "retteri junction station"
+          ]
+        },
+        {
+          "id": "x-kolathur-junction",
+          "label": "Kolathur Junction",
+          "closed": true,
+          "aliases": [
+            "kolathur junction metro",
+            "kolathur junction station"
+          ]
+        },
+        {
+          "id": "x-srinivasa-nagar",
+          "label": "Srinivasa Nagar",
+          "closed": true,
+          "aliases": [
+            "srinivasa nagar metro",
+            "srinivasa nagar station"
+          ]
+        },
+        {
+          "id": "x-villivakkam",
+          "label": "Villivakkam",
+          "closed": true,
+          "aliases": [
+            "villivakam",
+            "villivakam metro",
+            "villivakam station",
+            "villivakkam metro",
+            "villivakkam station"
+          ]
+        },
+        {
+          "id": "x-villivakkam-bus-terminus",
+          "label": "Villivakkam Bus Terminus",
+          "closed": true,
+          "aliases": [
+            "villivakkam bus terminus metro",
+            "villivakkam bus terminus station"
+          ]
+        },
+        {
+          "id": "x-villivakkam-cth-road",
+          "label": "Villivakkam CTH Road",
+          "closed": true,
+          "aliases": [
+            "villivakkam cth road metro",
+            "villivakkam cth road station"
+          ]
+        },
+        {
+          "id": "x-anna-nagar-west",
+          "label": "Anna Nagar West",
+          "closed": true,
+          "aliases": [
+            "anna nagar west metro",
+            "anna nagar west station"
+          ]
+        },
+        {
+          "id": "x-anna-nagar-kv",
+          "label": "Anna Nagar KV",
+          "closed": true,
+          "aliases": [
+            "anna nagar kv metro",
+            "anna nagar kv station"
+          ]
+        },
+        {
+          "id": "x-koyambedu-market",
+          "label": "Koyambedu Market",
+          "closed": true,
+          "aliases": [
+            "koyambedu market metro",
+            "koyambedu market station"
+          ]
+        },
+        {
+          "id": "x-natesan-nagar",
+          "label": "Natesan Nagar",
+          "closed": true,
+          "aliases": [
+            "natesan nagar metro",
+            "natesan nagar station"
+          ]
+        },
+        {
+          "id": "x-virugambakkam",
+          "label": "Virugambakkam",
+          "closed": true,
+          "aliases": [
+            "virugambakkam metro",
+            "virugambakkam station"
+          ]
+        },
+        {
+          "id": "x-mugalivakkam",
+          "label": "Mugalivakkam",
+          "closed": true,
+          "aliases": [
+            "mugalivakkam metro",
+            "mugalivakkam station"
+          ]
+        },
+        {
+          "id": "x-ramapuram",
+          "label": "Ramapuram",
+          "closed": true,
+          "aliases": [
+            "ramapuram metro",
+            "ramapuram station"
+          ]
+        },
+        {
+          "id": "x-manapakkam",
+          "label": "Manapakkam",
+          "closed": true,
+          "aliases": [
+            "manapakkam metro",
+            "manapakkam station"
+          ]
+        },
+        {
+          "id": "x-chennai-trade-centre",
+          "label": "Chennai Trade Centre",
+          "closed": true,
+          "aliases": [
+            "chennai trade centre metro",
+            "chennai trade centre station"
+          ]
+        },
+        {
+          "id": "x-butt-road",
+          "label": "Butt Road",
+          "closed": true,
+          "aliases": [
+            "butt road metro",
+            "butt road station"
+          ]
+        },
+        {
+          "id": "x-adambakkam",
+          "label": "Adambakkam",
+          "closed": true,
+          "aliases": [
+            "adambakkam metro",
+            "adambakkam station"
+          ]
+        },
+        {
+          "id": "x-vanuvampet",
+          "label": "Vanuvampet",
+          "closed": true,
+          "aliases": [
+            "vanuvampet metro",
+            "vanuvampet station"
+          ]
+        },
+        {
+          "id": "x-ullagaram",
+          "label": "Ullagaram",
+          "closed": true,
+          "aliases": [
+            "ullagaram metro",
+            "ullagaram station"
+          ]
+        },
+        {
+          "id": "x-madipakkam",
+          "label": "Madipakkam",
+          "closed": true,
+          "aliases": [
+            "madipakkam metro",
+            "madipakkam station"
+          ]
+        },
+        {
+          "id": "x-kilkattalai",
+          "label": "Kilkattalai",
+          "closed": true,
+          "aliases": [
+            "kilkattalai metro",
+            "kilkattalai station"
+          ]
+        },
+        {
+          "id": "x-echangadu",
+          "label": "Echangadu",
+          "closed": true,
+          "aliases": [
+            "echangadu metro",
+            "echangadu station"
+          ]
+        },
+        {
+          "id": "x-kovilambakkam",
+          "label": "Kovilambakkam",
+          "closed": true,
+          "aliases": [
+            "kovilambakkam metro",
+            "kovilambakkam station"
+          ]
+        },
+        {
+          "id": "x-vellakkal",
+          "label": "Vellakkal",
+          "closed": true,
+          "aliases": [
+            "vellakkal metro",
+            "vellakkal station"
+          ]
+        },
+        {
+          "id": "x-medavakkam-i",
+          "label": "Medavakkam I",
+          "closed": true,
+          "aliases": [
+            "medavakkam 1",
+            "medavakkam 1 metro",
+            "medavakkam 1 station",
+            "medavakkam i metro",
+            "medavakkam i station"
+          ]
+        },
+        {
+          "id": "x-medavakkam-ii",
+          "label": "Medavakkam II",
+          "closed": true,
+          "aliases": [
+            "medavakkam 2",
+            "medavakkam 2 metro",
+            "medavakkam 2 station",
+            "medavakkam ii metro",
+            "medavakkam ii station"
+          ]
+        },
+        {
+          "id": "x-perumbakkam",
+          "label": "Perumbakkam",
+          "closed": true,
+          "aliases": [
+            "perumbakkam metro",
+            "perumbakkam station"
+          ]
+        },
+        {
+          "id": "x-classical-tamil-institute",
+          "label": "Classical Tamil Institute",
+          "closed": true,
+          "aliases": [
+            "classical tamil institute metro",
+            "classical tamil institute station"
+          ]
+        },
+        {
+          "id": "x-elcot",
+          "label": "Elcot",
+          "closed": true,
+          "aliases": [
+            "elcot metro",
+            "elcot station"
+          ]
         }
       ]
     },
