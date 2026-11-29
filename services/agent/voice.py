@@ -15,7 +15,8 @@ BRAIN_LANGUAGE = {"en": "en", "hi": "hi", "hinglish": "hinglish", "ta": "ta", "t
 # Deepgram speaks English only among our languages (its voices: en, es, fr, de, it, ja, nl). For the others the kiosk's
 # browser voice reads the reply, so the agent stays silent and sends the text.
 SPEAKS = {"en"}
-TTS_MODEL = "aura-2-thalia-en"
+# A male voice, to match the face on the screen. Other Aura 2 English voices: apollo, arcas (male); thalia, luna, andromeda (female).
+TTS_MODEL = os.environ.get("DEEPGRAM_VOICE", "aura-2-orion-en")
 
 # Keyterm prompting (store names) is documented for the major languages; it is tried and dropped if Deepgram refuses.
 KEYTERM_LANGUAGES = {"en-IN", "hi"}
@@ -68,8 +69,8 @@ def stt_for(lang: str, keyterms: list[str]) -> deepgram.STT:
 # With the Gemini hybrid on, Gemini's voice covers the languages Deepgram cannot speak (checked with our key: English, Hindi and Tamil
 # all work, about 3 s to make a sentence). English stays on Deepgram, which is much quicker.
 GEMINI_VOICE_LANGUAGES = {"hi", "hinglish", "ta", "thanglish"}
-GEMINI_TTS_MODEL = os.environ.get("GEMINI_TTS_MODEL", "gemini-3.8-flash-lite-tts")
-GEMINI_VOICE = os.environ.get("GEMINI_VOICE", "Kore")
+GEMINI_TTS_MODEL = os.environ.get("GEMINI_TTS_MODEL", "gemini-3.1-flash-tts-preview")
+GEMINI_VOICE = os.environ.get("GEMINI_VOICE", "Charon")  # a male voice (Kore, Aoede, Leda are female; Puck, Orus, Fenrir male)
 _STYLE = {
     "hi": "Speak in clear, natural Hindi, at a calm, friendly pace, like a helpful counter assistant.",
     "hinglish": "Read this Hindi, written in Latin letters, in clear, natural spoken Hindi at a calm, friendly pace.",

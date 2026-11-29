@@ -37,7 +37,7 @@ import { useIdleClock } from "./kiosk/useIdleClock";
 type Health = { ok: boolean; keys: { sarvam: boolean; llm: boolean; livekit: boolean } };
 
 /** What the store has chosen in the admin (GET /api/config). Read at load and for every new customer. */
-type KioskConfig = { activePack: "ticketing" | "tv-retail"; languages: LangCode[]; handsFree?: boolean; thresholds: { repromptMs: number; resetMs: number } };
+type KioskConfig = { activePack: "ticketing" | "tv-retail"; languages: LangCode[]; handsFree?: boolean; faceStill?: boolean; thresholds: { repromptMs: number; resetMs: number } };
 const DEFAULT_LANGUAGES: LangCode[] = ["en", "hi", "hinglish"];
 
 const newSessionId = () => `s_${Math.random().toString(36).slice(2, 10)}`;
@@ -317,7 +317,11 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
   useEffect(() => () => void live.disconnect(), [live]);
 
   // The agent's talking-face video when there is one, else what the page was given (the drawn face by default).
-  const face: FaceSource = faceStream ? { kind: "live", stream: faceStream } : faceSource;
+  const face: FaceSource = faceStream
+    ? { kind: "live", stream: faceStream }
+    : cfg?.faceStill
+      ? { kind: "still", url: "/api/avatar/poster" }
+      : faceSource;
 
   const view = result?.view;
   const state = view?.state ?? "IDLE";

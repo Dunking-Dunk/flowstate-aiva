@@ -111,7 +111,7 @@ async def join(body: dict, turns: asyncio.Queue, audio: dict, extra: list[str]) 
                     g = np.frombuffer(bytes(ev.frame.convert(rtc.VideoBufferType.RGBA).data), dtype=np.uint8).reshape(ev.frame.height, ev.frame.width, 4)[::4, ::4, :3].mean(axis=2)
                     lower = g[int(g.shape[0] * 0.55) : int(g.shape[0] * 0.8), int(g.shape[1] * 0.3) : int(g.shape[1] * 0.7)]  # around the mouth
                     prev = audio.get("prev")
-                    if prev is not None:
+                    if prev is not None and prev.shape == lower.shape:
                         audio["moves"] = audio.get("moves", 0) + (1 if float(abs(lower - prev).mean()) > 1.5 else 0)
                     audio["prev"] = lower
                     if audio["video"] in (30, 130):  # keep two pictures, one idle and one while the reply is spoken
@@ -162,6 +162,7 @@ async def main() -> int:
     ap.add_argument("--convo", help="several English sentences separated by | spoken one after another in ONE room")
     ap.add_argument("--pause", type=float, default=2.0, help="seconds of quiet between sentences with --convo")
     ap.add_argument("--lang", default="en")
+    ap.add_argument("--tail", type=float, default=6.0, help="seconds to keep listening after the answer (a slower voice, such as Gemini for Hindi, needs more)")
     ap.add_argument("--engine", default=os.environ.get("ENGINE_URL", "http://localhost:3000"))
     ap.add_argument("--wait", type=float, default=25.0, help="seconds to wait for the answer")
     ap.add_argument("--session", default=f"e2e_{int(time.time())}")
@@ -205,7 +206,7 @@ async def main() -> int:
         print(f"cards: {[c['title'] for c in res['view']['cards']]}")
         print(f"answer arrived {answered - ended:.1f} s after the words ended (spoke for {spoke_for:.1f} s)")
         if data["spoken"]:
-            await asyncio.sleep(6)
+            await asyncio.sleep(args.tail)
             print(f"agent audio frames: {audio['n']}  (audio comes from: {audio.get('audio_from')}); loudest {audio.get('rms_max', 0):.0f}, loud frames {audio.get('loud', 0)}")
             print(f"mouth-region changes between video frames: {audio.get('moves', 0)} of {audio.get('video', 0)}")
         if audio.get("video_from"):
