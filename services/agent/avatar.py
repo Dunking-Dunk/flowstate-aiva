@@ -154,7 +154,7 @@ class FaceGenerator(VideoGenerator):
 class AvatarHandle:
     """What the agent keeps, so it can stop the worker when the room closes."""
 
-    def __init__(self, room: rtc.Room, runner: AvatarRunner, generator: FaceGenerator) -> None:
+    def __init__(self, room: rtc.Room, runner: AvatarRunner, generator: VideoGenerator) -> None:
         self.room = room
         self.runner = runner
         self.generator = generator
@@ -163,7 +163,23 @@ class AvatarHandle:
         try:
             await self.runner.aclose()
         finally:
+            close = getattr(self.generator, "aclose", None)
+            if close is not None:
+                await close()
             await self.room.disconnect()
+
+
+async def make_generator(options: AvatarOptions) -> VideoGenerator:
+    """The photoreal renderer if AVATAR_RENDERER_URL is set and answers, otherwise the drawn stand-in."""
+    url = os.environ.get("AVATAR_RENDERER_URL", "").strip()
+    if url:
+        from photoreal import PhotorealFaceGenerator  # imported here: it needs aiortc, which the stand-in does not
+
+        photoreal = PhotorealFaceGenerator(options, url, os.environ.get("AVATAR_ID", "aiva_face").strip() or "aiva_face")
+        if await photoreal.connect():
+            return photoreal
+        log.warning("AVATAR_RENDERER_URL is set but the renderer did not answer: using the drawn face")
+    return FaceGenerator(options)
 
 
 async def start_avatar(ctx: JobContext, session: AgentSession) -> AvatarHandle | None:
@@ -187,7 +203,7 @@ async def start_avatar(ctx: JobContext, session: AgentSession) -> AvatarHandle |
         room = rtc.Room()
         await room.connect(url, token)
         options = AvatarOptions(video_width=WIDTH, video_height=HEIGHT, video_fps=FPS, audio_sample_rate=SAMPLE_RATE, audio_channels=CHANNELS)
-        generator = FaceGenerator(options)
+        generator = await make_generator(options)
         runner = AvatarRunner(
             room,
             audio_recv=DataStreamAudioReceiver(room, sender_identity=ctx.room.local_participant.identity),

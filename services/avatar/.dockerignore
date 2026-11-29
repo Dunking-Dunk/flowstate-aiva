@@ -1,0 +1,7 @@
+models
+input
+data
+LiveTalking/.git
+LiveTalking/data
+LiveTalking/assets
+**/__pycache__

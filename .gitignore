@@ -20,3 +20,10 @@ Thumbs.db
 .vscode/
 .idea/
 npm-debug.log*
+
+# avatar test service: big downloads and your face image stay out of git
+services/avatar/LiveTalking/
+services/avatar/models/
+services/avatar/data/
+services/avatar/input/
+e2e_picture*.png

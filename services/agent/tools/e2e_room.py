@@ -87,8 +87,14 @@ async def join(body: dict, turns: asyncio.Queue, audio: dict, extra: list[str]) 
             audio["audio_from"] = participant.identity  # who is speaking: the agent, or the avatar worker on its behalf
 
             async def count() -> None:
-                async for _ in rtc.AudioStream(track):
+                import array, math
+
+                async for ev in rtc.AudioStream(track):
                     audio["n"] += 1
+                    s = array.array("h", bytes(ev.frame.data))
+                    rms = math.sqrt(sum(x * x for x in s) / max(1, len(s)))
+                    audio["rms_max"] = max(audio.get("rms_max", 0.0), rms)
+                    audio["loud"] = audio.get("loud", 0) + (1 if rms > 300 else 0)
                     audio["first"] = audio["first"] or time.time()
 
             asyncio.create_task(count())
@@ -100,6 +106,16 @@ async def join(body: dict, turns: asyncio.Queue, audio: dict, extra: list[str]) 
                 async for ev in rtc.VideoStream(track):
                     audio["video"] = audio.get("video", 0) + 1
                     audio["video_size"] = (ev.frame.width, ev.frame.height)
+                    import numpy as np
+
+                    g = np.frombuffer(bytes(ev.frame.convert(rtc.VideoBufferType.RGBA).data), dtype=np.uint8).reshape(ev.frame.height, ev.frame.width, 4)[::4, ::4, :3].mean(axis=2)
+                    lower = g[int(g.shape[0] * 0.55) : int(g.shape[0] * 0.8), int(g.shape[1] * 0.3) : int(g.shape[1] * 0.7)]  # around the mouth
+                    prev = audio.get("prev")
+                    if prev is not None:
+                        audio["moves"] = audio.get("moves", 0) + (1 if float(abs(lower - prev).mean()) > 1.5 else 0)
+                    audio["prev"] = lower
+                    if audio["video"] in (30, 130):  # keep two pictures, one idle and one while the reply is spoken
+                        audio.setdefault("pictures", []).append(ev.frame.convert(rtc.VideoBufferType.RGBA))
 
             asyncio.create_task(count_video())
 
@@ -190,8 +206,13 @@ async def main() -> int:
         print(f"answer arrived {answered - ended:.1f} s after the words ended (spoke for {spoke_for:.1f} s)")
         if data["spoken"]:
             await asyncio.sleep(6)
-            print(f"agent audio frames: {audio['n']}  (audio comes from: {audio.get('audio_from')})")
+            print(f"agent audio frames: {audio['n']}  (audio comes from: {audio.get('audio_from')}); loudest {audio.get('rms_max', 0):.0f}, loud frames {audio.get('loud', 0)}")
+            print(f"mouth-region changes between video frames: {audio.get('moves', 0)} of {audio.get('video', 0)}")
         if audio.get("video_from"):
+            for i, pic in enumerate(audio.get("pictures", [])):
+                from PIL import Image
+
+                Image.frombytes("RGBA", (pic.width, pic.height), bytes(pic.data)).save(os.path.join(os.environ.get("E2E_PICTURES", "."), f"e2e_picture{i}.png"))
             print(f"avatar video: {audio.get('video', 0)} frames at {audio.get('video_size')} from {audio['video_from']!r}, attributes {audio['video_attrs']}")
         else:
             print("avatar video: none (the kiosk keeps its drawn face)")
