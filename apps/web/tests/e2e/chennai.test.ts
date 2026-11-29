@@ -75,7 +75,7 @@ describe("Chennai Metro pack: real stations, official fares", () => {
       return res.json();
     };
     const all = await post({ sessionId: "st1", ui: { action: "list", kind: "stations" } });
-    expect(all.view.cards.length).toBe(30); // a page of them, never the closed ones
+    expect(all.view.cards.length).toBe(51); // all the open stations, never the closed ones
     expect(all.reply.text).toMatch(/stations/);
     const blue = await post({ sessionId: "st1", ui: { action: "list", kind: "stations", filters: { line: "yellow" } } });
     expect(blue.view.cards.map((c) => c.title)).toContain("Ticket to Poonamallee Bypass");

@@ -36,8 +36,8 @@ from role import Role
 log = logging.getLogger("aiva.shopper")
 
 MAX_TOOL_CALLS = 3  # per customer sentence
-BUDGET_S = 12.0
-CALL_TIMEOUT_S = 6.0
+BUDGET_S = 14.0
+CALL_TIMEOUT_S = 8.0  # the lighter Gemini models can take 5 to 7 s under load
 MAX_CHARS = 380
 MAX_SENTENCES = 3
 
