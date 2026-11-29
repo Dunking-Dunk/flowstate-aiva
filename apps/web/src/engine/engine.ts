@@ -1,5 +1,6 @@
 import type { Ports } from "@/core/ports";
 import { TAP, phoneFromTap } from "@/core/taps";
+import { digitsFromSpeech, indianMobile, readable, spoken } from "@/core/phone";
 import type {
   BusEvent,
   Card,
@@ -86,6 +87,8 @@ interface Brain {
   offerCard?: Card;
   offerAsked: number;
   orderId?: string;
+  /** A number heard or typed for the receipt, waiting for the customer's yes (a misheard digit would send it to a stranger). */
+  pendingPhone?: string;
   qr?: string;
   staff?: boolean;
   lastReply?: string;
@@ -786,14 +789,41 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
     }
 
     case "BILL": {
+      // The receipt and the ticket details go to the customer's phone. The number comes from the keypad on screen (a tap), or is said or
+      // typed as a sentence; a number heard is read back and sent only after a yes.
+      const receiptText = () => {
+        const lines = s.cart.map((l) => `${l.qty} x ${l.label}: Rs ${inr(l.unitPrice * l.qty)}`);
+        const details = Object.entries(slotVars(s.slots)).filter(([k]) => k !== "n").map(([, v]) => String(v));
+        return [`AIVA receipt ${b.orderId}`, ...lines, ...(details.length ? [details.join(" | ")] : []), `Total: Rs ${inr(total())}`, "Show this message at the gate."].join("\n");
+      };
+      const sendTo = async (phone: string) => {
+        await ports.notify.send("whatsapp", phone, { orderId: b.orderId!, total: total(), message: receiptText() });
+        events.push({ type: "bill.sent", channel: "whatsapp", simulated: true });
+        b.pendingPhone = undefined;
+        go("DONE");
+        s.meta = { ...s.meta, brain: b };
+        return close("completed", say("bill_sent", { last2: phone.slice(-2) }));
+      };
       const digits = tap?.kind === "button" ? phoneFromTap(tap.value) : null;
       if (digits !== null) {
         if (!/^\d{10}$/.test(digits) || !b.orderId) return finish(say("bill"));
-        await ports.notify.send("whatsapp", digits, { orderId: b.orderId, total: total() });
-        events.push({ type: "bill.sent", channel: "whatsapp", simulated: true });
-        go("DONE");
-        s.meta = { ...s.meta, brain: b };
-        return close("completed", say("bill_sent", { last2: digits.slice(-2) }));
+        return sendTo(digits);
+      }
+      if (b.pendingPhone && b.orderId) {
+        if (button === TAP.yes || (u?.intents.clearAffirm === true && !input.text?.match(/\d/))) return sendTo(b.pendingPhone);
+        if (button === TAP.no || u?.intents.clearDeny === true) {
+          b.pendingPhone = undefined;
+          return finish(say("bill"));
+        }
+      }
+      if (input.text && b.orderId) {
+        const said = digitsFromSpeech(input.text);
+        const phone = indianMobile(said);
+        if (phone) {
+          b.pendingPhone = phone;
+          return finish(say("bill_confirm", { phone: readable(phone), phoneSpoken: spoken(phone) }));
+        }
+        if (said.length >= 3 && !u?.intents.clearDeny) return finish(say("bill_digits", { n: said.length }));
       }
       if (button === TAP.skipBill || button === TAP.done || u?.intents.clearDeny) {
         go("DONE");

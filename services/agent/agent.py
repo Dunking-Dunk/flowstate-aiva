@@ -99,6 +99,10 @@ class BrainAgent(Agent):
         if result is not None:
             self.last_result = result
             await self.publish(TOPIC_TURN, {"result": result, "spoken": self.spoken()})
+        elif not fields.get("partial"):
+            # The brain did not answer (down, or an error): say so, so the kiosk stops "thinking" and shows its notice
+            # instead of leaving the customer looking at a silent screen.
+            await self.publish(TOPIC_STATUS, {"state": "error"})
         return result
 
     async def try_chat(self, text: str, confidence: float | None) -> str | None:
@@ -161,7 +165,7 @@ async def entrypoint(ctx: JobContext) -> None:
         llm=NoLLM(),
         vad=ctx.proc.userdata["vad"],
         turn_detection="vad",
-        min_endpointing_delay=0.5,
+        min_endpointing_delay=0.7,  # 0.5 split "two tickets to Central" into two turns in a reviewer's Hindi test
     )
     agent = BrainAgent(ctx.room, brain, lang, mode, http)
 

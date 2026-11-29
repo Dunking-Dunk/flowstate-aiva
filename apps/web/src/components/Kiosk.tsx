@@ -62,11 +62,17 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
   const [cfg, setCfg] = useState<KioskConfig | null>(null);
   /** Hands-free: after the customer taps the microphone once, it listens again by itself after every answer. */
   const [keepListening, setKeepListening] = useState(false);
+  const liveOnRef = useRef(false);
+  const wantMicRef = useRef(false);
   const noSpeechRuns = useRef(0);
   const handsFree = cfg?.handsFree ?? true;
   /** Live voice (Tier 1): the customer's room with the voice agent. Idle until the microphone is tapped and the room connects. */
   const live = useMemo(() => new LiveVoice(), []);
   const [liveOn, setLiveOn] = useState(false);
+  useEffect(() => {
+    liveOnRef.current = liveOn;
+    wantMicRef.current = keepListening;
+  }, [liveOn, keepListening]);
   /** The talking-face video from the agent. Null (the default, and whenever it drops) means the drawn face. */
   const [faceStream, setFaceStream] = useState<MediaStream | null>(null);
   const agentSpeaking = useRef(false);
@@ -100,6 +106,9 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
     tts.onSpeaking = (on) => {
       browserSpeaking.current = on;
       setSpeaking(on || agentSpeaking.current);
+      // In a live room the microphone stays open; while the browser voice reads a reply (Hindi, Tamil) the agent could hear the kiosk
+      // itself, so mute it for the length of the reply and open it again after, unless the customer had turned it off.
+      if (liveOnRef.current) void live.setMic(!on && wantMicRef.current);
     };
     stt.onEnd = () => setListening(false);
     stt.onError = (f) => {
@@ -142,7 +151,16 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
           setThinking(true);
           await live.send({ lang, ...input });
           window.clearTimeout(liveWatchdog.current);
-          liveWatchdog.current = window.setTimeout(() => setThinking(false), 15000); // never leave "thinking" on if no answer comes
+          // No answer from the room in time (the agent may be gone): clear "thinking" and ask the brain directly, so the customer
+          // is never left looking at a silent screen. The answer arriving through the room clears this (onTurn).
+          const sid = full.sessionId;
+          liveWatchdog.current = window.setTimeout(() => {
+            setThinking(false);
+            if (sid !== sessionId.current) return;
+            void sendTurn(full)
+              .then((r) => sid === sessionId.current && applyTurn(r, true))
+              .catch(() => {});
+          }, 15000);
           return;
         } catch {
           // fall through to the direct road
@@ -248,6 +266,11 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
         if (s === "thinking" || s === "speaking") setPartial("");
         if (s === "thinking") setThinking(true);
         else if (s === "listening") setThinking(false);
+        else if (s === "error") {
+          // The agent could not get an answer from the brain: stop "thinking" and tell the customer, who can tap or retry.
+          setThinking(false);
+          setMicNotice("network");
+        }
       },
       onVideo: (stream) => setFaceStream(stream),
       onDropped: () => {
@@ -265,6 +288,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
     setMicNotice(null);
     setListening(true);
     const r = await live.connect(sessionId.current, lang, liveHandlers);
+    if (!r.ok && r.reason === "cancelled") return; // the session was reset, or a newer connect took over: not a failure to recover from
     if (r.ok) {
       setLiveOn(true);
       setKeepListening(true);

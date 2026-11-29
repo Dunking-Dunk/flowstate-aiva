@@ -33,11 +33,40 @@ _FORBIDDEN = re.compile(
     r"[₹$€£%@]|\d|https?://|www\."
     r"|\b(?:rs|inr|rupees?|rupaye|rupay|paise|dollars?|prices?|priced|pricing|costs?|fares?|fees?|charges?|charged|free|discounts?|offers?|deals?"
     r"|cheap|cheaper|cheapest|expensive|pay|paid|paying|payment|refunds?|confirm\w*|orders?|ordered|book|booked|booking|reserve\w*|total"
-    r"|available|availability|in stock|out of stock|sold out|guarantee\w*|promise\w*|warranty|upi|qr|card|cash)\b"
+    r"|available|availability|in stock|out of stock|sold out|guarantee\w*|promise\w*|warranty|upi|qr|card|cash"
+    # numbers said in words, in English and in Roman Hindi ("forty", "chalees"): a price or a count can hide in words as well as digits
+    r"|zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen"
+    r"|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|lakh|crore"
+    r"|ek|teen|char|chaar|paanch|panch|chhe|chhah|saat|aath|nau|das|gyarah|barah|bees|tees|chalees|chaalis|pachaas|saath|sattar|assi|nabbe|sau|hazaar"
+    # prices and tickets in Roman Hindi, and the things only the store may say about a ticket
+    r"|muft|mufat|keemat|kimat|daam|paisa|paisay|sasta|mehenga|sirf|keval|only|ready|done|sorted|issued|printed|receipt)\b"
     r"|रुपय|कीमत|दाम|मूल्य|भुगतान|मुफ्त|मुफ़्त|छूट|ऑर्डर|पेमेंट|बुक|टोटल|उपलब्ध|गारंटी|वादा"
     r"|ரூபாய்|ரூபா|விலை|கட்டணம்|இலவசம்|பணம்|ஆர்டர்|கிடைக்கும்|தள்ளுபடி|உத்தரவாதம்",
     re.IGNORECASE,
 )
+
+# An opening "yes" or "sure" reads as agreeing to what the customer asked for, and only the store may agree to an order.
+_AFFIRMATION_FIRST = re.compile(
+    r"^\W*(?:yes|yeah|yep|sure|of course|absolutely|certainly|definitely|ji haan|bilkul|zaroor|बिल्कुल|ज़रूर|जी हाँ)(?:\W|$)",
+    re.IGNORECASE,
+)
+
+# What a customer may say that must never leave the kiosk for a language model: phone numbers and other digit runs, emails,
+# names, addresses, cards and codes. Such sentences go to the store's own brain, which keeps them (masked) on its own side.
+_PERSONAL = re.compile(
+    r"\d{4,}|\d(?:[\s-]?\d){5,}|@"
+    r"|\b(?:my name|name is|i am called|i live|my address|address is|phone|mobile|contact number|aadhaar|aadhar|pan card|otp|password|passcode|pin code|pincode|cvv|account number"
+    r"|mera naam|meri naam|mera nam|naam hai|main rehta|main rehti|mera pata|mera number)\b"
+    r"|मेरा नाम|मेरी नाम|नाम है|मैं रहता|मैं रहती|मेरा पता|मेरा नंबर|फोन|फ़ोन|मोबाइल|आधार|पासवर्ड"
+    r"|என் பெயர்|பெயர்|முகவரி|தொலைபேசி|மொபைல்|ஆதார்",
+    re.IGNORECASE,
+)
+
+
+def has_personal_data(text: str) -> bool:
+    """True when the customer's sentence carries something personal; it is then never sent to the model."""
+    return _PERSONAL.search(text or "") is not None
+
 
 _SENTENCE_END = re.compile(r"(?<=[.!?।])\s+")
 
@@ -51,6 +80,8 @@ def is_safe(reply: str) -> bool:
         return False
     if "?" in text or "？" in text or "؟" in text:
         return False  # the store asks the next question; two questions at once confuse the customer
+    if _AFFIRMATION_FIRST.search(text):
+        return False
     return _FORBIDDEN.search(text) is None
 
 
@@ -97,6 +128,8 @@ class Routed:
 
 async def route(http: aiohttp.ClientSession, text: str, lang: str, pack: str, question: str) -> Routed:
     """Ask Gemini whether this is small talk. Never raises: every failure is 'forward', so the brain answers."""
+    if has_personal_data(text):
+        return Routed("forward", why="personal")  # checked first: nothing personal is ever sent to the model
     key = os.environ.get("LLM_API_KEY", "").strip()
     model = os.environ.get("LLM_MODEL", "").strip()
     if not key or not model:

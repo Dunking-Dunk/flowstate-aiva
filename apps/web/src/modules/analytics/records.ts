@@ -1,3 +1,4 @@
+import { digitsFromSpeech } from "@/core/phone";
 import type { BusEnvelope, FlowState, LangCode } from "@/core/types";
 
 /** One line of data/events.jsonl. The admin dashboard (task 2.8) reads these. */
@@ -27,6 +28,8 @@ const EMAIL = /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+/gu;
 export const maskText = (s: string): string => maskString(s);
 
 function maskString(s: string): string {
+  // A number said in words ("nine eight seven six ...") has no digits for the pattern below to see: hide the whole sentence.
+  if (digitsFromSpeech(s, true).length >= 7) return "[number]";
   return s.replace(EMAIL, "[email]").replace(LONG_NUMBER, (match) => {
     const digits = [...match].filter((c) => /\p{Nd}/u.test(c));
     return "x".repeat(digits.length - 2) + digits.slice(-2).join("");
