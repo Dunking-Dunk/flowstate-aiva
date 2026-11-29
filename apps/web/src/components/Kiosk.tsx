@@ -314,6 +314,19 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
   const onGreeting = !result || state === "IDLE";
   const staff = view?.banner === "staff_requested";
 
+  // A last safety net: if "speaking" stays on far longer than any reply could take, the browser lost its end event.
+  // Clear it so listening and the idle timer carry on.
+  useEffect(() => {
+    if (!speaking) return;
+    const id = window.setTimeout(() => {
+      browserSpeaking.current = false;
+      agentSpeaking.current = false;
+      tts.stop();
+      setSpeaking(false);
+    }, 45_000);
+    return () => window.clearTimeout(id);
+  }, [speaking, tts]);
+
   // Hands-free: once the assistant has finished talking, listen again without another tap. A short wait first, so
   // the microphone does not pick up the end of the assistant's own voice.
   useEffect(() => {
