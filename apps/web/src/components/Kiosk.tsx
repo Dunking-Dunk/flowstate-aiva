@@ -19,6 +19,7 @@ import {
   PromptScreen,
   RecoveryScreen,
   samplesFor,
+  SuggestionCards,
   type Tap,
 } from "./kiosk/screens";
 import { TAP } from "./kiosk/taps";
@@ -400,16 +401,19 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
         ? "listening"
         : "neutral";
   const caption = result?.reply.text ?? t.greetingTitle;
-  const modeLine = health
-    ? `${liveOn ? t.liveVoice : t.browserVoice} · ${t.liveFace}: ${health.keys.livekit ? t.available : t.keyNotSet}`
-    : t.browserVoice;
+  const modeLine = liveOn ? t.liveVoice : t.browserVoice;
 
   const header = (
-    <header className="flex h-[72px] shrink-0 items-center justify-between border-b border-gray-200 px-10 portrait:h-[104px] portrait:px-14">
-      <div className="flex items-center gap-3.5">
-        <span className="text-[22px] font-bold tracking-wider portrait:text-[28px]">AIVA</span>
-        <span className="text-base text-gray-500 portrait:text-xl">{pack === "ticketing" ? "Demo City Metro" : "Demo Electronics"}</span>
-        <span className="rounded-md border border-neutral-900 px-2 py-1 text-xs font-semibold uppercase tracking-wider portrait:text-sm">
+    <header className="flex h-[84px] shrink-0 items-center justify-between border-b border-slate-200/80 bg-white/80 px-10 backdrop-blur portrait:h-[112px] portrait:px-14">
+      <div className="flex items-center gap-4">
+        <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-500 to-blue-700 text-[22px] font-extrabold text-white shadow-[0_8px_20px_-8px_rgba(37,99,235,0.7)] portrait:h-14 portrait:w-14 portrait:text-3xl" aria-hidden="true">
+          A
+        </span>
+        <div className="flex flex-col leading-tight">
+          <span className="text-[22px] font-bold tracking-wide portrait:text-[30px]">AIVA</span>
+          <span className="text-[15px] text-slate-500 portrait:text-xl">{pack === "ticketing" ? "Demo City Metro" : "Demo Electronics"}</span>
+        </div>
+        <span className="ml-1 rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-amber-800 portrait:text-sm">
           {t.demoData}
         </span>
         {stubMode && (
@@ -422,7 +426,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
         {!onGreeting && <LanguagePicker lang={lang} onLang={setLang} allowed={cfg?.languages ?? DEFAULT_LANGUAGES} />}
         <button
           onClick={() => onTap("button", TAP.staff)}
-          className="flex h-12 items-center gap-2.5 rounded-full border-[1.5px] border-neutral-900 bg-white px-5 text-[17px] font-semibold portrait:h-[60px] portrait:text-xl"
+          className="flex h-12 items-center gap-2.5 rounded-full bg-white px-5 text-[17px] font-semibold text-slate-900 shadow-sm ring-1 ring-slate-900/15 transition hover:ring-slate-900/40 portrait:h-[60px] portrait:text-xl"
         >
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#171717" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
             <circle cx="12" cy="8" r="4" />
@@ -439,9 +443,9 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
       onClick={toggleMic}
       disabled={micBlocked}
       aria-label={listening ? t.listening : t.tapToSpeak}
-      className={`flex shrink-0 items-center justify-center rounded-full bg-blue-600 disabled:bg-gray-300 ${
+      className={`flex shrink-0 items-center justify-center rounded-full bg-gradient-to-b from-blue-500 to-blue-700 shadow-[0_14px_30px_-10px_rgba(37,99,235,0.7)] transition disabled:bg-none disabled:bg-gray-300 disabled:shadow-none ${
         listening ? "ring-8 ring-blue-200" : ""
-      } h-[72px] w-[72px] portrait:h-28 portrait:w-28`}
+      } h-[76px] w-[76px] portrait:h-28 portrait:w-28`}
     >
       {listening ? (
         <span className="h-6 w-6 rounded bg-white" aria-hidden="true" />
@@ -466,7 +470,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
     >
       <label className="flex flex-1 flex-col gap-1">
         <span
-          className={`text-[13px] portrait:text-base ${micBlocked || micNotice ? "font-semibold text-blue-700" : "text-gray-500"}`}
+          className={`text-sm portrait:text-base ${micBlocked || micNotice ? "font-semibold text-blue-700" : "text-slate-500"}`}
         >
           {micBlocked
             ? t.micBlocked
@@ -480,67 +484,72 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
           value={typed}
           onChange={(e) => setTyped(e.target.value)}
           placeholder={t.typeHere}
-          className="h-[52px] rounded-xl border-[1.5px] border-gray-300 px-4 text-lg portrait:h-16 portrait:text-[22px]"
+          className="h-[56px] rounded-2xl border-0 bg-white px-5 text-lg shadow-sm outline-none ring-1 ring-slate-900/10 transition focus:ring-2 focus:ring-blue-500 portrait:h-16 portrait:text-[22px]"
         />
       </label>
-      <button className="h-[52px] rounded-xl bg-neutral-900 px-6 text-[17px] font-semibold text-white portrait:h-16 portrait:text-xl">{t.send}</button>
+      <button className="h-[56px] rounded-2xl bg-slate-900 px-7 text-[17px] font-semibold text-white transition hover:bg-slate-700 portrait:h-16 portrait:text-xl">{t.send}</button>
     </form>
   );
 
   if (onGreeting) {
     return (
-      <div style={fit} className="flex flex-col overflow-hidden bg-white text-neutral-900 print:hidden">
+      <div style={fit} className="flex flex-col overflow-hidden bg-gradient-to-br from-slate-50 via-white to-blue-50/70 text-slate-900 print:hidden">
         {header}
-        <div className="flex min-h-0 flex-1 gap-10 px-10 py-8 portrait:flex-col portrait:px-14">
+        <div className="flex min-h-0 flex-1 items-center gap-14 px-12 py-8 portrait:flex-col portrait:items-stretch portrait:gap-10 portrait:px-14">
           <FaceStage
             source={face}
             expression={expression}
             activity={activity}
-            caption={caption}
+            caption={listening || result ? caption : ""}
             heardLive={partial}
             t={t}
-            className="shrink-0 landscape:w-[520px] portrait:min-h-0 portrait:flex-1"
+            className="h-full shrink-0 landscape:w-[500px] portrait:min-h-0 portrait:flex-1"
           />
-          <main className="flex flex-col justify-center gap-7 landscape:flex-1">
-            <div className="flex flex-col gap-2.5">
-              <h1 className="m-0 text-[44px] font-bold leading-tight tracking-tight portrait:text-6xl">{t.greetingTitle}</h1>
-              <p className="m-0 text-xl text-gray-500 portrait:text-3xl">{t.greetingSub}</p>
+          <main className="flex w-full max-w-[780px] flex-col justify-center gap-8 landscape:flex-1 portrait:max-w-none">
+            <div className="flex flex-col gap-3">
+              <h1 className="m-0 text-[52px] font-extrabold leading-[1.05] tracking-tight portrait:text-7xl">{t.greetingTitle}</h1>
+              <p className="m-0 text-xl text-slate-500 portrait:text-3xl">{t.greetingSub}</p>
             </div>
             <LanguagePicker lang={lang} onLang={setLang} large allowed={cfg?.languages ?? DEFAULT_LANGUAGES} />
-            <button
-              onClick={toggleMic}
-              disabled={micBlocked}
-              className="flex h-24 items-center justify-center gap-5 rounded-full bg-blue-600 text-[26px] font-semibold text-white disabled:bg-gray-300 portrait:h-40 portrait:text-[40px]"
-            >
-              <span className="flex h-16 w-16 items-center justify-center rounded-full bg-white portrait:h-24 portrait:w-24">
-                <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#2563EB" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-                  <rect x="9" y="3" width="6" height="11" rx="3" />
-                  <path d="M5 11a7 7 0 0 0 14 0" />
-                  <path d="M12 18v3" />
-                </svg>
-              </span>
-              {listening ? t.listening : t.tapToSpeak}
-            </button>
-            <div className="flex flex-col gap-2.5">
-              <span className="text-[15px] text-gray-500 portrait:text-xl">{t.trySaying}</span>
-              <div className="flex flex-wrap gap-2.5">
-                {samplesFor(pack, lang).map((s) => (
-                  <button
-                    key={s}
-                    onClick={() => sayText(s, "typed")}
-                    className="h-11 rounded-full bg-gray-100 px-[18px] text-base portrait:h-16 portrait:px-6 portrait:text-2xl"
-                  >
-                    {s}
-                  </button>
-                ))}
-              </div>
+            <div className="relative">
+              {!listening && !micBlocked && (
+                <span className="pointer-events-none absolute inset-0 animate-pulse rounded-full bg-blue-500/25 blur-xl" aria-hidden="true" />
+              )}
+              <button
+                onClick={toggleMic}
+                disabled={micBlocked}
+                className="relative flex h-24 w-full items-center justify-center gap-5 rounded-full bg-gradient-to-b from-blue-500 to-blue-700 text-[28px] font-semibold text-white shadow-[0_20px_44px_-14px_rgba(37,99,235,0.75)] transition active:scale-[0.99] disabled:bg-none disabled:bg-gray-300 disabled:shadow-none portrait:h-40 portrait:text-[42px]"
+              >
+                <span className="flex h-16 w-16 items-center justify-center rounded-full bg-white portrait:h-24 portrait:w-24">
+                  {listening ? (
+                    <span className="h-6 w-6 rounded-md bg-blue-600" aria-hidden="true" />
+                  ) : (
+                    <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#2563EB" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                      <rect x="9" y="3" width="6" height="11" rx="3" />
+                      <path d="M5 11a7 7 0 0 0 14 0" />
+                      <path d="M12 18v3" />
+                    </svg>
+                  )}
+                </span>
+                {listening ? t.listening : t.tapToSpeak}
+              </button>
             </div>
+            <SuggestionCards samples={samplesFor(pack, lang)} label={t.trySaying} onSay={(s) => sayText(s, "typed")} />
             {typeBox}
           </main>
         </div>
-        <footer className="flex h-14 shrink-0 items-center justify-between border-t border-gray-200 px-10 text-sm text-gray-500 portrait:h-[88px] portrait:px-14 portrait:text-lg">
-          <span>{t.privacy.replace("30", String(Math.round((cfg?.thresholds.resetMs ?? 30_000) / 1000)))}</span>
-          <span>{modeLine}</span>
+        <footer className="flex h-16 shrink-0 items-center justify-between border-t border-slate-200/80 bg-white/70 px-12 text-[15px] text-slate-500 backdrop-blur portrait:h-[96px] portrait:px-14 portrait:text-xl">
+          <span className="flex items-center gap-2.5">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <rect x="4" y="11" width="16" height="10" rx="2" />
+              <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+            </svg>
+            {t.privacy.replace("30", String(Math.round((cfg?.thresholds.resetMs ?? 30_000) / 1000)))}
+          </span>
+          <span className="flex items-center gap-2.5">
+            <span className={`h-2.5 w-2.5 rounded-full ${liveOn ? "bg-emerald-500" : "bg-slate-300"}`} aria-hidden="true" />
+            {modeLine}
+          </span>
         </footer>
       </div>
     );
@@ -566,7 +575,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
 
   return (
     <>
-      <div style={fit} className="flex flex-col overflow-hidden bg-white text-neutral-900 print:hidden">
+      <div style={fit} className="flex flex-col overflow-hidden bg-gradient-to-br from-slate-50 via-white to-blue-50/60 text-slate-900 print:hidden">
         {header}
         <div className="flex min-h-0 flex-1 portrait:flex-col">
           <aside className="flex shrink-0 flex-col gap-4 landscape:w-[420px] landscape:py-6 landscape:pl-10 landscape:pr-6 portrait:px-14 portrait:pt-8">
@@ -610,7 +619,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
         )}
 
         {!staff && state !== "END" && (
-          <footer className="flex h-[104px] shrink-0 items-center gap-5 border-t border-gray-200 px-10 portrait:h-[208px] portrait:px-14">
+          <footer className="flex h-[112px] shrink-0 items-center gap-5 border-t border-slate-200/80 bg-white/80 px-10 backdrop-blur portrait:h-[208px] portrait:px-14">
             {micButton}
             {typeBox}
             <button

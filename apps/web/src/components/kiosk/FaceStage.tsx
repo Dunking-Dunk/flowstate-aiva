@@ -60,9 +60,9 @@ export function FaceStage({
 
   return (
     <figure
-      className={`relative m-0 overflow-hidden rounded-3xl ${
-        stream || still ? "bg-slate-200" : "bg-gray-100"
-      } ${listening ? "ring-4 ring-blue-600" : ""} ${className}`}
+      className={`relative m-0 overflow-hidden rounded-[32px] shadow-[0_24px_60px_-24px_rgba(15,23,42,0.45)] ring-1 ring-slate-900/5 transition-shadow ${
+        stream || still ? "bg-slate-200" : "bg-gradient-to-b from-slate-100 to-slate-200"
+      } ${listening ? "ring-4 !ring-blue-500/80" : ""} ${className}`}
     >
       {stream ? (
         <video ref={videoRef} autoPlay playsInline className="h-full w-full object-cover" aria-label={t.aiAssistant} />
@@ -81,19 +81,27 @@ export function FaceStage({
       )}
 
       <span
-        className={`absolute left-4 top-4 flex h-9 items-center gap-2 rounded-full px-3.5 text-sm font-semibold ${
-          listening ? "bg-blue-600 text-white" : "bg-white text-neutral-900"
+        className={`absolute left-5 top-5 flex h-10 items-center gap-2.5 rounded-full px-4 text-[15px] font-semibold shadow-sm backdrop-blur ${
+          listening ? "bg-blue-600 text-white" : "bg-white/90 text-slate-900"
         }`}
       >
-        <span className={`h-2 w-2 rounded-full ${listening ? "bg-white" : "bg-blue-600"}`} aria-hidden="true" />
+        <span
+          className={`h-2.5 w-2.5 rounded-full ${
+            listening ? "animate-pulse bg-white" : activity === "thinking" ? "animate-pulse bg-amber-500" : "bg-emerald-500"
+          }`}
+          aria-hidden="true"
+        />
         {source.kind === "live" || listening ? `${t.aiAssistant} · ${status}` : status}
       </span>
 
-      <figcaption aria-live="polite" className="absolute inset-x-3 bottom-3">
+      {(caption || (listening && heardLive)) && (
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-40 bg-gradient-to-t from-slate-900/60 to-transparent" aria-hidden="true" />
+      )}
+      <figcaption aria-live="polite" className="absolute inset-x-4 bottom-4">
         {listening && heardLive ? (
           <span className="block rounded-2xl bg-white/95 px-4 py-3 text-xl italic text-gray-600">“{heardLive}…”</span>
         ) : caption ? (
-          <span className="block rounded-2xl bg-neutral-900/80 px-4 py-3 text-xl font-medium leading-snug text-white portrait:text-3xl">
+          <span className="block rounded-2xl bg-slate-900/75 px-5 py-3.5 text-xl font-medium leading-snug text-white backdrop-blur portrait:text-3xl">
             {caption}
           </span>
         ) : null}

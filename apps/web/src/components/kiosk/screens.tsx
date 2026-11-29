@@ -61,36 +61,64 @@ export function LanguagePicker({
   const langs = ALL_LANGUAGES.filter((l) => allowed.includes(l.code));
   if (large) {
     return (
-      <div className="grid gap-3" style={{ gridTemplateColumns: `repeat(${Math.max(langs.length, 1)}, minmax(0, 1fr))` }} role="group" aria-label="Language">
-        {langs.map((l) => (
-          <button
-            key={l.code}
-            onClick={() => onLang(l.code)}
-            aria-pressed={lang === l.code}
-            className={`h-16 rounded-2xl text-xl font-semibold portrait:h-24 portrait:text-3xl ${
-              lang === l.code ? "bg-blue-600 text-white" : "border-[1.5px] border-gray-300 bg-white text-neutral-900"
-            }`}
-          >
-            {l.label}
-          </button>
-        ))}
+      <div className="flex flex-col gap-2.5">
+        <span className="text-sm font-semibold uppercase tracking-[0.14em] text-slate-500 portrait:text-lg">Language</span>
+        <div className="inline-flex w-fit gap-1.5 rounded-full bg-slate-200/70 p-1.5" role="group" aria-label="Language">
+          {langs.map((l) => (
+            <button
+              key={l.code}
+              onClick={() => onLang(l.code)}
+              aria-pressed={lang === l.code}
+              className={`h-12 rounded-full px-7 text-xl font-semibold transition portrait:h-[72px] portrait:px-10 portrait:text-3xl ${
+                lang === l.code ? "bg-white text-slate-900 shadow-[0_2px_8px_rgba(15,23,42,0.18)]" : "text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              {l.label}
+            </button>
+          ))}
+        </div>
       </div>
     );
   }
   return (
-    <div className="flex gap-1 rounded-full bg-gray-100 p-1" role="group" aria-label="Language">
+    <div className="flex gap-1 rounded-full bg-slate-200/70 p-1" role="group" aria-label="Language">
       {langs.map((l) => (
         <button
           key={l.code}
           onClick={() => onLang(l.code)}
           aria-pressed={lang === l.code}
           className={`h-10 rounded-full px-4 text-[15px] font-semibold portrait:h-12 portrait:text-lg ${
-            lang === l.code ? "bg-neutral-900 text-white" : "text-neutral-900"
+            lang === l.code ? "bg-white text-slate-900 shadow-[0_1px_4px_rgba(15,23,42,0.2)]" : "text-slate-600"
           }`}
         >
           {l.code === "en" ? "EN" : l.label}
         </button>
       ))}
+    </div>
+  );
+}
+
+/** A few things to say, as tappable cards (bigger and clearer than small chips). */
+export function SuggestionCards({ samples, label, onSay }: { samples: string[]; label: string; onSay: (s: string) => void }) {
+  return (
+    <div className="flex flex-col gap-3">
+      <span className="text-sm font-semibold uppercase tracking-[0.14em] text-slate-500 portrait:text-lg">{label}</span>
+      <div className="grid gap-3 sm:grid-cols-2">
+        {samples.map((s) => (
+          <button
+            key={s}
+            onClick={() => onSay(s)}
+            className="group flex min-h-[76px] items-center gap-4 rounded-2xl bg-white px-5 py-3 text-left shadow-[0_1px_2px_rgba(15,23,42,0.06),0_8px_24px_-12px_rgba(15,23,42,0.18)] ring-1 ring-slate-900/5 transition hover:-translate-y-0.5 hover:ring-blue-300 active:translate-y-0 portrait:min-h-[112px] portrait:gap-6 portrait:px-8"
+          >
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-blue-50 text-blue-600 portrait:h-16 portrait:w-16">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M21 12a8 8 0 0 1-11.5 7.2L4 20l1-4.6A8 8 0 1 1 21 12z" />
+              </svg>
+            </span>
+            <span className="text-lg font-medium leading-snug text-slate-900 portrait:text-3xl">{s}</span>
+          </button>
+        ))}
+      </div>
     </div>
   );
 }
@@ -129,8 +157,8 @@ export function BrowseScreen({ view, t, onTap }: { view: ViewModel; t: Strings; 
             <button
               key={c.id}
               onClick={() => onTap("option", c.id)}
-              className={`flex min-h-[112px] items-center justify-between rounded-2xl bg-white px-6 py-4 text-left portrait:min-h-[132px] portrait:px-8 ${
-                i === 0 ? "border-2 border-blue-600" : "border-[1.5px] border-gray-300"
+              className={`flex min-h-[112px] items-center justify-between rounded-3xl bg-white px-7 py-4 text-left shadow-[0_1px_2px_rgba(15,23,42,0.06),0_10px_28px_-14px_rgba(15,23,42,0.22)] transition hover:-translate-y-0.5 portrait:min-h-[132px] portrait:px-9 ${
+                i === 0 ? "ring-2 ring-blue-600" : "ring-1 ring-slate-900/10"
               }`}
             >
               <span className="flex flex-col gap-1">
@@ -174,16 +202,7 @@ export function PromptScreen({
     <div className="flex flex-col gap-6">
       <Chips view={view} t={t} onTap={onTap} />
       <h2 className="m-0 text-4xl font-bold leading-tight portrait:text-6xl">{text}</h2>
-      <div className="flex flex-col gap-2.5">
-        <span className="text-[15px] text-gray-500 portrait:text-xl">{t.trySaying}</span>
-        <div className="flex flex-wrap gap-2.5">
-          {samples.map((s) => (
-            <button key={s} onClick={() => onSay(s)} className="h-11 rounded-full bg-gray-100 px-[18px] text-base portrait:h-16 portrait:px-6 portrait:text-2xl">
-              {s}
-            </button>
-          ))}
-        </div>
-      </div>
+      <SuggestionCards samples={samples} label={t.trySaying} onSay={onSay} />
     </div>
   );
 }
