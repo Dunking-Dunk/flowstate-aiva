@@ -42,9 +42,19 @@ docker compose --profile voice up --build
 
 | Language | Hears | Speaks |
 |---|---|---|
-| English | Deepgram | Deepgram voice, from the agent |
-| Hindi, Hinglish | Deepgram | the browser's voice |
-| Tamil, Thanglish (draft) | Deepgram | Chrome has no Tamil voice, so text only |
+| English | Deepgram | Deepgram voice (`aura-2-orion-en`, male), from the agent |
+| Hindi, Hinglish | Deepgram | the browser's voice; with open conversation on, a Gemini voice (`Charon`, male) |
+| Tamil, Thanglish (draft) | Deepgram | Chrome has no Tamil voice, so text only; with open conversation on, the Gemini voice |
+
+If the agent's voice ever fails (a quota, an outage) the kiosk's own voice reads the reply instead of staying silent.
+
+**Talking face (optional, needs an NVIDIA GPU).** In the admin, switch on the talking face. The kiosk shows a still
+picture of the face (`data/avatar/poster.jpg`) and, in a live room, the animated face from the photoreal renderer
+(`services/avatar`, MuseTalk through LiveTalking; see its README). With no renderer it keeps the drawn face. The face
+photo and the model files are never committed.
+
+**Receipt.** After payment the kiosk asks for a phone number, said or typed. A number it heard is read back and sent
+only after a yes; the message carries the order, tickets, details and total. Sending is still simulated.
 
 If the keys are missing or the room cannot be joined, the kiosk uses browser speech and typing instead.
 
@@ -60,17 +70,21 @@ voice (see "Known problems").
 
 **What leaves the machine.** With live voice on, audio goes through LiveKit to Deepgram. With a
 language model on, sentences the rules are unsure of go to that provider. With open conversation on, **any
-sentence the engine does not understand is sent to Google as heard, which can include a phone number or
-a name**. Do not switch it on for real customers.
+sentence the engine does not understand is sent to Google**, except sentences that carry a phone number, an
+email, a name, an address or a card or code: those go to the engine only. This is a word-and-pattern check, not
+a guarantee, so review it before switching it on for real customers.
 
 ## Known problems
 
-- If the voice agent stops during a session, the kiosk does not notice and stops answering. Reload the page.
-- Open conversation: the Hindi and Tamil Gemini voice fails (`400 Bad Request` in the agent log), so no
-  reply is heard.
-- Open conversation: the check on Gemini's replies is a word list and can be passed, for example by a
-  price written in words. Payment and prices on screen still come only from the engine.
-- A pause in the middle of a sentence can split it into two turns.
+- The Gemini free tier has a small daily limit for its voice. When it runs out, Hindi and Tamil replies fall back to the
+  kiosk's own voice until it resets.
+- Open conversation: the check on Gemini's replies is a word list (it refuses numbers, prices, availability, openings
+  like "Yes" and "Sure"), so it can still be passed by a new phrasing. Payment and prices on screen come only from the engine.
+- A long pause in the middle of a sentence can still split it into two turns (the wait is 0.7 s).
+- Typed replies in open conversation can take 4 to 8 s when Gemini is slow.
+- The photoreal face needs an NVIDIA GPU; the first mouth movement is about 1.5 s after the reply is decided.
+- The receipt is simulated: no WhatsApp or SMS provider is connected.
+- Not tested with real customers or with the microphone and speakers of a real kiosk.
 
 ## Try it
 
