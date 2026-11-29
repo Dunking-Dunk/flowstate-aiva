@@ -1,10 +1,11 @@
+import { currentConfig } from "@/core/configStore";
 import { isPack, readCatalog } from "@/core/packData";
 import CatalogEditor from "@/modules/admin/CatalogEditor";
 import { Card, Empty, PackTabs, PageHeader, PACKS, packName } from "@/modules/admin/ui";
 
 export default async function CatalogPage({ searchParams }: { searchParams: Promise<{ pack?: string | string[] }> }) {
   const asked = (await searchParams).pack;
-  const pack = isPack(asked) ? asked : "ticketing";
+  const pack = isPack(asked) ? asked : currentConfig().config.activePack; // the store that is running
 
   let content;
   try {

@@ -113,6 +113,18 @@ describe("Chennai Metro pack: real stations, official fares", () => {
     expect(stationAsTicket.view.chips.some((c) => c.slot === "destination")).toBe(true);
   });
 
+  it("after two sentences it does not understand, it shows the stations to pick from, not three arbitrary ones", async () => {
+    const turn = await boot("central");
+    await turn("m1", "hello");
+    await turn("m1", "blah blah");
+    const r = await turn("m1", "qwerty zxcv");
+    expect(r.view.cards.length).toBe(51);
+    expect(r.view.cards.map((c) => c.id)).toContain("to-guindy");
+    expect(r.reply.text).toMatch(/stations/);
+    const picked = await turn("m1", { option: "to-egmore" });
+    expect(picked.view.chips.some((c) => c.slot === "destination" && c.value === "Egmore")).toBe(true);
+  });
+
   it("prices a ticket with the official fare from the kiosk's station, per passenger, and a return as two", async () => {
     const turn = await boot("central");
     const r = await turn("s_fare1", "Two tickets to Egmore");

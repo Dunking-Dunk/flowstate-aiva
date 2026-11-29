@@ -17,6 +17,21 @@ async function load() {
 
 beforeEach(() => fs.rmSync(path.join(dir, "packs"), { recursive: true, force: true }));
 
+describe("stations that are not open yet", () => {
+  it("stay not open when their names are edited in the admin", async () => {
+    const m = await load();
+    const before = m.readPlaces("chennai-metro").groups.find((g) => g.slot === "destination")!.values.find((v) => v.id === "x-lighthouse")!;
+    expect(before.closed).toBe(true);
+    m.savePlace("chennai-metro", "destination", { id: "x-lighthouse", label: "Lighthouse", names: { ta: "லைட்ஹவுஸ்" }, aliases: ["light house", "marina lighthouse"] });
+    const after = m.readPlaces("chennai-metro").groups.find((g) => g.slot === "destination")!.values.find((v) => v.id === "x-lighthouse")!;
+    expect(after.closed).toBe(true);
+    expect(after.aliases).toContain("marina lighthouse");
+    // an open station never becomes closed by an edit, and the admin cannot open or close one
+    m.savePlace("chennai-metro", "destination", { id: "guindy", label: "Guindy", aliases: [], closed: true });
+    expect(m.readPlaces("chennai-metro").groups.find((g) => g.slot === "destination")!.values.find((v) => v.id === "guindy")!.closed).toBeUndefined();
+  });
+});
+
 describe("catalog", () => {
   it("adds an item and the next customer can buy it; the shipped file is untouched", async () => {
     const m = await load();
