@@ -2,6 +2,7 @@
   "tenant": "demo",
   "activePack": "ticketing",
   "languages": ["en", "hinglish", "hi"],
+  "kioskStation": "central",
   "speech": { "hearing": "sarvam", "voice": "sarvam" },
   "handsFree": true,
   "saveConversations": true,

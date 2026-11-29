@@ -102,6 +102,16 @@ restarting anything. A single word ("yes", "okay") never changes the language on
 pick a language by hand, which turns auto off for that customer. Tier 0 (no keys) still asks for a language, because the browser's speech
 recognition needs one. Without a Sarvam key Auto is not offered.
 
+**Chennai Metro guide (Tier 1, open conversation, ticketing store).** Ask "where can I visit a museum?", "where can I go shopping?" or "how do I reach
+the beach?" and the kiosk answers with a place, the station it is near, which line to board and towards where, how many stops, where to change, and the
+fare, from the station the kiosk stands in (admin Settings > "This kiosk is at station"). Everything stated as fact is computed in code from
+`packs/vertical/ticketing/chennai-metro.json` (built by `scripts/build_chennai_metro.py`): the fare for every pair of the 51 stations and the
+timetable are from the official CMRL documents (fare table updated 09/10/2026), the station order and interchanges from Wikipedia. Gemini only
+*chooses* which place from the dataset's list suits the question and may say the finished sentences more warmly; the phrasing guard keeps every
+number and name, and an id it invents is dropped. The places near stations, and the Tamil and Hindi spellings, are **curated and not yet reviewed**
+(`verified: false` in the file): check them before a real deployment. Not done yet: selling tickets between the real stations (the ticket flow
+still uses the demo stations and flat demo fares).
+
 **What leaves the machine.** With live voice on, audio goes through LiveKit to Sarvam (or Deepgram, if chosen in the admin) and the reply text goes to Sarvam to be spoken. With a
 language model on, sentences the rules are unsure of go to that provider. With open conversation on, **any
 sentence the engine does not understand is sent to Google**, except sentences that carry a phone number, an

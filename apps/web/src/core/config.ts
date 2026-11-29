@@ -29,6 +29,8 @@ export const ConfigSchema = z.strictObject({
       voice: z.enum(["auto", "sarvam", "deepgram"]).default("sarvam"),
     })
     .default({ hearing: "sarvam", voice: "sarvam" }),
+  /** The station this kiosk stands in (an id from the Chennai Metro dataset): the guide gives routes and fares from here. */
+  kioskStation: z.string().min(1).default("central"),
   /** Keep what customers say (numbers and emails hidden) for the admin's Conversations page. */
   saveConversations: z.boolean().default(true),
   thresholds: z

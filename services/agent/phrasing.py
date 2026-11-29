@@ -41,6 +41,12 @@ The store's own system decides everything that matters and has already decided w
 
 SCHEMA = {"type": "OBJECT", "properties": {"reply": {"type": "STRING"}}, "required": ["reply"]}
 
+# directions are several short sentences of facts: more room, and the model may join them, but it still may not add or drop a fact
+GUIDE_NOTE = """
+
+This is a tour-guide answer about getting somewhere by metro. Keep EVERY fact (the place, the station names, the line names, the direction, the number of stops, the fare, any change of line and the last suggestion). You may join sentences and make it sound friendly, in up to four sentences, but do not add anything."""
+GUIDE_LIMITS = (560, 6)
+
 _NUMBER = re.compile(r"\d[\d,.]*")
 _QUESTION = re.compile(r"[?？]")
 _MARKUP = re.compile(r"[*_#`>\[\]{}|~]|[\U0001F300-\U0001FAFF☀-➿]")
@@ -69,14 +75,14 @@ DEVANAGARI = (0x0900, 0x097F)
 TAMIL = (0x0B80, 0x0BFF)
 
 
-def acceptable(canonical: str, candidate: str, lang: str) -> tuple[bool, str]:
+def acceptable(canonical: str, candidate: str, lang: str, max_chars: int = MAX_CHARS, max_sentences: int = MAX_SENTENCES) -> tuple[bool, str]:
     """Does `candidate` say what `canonical` says, and nothing more? Returns (ok, reason)."""
     c, x = (canonical or "").strip(), (candidate or "").strip()
     if not x:
         return False, "empty"
-    if len(x) > MAX_CHARS or len(x) > max(120, int(len(c) * 2.4)):
+    if len(x) > max_chars or len(x) > max(120, int(len(c) * 2.4)):
         return False, "too_long"
-    if len([s for s in _SENTENCE_END.split(x) if s.strip()]) > MAX_SENTENCES:
+    if len([s for s in _SENTENCE_END.split(x) if s.strip()]) > max_sentences:
         return False, "too_many_sentences"
     if _MARKUP.search(x) or "\n" in x:
         return False, "markup"
@@ -135,7 +141,7 @@ class Memory:
             self.replies.append(reply)
 
 
-async def rephrase(http: aiohttp.ClientSession, canonical: str, said: str, memory: Memory, lang: str, pack: str) -> tuple[str | None, str]:
+async def rephrase(http: aiohttp.ClientSession, canonical: str, said: str, memory: Memory, lang: str, pack: str, guide: bool = False) -> tuple[str | None, str]:
     """The model's wording of `canonical`, or None with the reason (the brain's own line is then spoken). Never raises."""
     key = os.environ.get("LLM_API_KEY", "").strip()
     model = os.environ.get("LLM_MODEL", "").strip()
@@ -152,7 +158,7 @@ async def rephrase(http: aiohttp.ClientSession, canonical: str, said: str, memor
     }
     body = {
         "systemInstruction": {
-            "parts": [{"text": PERSONA.format(place=chat.PLACE.get(pack, "a kiosk"), language=chat.LANGUAGE_NAME.get(lang, "English"))}]
+            "parts": [{"text": PERSONA.format(place=chat.PLACE.get(pack, "a kiosk"), language=chat.LANGUAGE_NAME.get(lang, "English")) + (GUIDE_NOTE if guide else "")}]
         },
         "contents": [{"role": "user", "parts": [{"text": json.dumps(payload, ensure_ascii=False)}]}],
         "generationConfig": {"temperature": 0.7, "maxOutputTokens": 160, "responseMimeType": "application/json", "responseSchema": SCHEMA},
@@ -170,5 +176,5 @@ async def rephrase(http: aiohttp.ClientSession, canonical: str, said: str, memor
         candidate = str(json.loads(data["candidates"][0]["content"]["parts"][0]["text"]).get("reply", "")).strip()
     except Exception as e:  # noqa: BLE001 - timeout, network, a reply of the wrong shape
         return None, type(e).__name__
-    ok, why = acceptable(canonical, candidate, lang)
+    ok, why = acceptable(canonical, candidate, lang, *(GUIDE_LIMITS if guide else ()))
     return (candidate, "ok") if ok else (None, f"guard:{why}")

@@ -135,7 +135,7 @@ describe("the room token", () => {
     expect(c.video.roomAdmin).toBeFalsy();
     const dispatch = c.roomConfig.agents[0];
     expect(dispatch.agentName).toBe("aiva");
-    expect(JSON.parse(dispatch.metadata)).toEqual({ sessionId: "s_abc12345", lang: "hinglish", pack: "ticketing", mode: "brain", avatar: false, hearing: "sarvam", voice: "sarvam" });
+    expect(JSON.parse(dispatch.metadata)).toEqual({ sessionId: "s_abc12345", lang: "hinglish", pack: "ticketing", mode: "brain", avatar: false, hearing: "sarvam", voice: "sarvam", here: "central" });
     expect(c.roomConfig).toMatchObject({ emptyTimeout: 30, departureTimeout: 20 });
   });
 
