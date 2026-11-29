@@ -14,7 +14,7 @@ import aiohttp
 
 log = logging.getLogger("aiva.role")
 
-TOOLS = ("guide", "nearest", "advise", "explain")
+TOOLS = ("guide", "nearest", "screen", "advise", "explain")
 
 
 @dataclass
@@ -28,6 +28,7 @@ class Role:
     web_enabled: bool = False
     sources: list = field(default_factory=list)  # websites an "explain" answer may quote
     items: list = field(default_factory=list)  # sales: the catalog to recommend from (the app's own data, with its prices)
+    details: dict = field(default_factory=dict)  # sales: what the assistant may set (sizes allowed, minimum budget, uses)
 
     def has(self, tool: str) -> bool:
         return tool in self.tools
@@ -48,6 +49,7 @@ def from_json(data: dict) -> Role | None:
             web_enabled=bool(web.get("enabled")),
             sources=[s for s in web.get("sources", []) if isinstance(s, str)],
             items=[i for i in data.get("items", []) if isinstance(i, dict) and "id" in i and "price" in i],
+            details=data.get("details") if isinstance(data.get("details"), dict) else {},
         )
     except Exception:  # noqa: BLE001 - a reply of the wrong shape
         return None

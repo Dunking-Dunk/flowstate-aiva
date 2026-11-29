@@ -43,6 +43,7 @@ export interface Assistant {
 const TOOL_NOTE: Record<string, string> = {
   guide: "recommends places and how to get there",
   nearest: "finds the nearest station to a place",
+  screen: "decides what the screen shows (list, compare, one TV, cart)",
   advise: "recommends and compares from the catalog",
   explain: "explains a term from trusted websites",
 };

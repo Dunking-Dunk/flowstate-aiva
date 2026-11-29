@@ -20,6 +20,21 @@ const TurnInputSchema = z.object({
   sttConfidence: z.number().optional(),
   tap: z.object({ kind: z.enum(["option", "chip", "button"]), value: z.string().max(100) }).optional(),
   partial: z.boolean().optional(),
+  ui: z
+    .discriminatedUnion("action", [
+      z.object({
+        action: z.literal("list"),
+        filters: z
+          .object({ size: z.number().optional(), maxPrice: z.number().optional(), brand: z.string().max(40).optional(), panel: z.string().max(20).optional() })
+          .optional(),
+      }),
+      z.object({ action: z.literal("compare"), ids: z.array(z.string().max(60)).length(2) }),
+      z.object({ action: z.literal("focus"), id: z.string().max(60) }),
+      z.object({ action: z.literal("back") }),
+      z.object({ action: z.literal("add"), id: z.string().max(60) }),
+      z.object({ action: z.literal("set"), slots: z.record(z.string().max(40), z.union([z.string().max(60), z.number()])) }),
+    ])
+    .optional(),
   system: z.enum(["idle_8s", "idle_30s"]).optional(),
 });
 

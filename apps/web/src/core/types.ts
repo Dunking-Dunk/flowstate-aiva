@@ -61,9 +61,19 @@ export interface TurnInput {
   sttConfidence?: number; // may be missing or unreliable in some browsers
   tap?: { kind: "option" | "chip" | "button"; value: string };
   partial?: boolean; // true for speech.partial (drives live BROWSE search)
+  /** An action from the voice assistant: it shows the customer what they asked for. The same things a tap or a question can do, never payment. */
+  ui?: UiAction;
   /** Idle-timer events sent by the screen (Part 2); the brain decides the reply (Part 1). */
   system?: "idle_8s" | "idle_30s";
 }
+
+export type UiAction =
+  | { action: "list"; filters?: { size?: number; maxPrice?: number; brand?: string; panel?: string } } // the catalogue, all of it or a subset
+  | { action: "compare"; ids: string[] } // exactly two
+  | { action: "focus"; id: string } // one item on its own
+  | { action: "back" } // from a comparison back to the list
+  | { action: "add"; id: string } // choose it (the engine then offers the add-on and asks to confirm, as for a tap)
+  | { action: "set"; slots: Record<string, string | number> }; // details the customer gave (size, budget, use): checked like anything they say
 
 export interface Card {
   id: string;

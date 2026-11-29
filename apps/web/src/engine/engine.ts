@@ -529,6 +529,13 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
     const [first, second] = b.cards;
     const [ia, ib] = await Promise.all([catalog.get(first.id), catalog.get(second.id)]);
     if (!ia || !ib) return null;
+    return showComparison(ia, ib, first, second);
+  };
+
+  /** Put two items side by side, with the pack's one-line reason (who is smoother, who is cheaper, by how much). */
+  const showComparison = async (ia: CatalogItem, ib: CatalogItem, first: Card, second: Card): Promise<TurnResult | null> => {
+    const cmp = flow.catalog.compare;
+    if (!cmp) return null;
     const table = await catalog.compare([ia.id, ib.id]);
     const ha = Number(ia.attrs[cmp.attr] ?? 0);
     const hb = Number(ib.attrs[cmp.attr] ?? 0);
@@ -650,6 +657,97 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
         ? say(`ask_${missing[0]}`)
         : (b.lastReply?.trim().split(/(?<=[.!?।])\s+/).pop() ?? say("greet"));
     return finish(again); // finish puts "not open yet" in front
+  }
+
+  // The voice assistant shows the customer what they asked for. Each action is something a tap or a question could also do, run against the
+  // real catalogue: an id or a value that does not exist does nothing, a new detail goes through the same checks as one the customer said, and
+  // nothing here can reach payment (that stays with the customer's own taps and a clear yes).
+  if (input.ui && !input.partial && !input.system && (["IDLE", ...PRE_PAY] as FlowState[]).includes(s.state)) {
+    const ui = input.ui;
+    if (s.state === "IDLE") go("START");
+    const known = async (id: string) => {
+      const item = await catalog.get(id);
+      return item && item.attrs.kind === flow.catalog.kind && item.attrs.stock !== false ? item : null;
+    };
+    /** Back to browsing: whatever was chosen is dropped, as when the customer changes a detail. */
+    const toBrowse = () => {
+      if (s.state === "UPSELL" || s.state === "CONFIRM") { s.cart = []; b.lines = []; b.offer = undefined; b.offerCard = undefined; }
+      s.state = "BROWSE";
+      b.compare = undefined; b.compareCards = undefined; b.options = undefined; b.pending = undefined;
+    };
+    const plain = (cards: Card[]) => cards.map((c) => ({ ...c, badges: [] })); // "best match" means nothing for a plain list
+    const showList = (cards: Card[]) => {
+      toBrowse();
+      b.cards = cards;
+      return finish(cards.length ? say("results", { ...slotVars(s.slots), count: cards.length }) : say("no_results"));
+    };
+
+    if (ui.action === "list") {
+      const f = ui.filters ?? {};
+      const filters: Record<string, string | number | boolean> = { pack: pack.id, kind: flow.catalog.kind };
+      if (typeof f.size === "number") filters.size = f.size;
+      if (typeof f.maxPrice === "number") filters.maxPrice = f.maxPrice;
+      if (f.brand) filters.brand = f.brand.trim();
+      if (f.panel) filters.panel = f.panel.trim();
+      const items = (await catalog.search({ filters, limit: 12 })).sort((a, c) => a.price - c.price);
+      return showList(plain(items.map((it, i) => toCard(it, i, s.slots))));
+    }
+    if (ui.action === "back") {
+      if (b.cards.length === 0) {
+        const items = (await catalog.search({ filters: { pack: pack.id, kind: flow.catalog.kind }, limit: 12 })).sort((a, c) => a.price - c.price);
+        return showList(plain(items.map((it, i) => toCard(it, i, s.slots))));
+      }
+      return showList(b.cards);
+    }
+    if (ui.action === "focus") {
+      const item = await known(ui.id);
+      if (!item) return finish(say("sorry"));
+      toBrowse();
+      b.cards = plain([toCard(item, 0, s.slots)]);
+      return finish(hasReply(replies, "price") ? say("price", { item: item.label, price: inr(item.price) }) : say("results", { ...slotVars(s.slots), count: 1 }));
+    }
+    if (ui.action === "compare") {
+      const [x, y] = ui.ids;
+      const [ia, ib] = x !== y ? await Promise.all([known(x), known(y)]) : [null, null];
+      if (!ia || !ib || !flow.catalog.compare) return finish(say("sorry"));
+      toBrowse();
+      const cards = plain([toCard(ia, 0, s.slots), toCard(ib, 1, s.slots)]);
+      if (b.cards.length === 0) b.cards = cards; // otherwise the list stays, so "back" returns to it
+      const shown = await showComparison(ia, ib, cards[0], cards[1]);
+      return shown ?? finish(say("sorry"));
+    }
+    if (ui.action === "add") {
+      const item = await known(ui.id);
+      if (!item) return finish(say("sorry"));
+      if (s.state !== "BROWSE" && s.state !== "COMPARE") toBrowse();
+      return chooseCard(item.id);
+    }
+    // "set": details the customer gave, as the assistant understood them. Only values the pack's own data allows; a critical one (the budget)
+    // is still asked back ("Budget 40000, is that right?"), exactly as for a number heard by voice.
+    const accepted: SlotUpdate[] = [];
+    const heldList: Held[] = [];
+    for (const [slot, value] of Object.entries(ui.slots)) {
+      const spec = specs.slots[slot];
+      if (!spec) continue;
+      let ok = false;
+      if (spec.type === "entity" || spec.type === "choice") ok = spec.values.some((v) => v.id === value && !v.closed);
+      else if (typeof value === "number" && Number.isFinite(value)) {
+        if (spec.type === "number") ok = !spec.allowed || spec.allowed.includes(value);
+        else if (spec.type === "money") ok = value >= spec.min;
+        else if (spec.type === "count") ok = Number.isInteger(value) && value >= spec.min && value <= spec.max;
+      }
+      if (!ok) continue;
+      const from = s.slots[slot]?.value as string | number | undefined;
+      const update: SlotUpdate = {
+        slot, value, label: displayValue(spec, value, lang), confidence: 0.9, parserConfidence: 0.9,
+        kind: from !== undefined && from !== value ? "corrected" : "filled",
+        ...(from !== undefined && from !== value ? { from } : {}), reason: "understood by the assistant",
+      };
+      if (flow.slots[slot]?.critical === true) heldList.push({ update, kind: "critical" });
+      else accepted.push(update);
+    }
+    if (!accepted.length && !heldList.length) return finish(say("sorry"));
+    return afterSlots({ accepted, held: heldList[0] ?? null, rest: heldList.slice(1), matched: true });
   }
 
   // The customer taps a detail chip to change it (before paying).

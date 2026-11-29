@@ -11,7 +11,7 @@ import { PACKS_DIR } from "./paths";
  * every fact, price and the safety guard are code, so no prompt can make the assistant say something the store did not decide.
  * Server-side only.
  */
-export const TOOLS = ["guide", "nearest", "advise", "explain"] as const;
+export const TOOLS = ["guide", "nearest", "screen", "advise", "explain"] as const;
 export type Tool = (typeof TOOLS)[number];
 
 const ManifestSchema = z.strictObject({

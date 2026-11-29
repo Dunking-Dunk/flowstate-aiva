@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { agentAuthorized } from "@/core/agentLink";
 import { currentConfig } from "@/core/configStore";
 import { effectiveRole } from "@/core/packManifest";
-import { isPack, readCatalog } from "@/core/packData";
+import { isPack, readCatalog, readDetails } from "@/core/packData";
 
 export const dynamic = "force-dynamic";
 
@@ -20,7 +20,8 @@ export async function GET(req: Request) {
     const items = role.tools.includes("advise")
       ? readCatalog(pack).file.items.map((i) => ({ id: i.id, label: i.label, price: i.price, attrs: i.attrs }))
       : [];
-    return NextResponse.json({ ...role, items });
+    const details = role.tools.includes("screen") ? readDetails(pack) : {}; // what the assistant may set: sizes, budget, use
+    return NextResponse.json({ ...role, items, details });
   } catch (err) {
     console.error(err);
     return NextResponse.json({ error: "role_failed" }, { status: 500 });
