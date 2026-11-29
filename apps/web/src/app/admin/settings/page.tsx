@@ -7,6 +7,7 @@ import { DATA_DIR } from "@/core/paths";
 import { getPlatform } from "@/core/platform";
 import { liveRuntime } from "@/core/runtime";
 import { loadMetro } from "@/core/metroData";
+import { readManifests } from "@/core/packManifest";
 import ConfigEditor from "@/modules/admin/ConfigEditor";
 import { Badge, Card, Empty, PageHeader, Table, cell, clock, quiet, when } from "@/modules/admin/ui";
 
@@ -31,6 +32,16 @@ function stationOptions(): { id: string; name: string }[] {
     const m = loadMetro();
     return m.fare_order.map((id) => ({ id, name: m.stations[id]?.name ?? id }));
   } catch {
+    return [];
+  }
+}
+
+/** The add-on assistants (one per pack) and their default manner, for the "Assistant roles" editor. */
+function assistants() {
+  try {
+    return readManifests().map((m) => ({ id: m.id, name: m.name, role: m.role, summary: m.summary, prompt: m.prompt, tools: m.tools, webSources: m.web?.sources ?? [] }));
+  } catch (err) {
+    console.error(err);
     return [];
   }
 }
@@ -114,7 +125,7 @@ export default async function SettingsPage() {
         </Card>
       )}
 
-      {state && <ConfigEditor initial={state.config} overridden={state.overridden} stations={stationOptions()} />}
+      {state && <ConfigEditor initial={state.config} overridden={state.overridden} stations={stationOptions()} assistants={assistants()} />}
 
       <Card title="Recent changes" note="Names of what was changed, never the values." className="mt-5">
         {changes.length === 0 ? (

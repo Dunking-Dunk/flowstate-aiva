@@ -102,15 +102,25 @@ restarting anything. A single word ("yes", "okay") never changes the language on
 pick a language by hand, which turns auto off for that customer. Tier 0 (no keys) still asks for a language, because the browser's speech
 recognition needs one. Without a Sarvam key Auto is not offered.
 
-**Chennai Metro guide (Tier 1, open conversation, ticketing store).** Ask "where can I visit a museum?", "where can I go shopping?" or "how do I reach
-the beach?" and the kiosk answers with a place, the station it is near, which line to board and towards where, how many stops, where to change, and the
-fare, from the station the kiosk stands in (admin Settings > "This kiosk is at station"). Everything stated as fact is computed in code from
-`packs/vertical/ticketing/chennai-metro.json` (built by `scripts/build_chennai_metro.py`): the fare for every pair of the 51 stations and the
-timetable are from the official CMRL documents (fare table updated 09/10/2026), the station order and interchanges from Wikipedia. Gemini only
-*chooses* which place from the dataset's list suits the question and may say the finished sentences more warmly; the phrasing guard keeps every
-number and name, and an id it invents is dropped. The places near stations, and the Tamil and Hindi spellings, are **curated and not yet reviewed**
-(`verified: false` in the file): check them before a real deployment. Not done yet: selling tickets between the real stations (the ticket flow
-still uses the demo stations and flat demo fares).
+**Chennai Metro (the `chennai-metro` pack).** All 51 stations of the operational network (Blue, Green and Yellow lines) are understood by name,
+with Tamil and Hindi spellings, and a ticket is priced from the station the kiosk stands in (admin Settings > "This kiosk is at station") to the
+destination at the **official CMRL fare**. In Tier 1 with open conversation, "where can I visit a museum?" gets a place, the station near it, the
+line, direction, stops, any change, and the fare; "which station is nearest to Apollo Hospital?" gets the nearest station and says honestly when it is
+a fair distance. Everything stated as fact is computed in code from `packs/vertical/chennai-metro/dataset.json` (built by
+`scripts/build_chennai_metro.py`): fares and timetable are from the official CMRL documents (fare table updated 09/10/2026), station order and
+interchanges from Wikipedia. Gemini only *chooses* a place or a station id from our list and may word the finished sentences warmly; the phrasing
+guard keeps every number and name, and an id it invents is dropped. It has no coordinates, so "nearest" relies on its knowledge of Chennai. The places
+near stations and the Tamil and Hindi spellings are **curated and not yet reviewed** (`verified: false`). Stations still under construction are not in.
+
+**Assistants are add-on packs (Tier 1, open conversation).** Each pack has a `pack.json`: what kind of assistant it is (a metro *guide* or a *sales
+agent*), its default role prompt, and the tools it may use (`guide`, `nearest`, `advise`, `explain`). In the admin, Settings > "Assistant roles" shows
+each one and lets you rewrite its manner in your own words (800 characters) or go back to the default. The prompt is style only: prices, fares, stock and
+the safety checks are code, so no prompt can change them. Tier 0 has no language model, so the role prompt does not apply there.
+The **sales agent** (`tv-retail`) works like a person at the counter: asked "which TV for a small bedroom?" or "is the 55 or 65 better for my hall?", Gemini
+picks one or two in-stock TVs and which details matter, and the sentences and prices come from the catalog. "What is OLED versus QLED?" can be
+answered from trusted websites (an allowlist in `pack.json`): Gemini uses Google Search, and the answer is spoken only if a source it used is on the list,
+names the site aloud, and has no prices, offers, links or buy-advice. That needs a Gemini plan that includes Google Search grounding; without it the
+assistant simply does not answer from the web.
 
 **What leaves the machine.** With live voice on, audio goes through LiveKit to Sarvam (or Deepgram, if chosen in the admin) and the reply text goes to Sarvam to be spoken. With a
 language model on, sentences the rules are unsure of go to that provider. With open conversation on, **any

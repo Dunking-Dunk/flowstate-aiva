@@ -30,6 +30,23 @@ const KEYED: { id: string; label: string; note: string }[] = [
   { id: "avatar.vendor", label: "Avatar vendor", note: "Tier 1. Needs an avatar vendor key." },
 ];
 
+/** One store's assistant, from its pack.json: what it is, its default manner, and what it can use. */
+export interface Assistant {
+  id: AppConfig["activePack"];
+  name: string;
+  role: "guide" | "sales";
+  summary: string;
+  prompt: string;
+  tools: string[];
+  webSources: string[];
+}
+const TOOL_NOTE: Record<string, string> = {
+  guide: "recommends places and how to get there",
+  nearest: "finds the nearest station to a place",
+  advise: "recommends and compares from the catalog",
+  explain: "explains a term from trusted websites",
+};
+
 const toggleValue = (v: Toggle | undefined): string => (v === true ? "on" : v === false ? "off" : "auto");
 const fromToggle = (s: string): Toggle => (s === "on" ? true : s === "off" ? false : "auto");
 
@@ -37,7 +54,21 @@ const field = "h-11 rounded-xl border-[1.5px] border-[#D5D8DE] bg-white px-3 tex
 const label = "mb-1 block text-sm font-semibold";
 const hint = "mt-1 text-sm text-[#5B6270]";
 
-export default function ConfigEditor({ initial, overridden, stations = [] }: { initial: AppConfig; overridden: boolean; stations?: { id: string; name: string }[] }) {
+export default function ConfigEditor({
+  initial,
+  overridden,
+  stations = [],
+  assistants = [],
+}: {
+  initial: AppConfig;
+  overridden: boolean;
+  stations?: { id: string; name: string }[];
+  assistants?: Assistant[];
+}) {
+  const shownPrompt = (a: Assistant, c: AppConfig) => c.roles?.[a.id]?.prompt?.trim() || a.prompt;
+  const shownWeb = (a: Assistant, c: AppConfig) => c.roles?.[a.id]?.web !== false && a.webSources.length > 0;
+  const [prompts, setPrompts] = useState<Record<string, string>>(Object.fromEntries(assistants.map((a) => [a.id, shownPrompt(a, initial)])));
+  const [webOn, setWebOn] = useState<Record<string, boolean>>(Object.fromEntries(assistants.map((a) => [a.id, shownWeb(a, initial)])));
   const [pack, setPack] = useState(initial.activePack);
   const [languages, setLanguages] = useState<Lang[]>(initial.languages);
   const [turnMode, setTurnMode] = useState(initial.turnMode);
@@ -92,6 +123,8 @@ export default function ConfigEditor({ initial, overridden, stations = [] }: { i
         setHearing(c.speech.hearing);
         setVoice(c.speech.voice);
         setSaveConvos(c.saveConversations);
+        setPrompts(Object.fromEntries(assistants.map((a) => [a.id, shownPrompt(a, c)])));
+        setWebOn(Object.fromEntries(assistants.map((a) => [a.id, shownWeb(a, c)])));
         setConfidence(String(c.thresholds.sttConfidence));
         setRepromptS(String(c.thresholds.repromptMs / 1000));
         setResetS(String(c.thresholds.resetMs / 1000));
@@ -116,6 +149,15 @@ export default function ConfigEditor({ initial, overridden, stations = [] }: { i
     if (kioskStation !== initial.kioskStation) patch.kioskStation = kioskStation;
     if (hearing !== initial.speech.hearing || voice !== initial.speech.voice) patch.speech = { hearing, voice };
     if (saveConvos !== initial.saveConversations) patch.saveConversations = saveConvos;
+    const roles: Record<string, { prompt?: string; web?: boolean }> = {};
+    for (const a of assistants) {
+      const change: { prompt?: string; web?: boolean } = {};
+      const text = prompts[a.id].trim();
+      if (text !== shownPrompt(a, initial)) change.prompt = text === a.prompt ? "" : text; // "" = back to the pack's own prompt
+      if (a.webSources.length > 0 && webOn[a.id] !== shownWeb(a, initial)) change.web = webOn[a.id];
+      if (Object.keys(change).length) roles[a.id] = change;
+    }
+    if (Object.keys(roles).length) patch.roles = roles;
     const t = initial.thresholds;
     const thresholds: Record<string, number> = {};
     if (Number(confidence) !== t.sttConfidence || confidence.trim() === "") thresholds.sttConfidence = Number(confidence);
@@ -147,13 +189,16 @@ export default function ConfigEditor({ initial, overridden, stations = [] }: { i
       <form onSubmit={save} className="mt-5 grid gap-6 md:grid-cols-2">
         <div>
           <label htmlFor="pack" className={label}>
-            Active pack
+            Active assistant
           </label>
           <select id="pack" value={pack} onChange={(e) => setPack(e.target.value as typeof pack)} className={`${field} w-full`}>
-            <option value="ticketing">Ticketing</option>
-            <option value="tv-retail">TV retail</option>
+            {(assistants.length ? assistants : [{ id: "ticketing", name: "Ticketing" }, { id: "tv-retail", name: "TV retail" }]).map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.name}
+              </option>
+            ))}
           </select>
-          <p className={hint}>A shopper already in a session keeps the pack they started with.</p>
+          <p className={hint}>Each assistant is an add-on pack with its own data, tools and manner (below). A shopper already in a session keeps the one they started with.</p>
         </div>
 
         <fieldset>
@@ -214,6 +259,67 @@ export default function ConfigEditor({ initial, overridden, stations = [] }: { i
             </select>
             <p className={hint}>The guide gives routes and fares "from here" (Tier 1 with open conversation).</p>
           </div>
+        )}
+
+        {assistants.length > 0 && (
+          <fieldset className="md:col-span-2">
+            <legend className={label}>Assistant roles (live voice with open conversation, Tier 1)</legend>
+            <p className={hint}>
+              The manner of each assistant, in your words. It shapes how the assistant talks and sells; it can never change a price, a fare, a stock
+              level or the safety checks, which come from the store and are not part of this text. Leave it as it is to keep the pack's own.
+            </p>
+            <div className="mt-3 grid gap-4">
+              {assistants.map((a) => (
+                <div key={a.id} className="rounded-xl bg-[#F4F5F7] p-4">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[15px] font-semibold">{a.name}</span>
+                    <span className="rounded-md border border-[#111111] px-1.5 text-xs font-semibold uppercase">{a.role === "sales" ? "Sales agent" : "Guide"}</span>
+                    {a.id === pack && <span className="rounded-md bg-[#111111] px-1.5 text-xs font-semibold uppercase text-white">Active</span>}
+                  </div>
+                  <p className="mt-1 text-sm text-[#5B6270]">{a.summary}</p>
+                  <p className="mt-1 text-sm text-[#5B6270]">Tools: {a.tools.map((t) => TOOL_NOTE[t] ?? t).join("; ") || "none"}.</p>
+                  <label htmlFor={`prompt-${a.id}`} className={`${label} mt-3`}>
+                    How it behaves
+                  </label>
+                  <textarea
+                    id={`prompt-${a.id}`}
+                    value={prompts[a.id]}
+                    maxLength={800}
+                    rows={5}
+                    onChange={(e) => setPrompts((p) => ({ ...p, [a.id]: e.target.value }))}
+                    className="w-full rounded-xl border-[1.5px] border-[#D5D8DE] bg-white p-3 text-[15px]"
+                  />
+                  <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-sm text-[#5B6270]">{prompts[a.id].length} / 800</span>
+                    <button
+                      type="button"
+                      disabled={prompts[a.id].trim() === a.prompt}
+                      onClick={() => setPrompts((p) => ({ ...p, [a.id]: a.prompt }))}
+                      className="h-9 rounded-lg border-[1.5px] border-[#111111] px-3 text-sm font-semibold disabled:opacity-40"
+                    >
+                      Use the default
+                    </button>
+                  </div>
+                  {a.webSources.length > 0 && (
+                    <label className="mt-3 flex items-start gap-2 text-[15px]">
+                      <input
+                        type="checkbox"
+                        checked={webOn[a.id]}
+                        onChange={(e) => setWebOn((w) => ({ ...w, [a.id]: e.target.checked }))}
+                        className="mt-0.5 h-5 w-5"
+                      />
+                      <span>
+                        <span className="font-semibold">May look terms up on trusted websites</span>
+                        <span className="block text-sm text-[#5B6270]">
+                          Only these sources count, and the answer names the site: {a.webSources.join(", ")}. Prices and offers always come from the store, never the web. Needs a Gemini plan that includes Google Search grounding; without it the assistant simply does not answer from the web.
+                        </span>
+                      </span>
+                    </label>
+                  )}
+                </div>
+              ))}
+            </div>
+          </fieldset>
         )}
 
         <fieldset className="md:col-span-2">
