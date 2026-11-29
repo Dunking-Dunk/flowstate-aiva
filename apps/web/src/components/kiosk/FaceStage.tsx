@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Expression } from "@/core/providers";
 import { DrawnAvatar } from "@/modules/avatar/DrawnAvatar";
+import { CharacterAvatar } from "@/modules/avatar/CharacterAvatar";
 import type { Strings } from "./i18n";
 
 /**
@@ -14,6 +15,7 @@ export type FaceSource =
   | { kind: "drawn" }
   | { kind: "connecting" }
   | { kind: "still"; url: string } // the face's picture, until the live video arrives
+  | { kind: "character"; audio: MediaStream | null } // the 3D character, drawn here; it follows the agent's voice when we can hear it
   | { kind: "live"; stream: MediaStream };
 
 export type FaceActivity = "idle" | "listening" | "speaking" | "thinking";
@@ -24,6 +26,8 @@ export function FaceStage({
   activity,
   caption,
   heardLive,
+  synthetic = false,
+  onCharacterUnavailable,
   t,
   className = "",
 }: {
@@ -32,6 +36,9 @@ export function FaceStage({
   activity: FaceActivity;
   caption: string;
   heardLive?: string;
+  /** The browser's own voice is speaking: the character's mouth then follows a speech-like rhythm (that voice cannot be analysed). */
+  synthetic?: boolean;
+  onCharacterUnavailable?: () => void;
   t: Strings;
   className?: string;
 }) {
@@ -39,6 +46,7 @@ export function FaceStage({
   const stream = source.kind === "live" ? source.stream : null;
   const [stillBroken, setStillBroken] = useState(false); // a missing picture falls back to the drawn face
   const still = source.kind === "still" && !stillBroken ? source.url : null;
+  const character = source.kind === "character" ? source : null;
 
   useEffect(() => {
     if (videoRef.current) videoRef.current.srcObject = stream;
@@ -61,11 +69,20 @@ export function FaceStage({
   return (
     <figure
       className={`relative m-0 overflow-hidden rounded-[32px] shadow-[0_24px_60px_-24px_rgba(15,23,42,0.45)] ring-1 ring-slate-900/5 transition-shadow ${
-        stream || still ? "bg-slate-200" : "bg-gradient-to-b from-slate-100 to-slate-200"
+        stream || still ? "bg-slate-200" : character ? "bg-gradient-to-b from-sky-100 via-blue-50 to-indigo-100" : "bg-gradient-to-b from-slate-100 to-slate-200"
       } ${listening ? "ring-4 !ring-blue-500/80" : ""} ${className}`}
     >
       {stream ? (
         <video ref={videoRef} autoPlay playsInline className="h-full w-full object-cover" aria-label={t.aiAssistant} />
+      ) : character ? (
+        <CharacterAvatar
+          expression={expression}
+          activity={activity}
+          audio={character.audio}
+          synthetic={synthetic}
+          onUnavailable={onCharacterUnavailable}
+          label={t.aiAssistant}
+        />
       ) : still ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img src={still} alt={t.aiAssistant} onError={() => setStillBroken(true)} className="h-full w-full object-cover" />

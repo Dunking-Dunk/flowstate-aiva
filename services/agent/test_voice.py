@@ -1,4 +1,8 @@
 """Plain-Python checks for the parts of the agent that do not need LiveKit: run with `python test_voice.py`."""
+import os
+
+os.environ.setdefault("DEEPGRAM_API_KEY", "test-deepgram")  # the agent always runs with it; tests assume English is spoken
+
 from voice import BRAIN_LANGUAGE, KEYTERM_TOKEN_BUDGET, STT_LANGUAGE, SPEAKS, _cost, fit_keyterms, speaks
 
 # the list that made Deepgram answer HTTP 400: Devanagari and Tamil names mixed in with Latin ones
@@ -103,6 +107,71 @@ def test_auto_hearing_needs_sarvam_and_uses_it():
         assert isinstance(stt_for("auto", []), sarvam.STT)
     finally:
         _without_sarvam()
+
+
+def _keys(dg: bool, sv: bool):
+    for k in ("DEEPGRAM_API_KEY", "SARVAM_KEY", "SARVAM_API_KEY"):
+        os.environ.pop(k, None)
+    if dg:
+        os.environ["DEEPGRAM_API_KEY"] = "test-deepgram"
+    if sv:
+        os.environ["SARVAM_KEY"] = "test-sarvam"
+
+
+def test_who_hears_follows_the_setting_and_the_keys():
+    """Mirrors the table in apps/web/tests/core/modes.test.ts (speechProviders): keep the two equal."""
+    from voice import stt_provider
+
+    try:
+        _keys(True, True)
+        assert [stt_provider(l) for l in ("en", "hi", "ta", "auto")] == ["deepgram", "sarvam", "sarvam", "sarvam"]  # auto
+        assert [stt_provider(l, "sarvam") for l in ("en", "hi")] == ["sarvam", "sarvam"]
+        assert [stt_provider(l, "deepgram") for l in ("en", "hi", "auto")] == ["deepgram", "deepgram", "sarvam"]  # auto language needs Sarvam
+        _keys(True, False)
+        assert [stt_provider(l, "sarvam") for l in ("en", "hi")] == ["deepgram", "deepgram"]  # no Sarvam key: Deepgram
+        assert stt_provider("auto") is None
+        _keys(False, True)
+        assert [stt_provider(l) for l in ("en", "hi")] == ["sarvam", "sarvam"]
+        _keys(False, False)
+        assert stt_provider("en") is None
+    finally:
+        _keys(True, False)
+
+
+def test_who_speaks_follows_the_setting_and_the_keys():
+    from voice import tts_chain
+
+    try:
+        _keys(True, True)
+        assert tts_chain("en") == ["deepgram", "sarvam"]  # Deepgram first; Sarvam (Indian English) behind it
+        assert tts_chain("hi") == ["sarvam"] and tts_chain("ta", "gemini") == ["sarvam", "gemini"]
+        assert tts_chain("en", voice="sarvam") == ["sarvam", "deepgram"]  # one voice identity for every language
+        assert tts_chain("hi", voice="sarvam") == ["sarvam"]
+        assert tts_chain("en", voice="deepgram") == ["deepgram"]
+        assert tts_chain("hi", "brain", "deepgram") == []  # Deepgram has no Hindi voice: the kiosk's voice reads it
+        assert tts_chain("hi", "gemini", "deepgram") == ["gemini"]
+        _keys(True, False)
+        assert tts_chain("en", voice="sarvam") == ["deepgram"] and tts_chain("hi") == []
+        _keys(False, True)
+        assert tts_chain("en") == ["sarvam"] and tts_chain("hinglish") == ["sarvam"]
+    finally:
+        _keys(True, False)
+
+
+def test_latin_hinglish_is_turned_into_native_script_only_for_the_voice_and_never_blocks():
+    import asyncio
+
+    from voice import to_native_script
+
+    try:
+        _keys(True, False)  # no Sarvam key: the text is returned untouched
+        assert asyncio.run(to_native_script(None, "Ho gaya!", "hinglish")) == "Ho gaya!"
+        _keys(True, True)
+        assert asyncio.run(to_native_script(None, "Ho gaya!", "hi")) == "Ho gaya!"  # not a Latin-script language
+        assert asyncio.run(to_native_script(None, "x" * 1001, "hinglish")) == "x" * 1001  # over the service's limit
+        assert asyncio.run(to_native_script(None, "  ", "thanglish")) == "  "
+    finally:
+        _keys(True, False)
 
 
 if __name__ == "__main__":

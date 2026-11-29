@@ -38,7 +38,7 @@ import { useIdleClock } from "./kiosk/useIdleClock";
 type Health = { ok: boolean; keys: { sarvam: boolean; llm: boolean; livekit: boolean } };
 
 /** What the store has chosen in the admin (GET /api/config). Read at load and for every new customer. */
-type KioskConfig = { activePack: "ticketing" | "tv-retail"; languages: LangCode[]; handsFree?: boolean; faceStill?: boolean; thresholds: { repromptMs: number; resetMs: number } };
+type KioskConfig = { activePack: "ticketing" | "tv-retail"; languages: LangCode[]; handsFree?: boolean; faceStill?: boolean; avatar?: "photoreal" | "character" | "drawn"; thresholds: { repromptMs: number; resetMs: number } };
 const DEFAULT_LANGUAGES: LangCode[] = ["en", "hi", "hinglish"];
 
 const newSessionId = () => `s_${Math.random().toString(36).slice(2, 10)}`;
@@ -83,6 +83,17 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
   }, [liveOn, keepListening]);
   /** The talking-face video from the agent. Null (the default, and whenever it drops) means the drawn face. */
   const [faceStream, setFaceStream] = useState<MediaStream | null>(null);
+  const [agentAudio, setAgentAudio] = useState<MediaStream | null>(null);
+  const [webgl, setWebgl] = useState(false); // the 3D character needs WebGL; without it the drawn face stays
+  const [browserTalking, setBrowserTalking] = useState(false);
+  useEffect(() => {
+    try {
+      const c = document.createElement("canvas");
+      setWebgl(!!(c.getContext("webgl2") || c.getContext("webgl")));
+    } catch {
+      setWebgl(false);
+    }
+  }, []);
   const agentSpeaking = useRef(false);
   const browserSpeaking = useRef(false);
   const liveWatchdog = useRef<number | undefined>(undefined);
@@ -113,6 +124,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
     setStubMode(engineMode().stub);
     tts.onSpeaking = (on) => {
       browserSpeaking.current = on;
+      setBrowserTalking(on);
       setSpeaking(on || agentSpeaking.current);
       // In a live room the microphone stays open; while the browser voice reads a reply (Hindi, Tamil) the agent could hear the kiosk
       // itself, so mute it for the length of the reply and open it again after, unless the customer had turned it off.
@@ -314,6 +326,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
         }
       },
       onVideo: (stream) => setFaceStream(stream),
+      onAudio: (stream) => setAgentAudio(stream),
       onLanguage: (l) => {
         // The agent heard another language: follow it, if the store has that language switched on.
         if (autoLangRef.current && (allowedRef.current as string[]).includes(l)) setLang(l as LangCode);
@@ -394,7 +407,9 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
     ? { kind: "live", stream: faceStream }
     : cfg?.faceStill
       ? { kind: "still", url: "/api/avatar/poster" }
-      : faceSource;
+      : faceSource.kind === "drawn" && webgl && cfg?.avatar !== "drawn"
+        ? { kind: "character", audio: agentAudio } // the default: the 3D character, with no server and no delay
+        : faceSource;
 
   const view = result?.view;
   const state = view?.state ?? "IDLE";
@@ -550,6 +565,8 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
             activity={activity}
             caption={listening || result ? caption : ""}
             heardLive={partial}
+            synthetic={browserTalking}
+            onCharacterUnavailable={() => setWebgl(false)}
             t={t}
             className="h-full shrink-0 landscape:w-[500px] portrait:min-h-0 portrait:flex-1"
           />
@@ -633,6 +650,8 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
               activity={activity}
               caption={caption}
               heardLive={partial}
+            synthetic={browserTalking}
+            onCharacterUnavailable={() => setWebgl(false)}
               t={t}
               className="landscape:min-h-0 landscape:flex-1 portrait:h-[560px]"
             />

@@ -11,6 +11,7 @@ const BUILTINS: [id: string, type: ModuleManifest["type"], dependsOn?: string[]]
   ["tts.browser", "tts"],
   ["nlu.rules", "nlu"],
   ["avatar.drawn", "avatar"],
+  ["avatar.character", "avatar"],
   ["payment.demo", "payment"],
   ["notify.simulated", "notification"],
   ["analytics.jsonl", "analytics"],

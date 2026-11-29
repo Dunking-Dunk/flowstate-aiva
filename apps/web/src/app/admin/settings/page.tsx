@@ -14,7 +14,7 @@ const FEATURES: [CapabilityName, string, string][] = [
   ["stt", "Speech in", "Listening to the customer"],
   ["tts", "Voice out", "Speaking the answer"],
   ["nlu", "Language model", "Reads sentences the rules cannot"],
-  ["avatar", "Avatar", "The face on screen"],
+  ["avatar", "Face", "The assistant on screen"],
   ["chat", "Open conversation", "Gemini answers what the rules do not understand"],
 ];
 const STATUS: Record<CapabilityStatus, { text: string; tone: "blue" | "plain" | "soft" }> = {
@@ -72,7 +72,8 @@ export default async function SettingsPage() {
           <Table head={["Feature", "State", "Using now"]}>
             {FEATURES.map(([name, title, what]) => {
               const c = modes.capabilities[name];
-              const s = STATUS[c.status];
+              // The 3D assistant (or the photoreal face) is the face and needs nothing; the status field itself follows the keyed vendor avatar.
+              const s = STATUS[name === "avatar" && (modes.avatarVideo || modes.avatarCharacter) ? "ok" : c.status];
               return (
                 <tr key={name}>
                   <td className={cell}>
