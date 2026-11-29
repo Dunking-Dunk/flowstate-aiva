@@ -15,7 +15,7 @@ const LANGUAGES: { code: Lang; label: string; draft?: string }[] = [
   { code: "en", label: "English" },
   { code: "hi", label: "Hindi" },
   { code: "hinglish", label: "Hinglish" },
-  { code: "ta", label: "Tamil", draft: "Draft: not read by a Tamil speaker yet, and Chrome has no Tamil voice, so replies are text only." },
+  { code: "ta", label: "Tamil", draft: "Draft: not read by a Tamil speaker yet. Live voice (Tier 1) speaks it with Sarvam; without keys Chrome has no Tamil voice, so replies are text only." },
   { code: "thanglish", label: "Thanglish", draft: "Draft: not read by a Tamil speaker yet." },
 ];
 
@@ -42,6 +42,8 @@ export default function ConfigEditor({ initial, overridden }: { initial: AppConf
   const [languages, setLanguages] = useState<Lang[]>(initial.languages);
   const [turnMode, setTurnMode] = useState(initial.turnMode);
   const [handsFree, setHandsFree] = useState(initial.handsFree);
+  const [hearing, setHearing] = useState(initial.speech.hearing);
+  const [voice, setVoice] = useState(initial.speech.voice);
   const [saveConvos, setSaveConvos] = useState(initial.saveConversations);
   const [confidence, setConfidence] = useState(String(initial.thresholds.sttConfidence));
   const [repromptS, setRepromptS] = useState(String(initial.thresholds.repromptMs / 1000));
@@ -85,6 +87,8 @@ export default function ConfigEditor({ initial, overridden }: { initial: AppConf
         setLanguages(c.languages);
         setTurnMode(c.turnMode);
         setHandsFree(c.handsFree);
+        setHearing(c.speech.hearing);
+        setVoice(c.speech.voice);
         setSaveConvos(c.saveConversations);
         setConfidence(String(c.thresholds.sttConfidence));
         setRepromptS(String(c.thresholds.repromptMs / 1000));
@@ -107,6 +111,7 @@ export default function ConfigEditor({ initial, overridden }: { initial: AppConf
     if (languages.join() !== initial.languages.join()) patch.languages = languages;
     if (turnMode !== initial.turnMode) patch.turnMode = turnMode;
     if (handsFree !== initial.handsFree) patch.handsFree = handsFree;
+    if (hearing !== initial.speech.hearing || voice !== initial.speech.voice) patch.speech = { hearing, voice };
     if (saveConvos !== initial.saveConversations) patch.saveConversations = saveConvos;
     const t = initial.thresholds;
     const thresholds: Record<string, number> = {};
@@ -191,6 +196,38 @@ export default function ConfigEditor({ initial, overridden }: { initial: AppConf
           <input id="reset" inputMode="numeric" value={resetS} onChange={(e) => setResetS(e.target.value)} className={`${field} w-32`} />
           <p className={hint}>Must be longer than the time above.</p>
         </div>
+
+        <fieldset className="md:col-span-2">
+          <legend className={label}>Speech providers (live voice, Tier 1)</legend>
+          <div className="grid gap-4 md:grid-cols-2">
+            <div>
+              <label htmlFor="hearing" className={label}>
+                Hearing (speech to text)
+              </label>
+              <select id="hearing" value={hearing} onChange={(e) => setHearing(e.target.value as typeof hearing)} className={`${field} w-full`}>
+                <option value="sarvam">Sarvam for every language (default)</option>
+                <option value="auto">Mixed: Deepgram for English, Sarvam for Hindi, Tamil and Auto language</option>
+                <option value="deepgram">Deepgram for every language</option>
+              </select>
+              <p className={hint}>
+                Sarvam is built for Indian languages and detects the language itself (needed for Auto); your store names are passed to it as key terms. Deepgram is faster to tune for English and gives a confidence score. A missing key falls back to the other provider.
+              </p>
+            </div>
+            <div>
+              <label htmlFor="voice" className={label}>
+                Voice (text to speech)
+              </label>
+              <select id="voice" value={voice} onChange={(e) => setVoice(e.target.value as typeof voice)} className={`${field} w-full`}>
+                <option value="sarvam">Sarvam for every language: one voice for all (default)</option>
+                <option value="auto">Mixed: Deepgram for English, Sarvam for Hindi and Tamil</option>
+                <option value="deepgram">Deepgram for English only</option>
+              </select>
+              <p className={hint}>
+                Deepgram has no Hindi or Tamil voices. "Sarvam for every language" keeps the same voice when the customer switches language. Gemini (if open conversation is on) is the backup.
+              </p>
+            </div>
+          </div>
+        </fieldset>
 
         <fieldset className="md:col-span-2">
           <legend className={label}>Kiosk behaviour</legend>

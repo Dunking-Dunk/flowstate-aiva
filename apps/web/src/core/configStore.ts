@@ -16,6 +16,10 @@ export const ConfigPatchSchema = z.strictObject({
   languages: z.array(LangSchema).min(1).optional(),
   turnMode: z.enum(["manual", "stt"]).optional(),
   handsFree: z.boolean().optional(),
+  speech: z
+    .strictObject({ hearing: z.enum(["auto", "deepgram", "sarvam"]), voice: z.enum(["auto", "sarvam", "deepgram"]) })
+    .partial()
+    .optional(),
   saveConversations: z.boolean().optional(),
   thresholds: z
     .strictObject({

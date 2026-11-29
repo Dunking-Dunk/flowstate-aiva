@@ -19,6 +19,46 @@ export interface Capability {
   using: string; // what actually serves the customer right now
 }
 
+export type Provider = "deepgram" | "sarvam" | null;
+
+/**
+ * Who hears and who speaks, from the setting and the keys. Mirrors services/agent/voice.py (stt_provider, tts_chain): keep them equal.
+ * Indic = Hindi, Hinglish, Tamil, Thanglish and Auto-detect. Deepgram has no Hindi or Tamil voice, so it can only speak English.
+ */
+export function speechProviders(env: Env, speech: { hearing: string; voice: string } | undefined) {
+  const dg = hasAll(env, "deepgram");
+  const sv = hasAll(env, "sarvam");
+  const hearing = speech?.hearing ?? "sarvam"; // Sarvam for both unless the admin chose otherwise
+  const voice = speech?.voice ?? "sarvam";
+  const pick = (first: "deepgram" | "sarvam"): Provider => {
+    const order: ("deepgram" | "sarvam")[] = first === "deepgram" ? ["deepgram", "sarvam"] : ["sarvam", "deepgram"];
+    return order.find((p) => (p === "deepgram" ? dg : sv)) ?? null;
+  };
+  return {
+    hearingEnglish: pick(hearing === "sarvam" ? "sarvam" : "deepgram"),
+    hearingIndic: pick(hearing === "deepgram" ? "deepgram" : "sarvam"),
+    voiceEnglish: pick(voice === "sarvam" ? "sarvam" : "deepgram"),
+    voiceIndic: voice === "deepgram" ? null : sv ? ("sarvam" as const) : null,
+  };
+}
+
+const NAME: Record<string, string> = { deepgram: "Deepgram", sarvam: "Sarvam" };
+
+export function describeSpeech(env: Env, speech: { hearing: string; voice: string } | undefined, gemini: boolean) {
+  const s = speechProviders(env, speech);
+  const hear =
+    s.hearingEnglish && s.hearingEnglish === s.hearingIndic
+      ? `${NAME[s.hearingEnglish]} (all languages${s.hearingEnglish === "sarvam" ? ", detects the language itself" : ""})`
+      : [s.hearingEnglish && `${NAME[s.hearingEnglish]} (English)`, s.hearingIndic && `${NAME[s.hearingIndic]} (Hindi, Tamil, Auto)`].filter(Boolean).join(", ");
+  const say = [
+    s.voiceEnglish && `${NAME[s.voiceEnglish]} (English${s.voiceEnglish === "sarvam" && s.voiceIndic ? ", Hindi, Tamil" : ""})`,
+    s.voiceIndic && s.voiceEnglish !== "sarvam" && `Sarvam (Hindi, Tamil)`,
+    !s.voiceIndic && gemini && "Gemini (Hindi, Tamil)",
+    s.voiceIndic && gemini && "Gemini as backup",
+  ].filter(Boolean);
+  return { hearing: hear || "browser speech", voice: say.length ? say.join(", ") : "browser voice" };
+}
+
 export interface Modes {
   tier: 0 | 1;
   /** The agent draws a talking face and publishes it as video (switch "avatar.video"). */
@@ -99,9 +139,8 @@ export function resolveModes(env: Env, config: AppConfig, runtime: Runtime = RUN
 
   const capabilities: Record<CapabilityName, Capability> = {
     agent: { status: agent, using: live ? "LiveKit agent" : "browser voice session" },
-    stt: { status: agent, using: live ? (voice ?? "agent") : "browser speech" },
-    // Deepgram speaks English only; for other languages the browser voice reads the reply even in Tier 1.
-    tts: { status: agent, using: live ? (voice === "Deepgram" ? "Deepgram (English), browser voice for the rest" : (voice ?? "agent")) : "browser voice" },
+    stt: { status: agent, using: live ? describeSpeech(env, config.speech, false).hearing : "browser speech" },
+    tts: { status: agent, using: live ? describeSpeech(env, config.speech, false).voice : "browser voice" },
     nlu: { status: nlu, using: nlu === "ok" ? "rules, then language model" : "rules" },
     // `status` is about the keyed vendor avatar (it drives the notices); the 3D assistant needs nothing, so it only changes the description.
     avatar: video
@@ -112,11 +151,7 @@ export function resolveModes(env: Env, config: AppConfig, runtime: Runtime = RUN
     chat: { status: chat, using: chat === "ok" ? "Gemini talks, the brain answers" : "the brain only" },
   };
   // Who speaks Hindi and Tamil: Sarvam when its key is set (Gemini then stands behind it), otherwise Gemini in open conversation.
-  if (live && hasAll(env, "sarvam")) {
-    capabilities.tts.using = `Deepgram (English), Sarvam (Hindi, Tamil)${chat === "ok" ? ", Gemini as backup" : ""}`;
-  } else if (chat === "ok") {
-    capabilities.tts.using = "Deepgram (English), Gemini (Hindi, Tamil)";
-  }
+  if (live) capabilities.tts.using = describeSpeech(env, config.speech, chat === "ok").voice;
 
   // Speech in and out follow the agent, so one notice covers all three.
   const notices = (["agent", "nlu", "avatar", "chat"] as const).flatMap((name) => {

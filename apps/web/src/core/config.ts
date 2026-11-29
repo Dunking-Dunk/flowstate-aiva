@@ -17,6 +17,18 @@ export const ConfigSchema = z.strictObject({
   turnMode: z.enum(["manual", "stt"]).default("manual"),
   /** After the first tap the kiosk keeps listening between answers, so the customer just talks. */
   handsFree: z.boolean().default(true),
+  /**
+   * Tier 1 speech providers, Sarvam for both by default (built for Indian languages; it detects the language itself, which Auto needs, and
+   * one voice speaks every language). hearing: sarvam | deepgram | auto (Deepgram for English, Sarvam for the Indian languages).
+   * voice: sarvam | deepgram (English only) | auto (Deepgram for English, Sarvam for Hindi and Tamil).
+   * Each falls back to the other provider when a key is missing.
+   */
+  speech: z
+    .strictObject({
+      hearing: z.enum(["auto", "deepgram", "sarvam"]).default("sarvam"),
+      voice: z.enum(["auto", "sarvam", "deepgram"]).default("sarvam"),
+    })
+    .default({ hearing: "sarvam", voice: "sarvam" }),
   /** Keep what customers say (numbers and emails hidden) for the admin's Conversations page. */
   saveConversations: z.boolean().default(true),
   thresholds: z

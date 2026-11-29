@@ -19,7 +19,7 @@ import avatar as avatar_worker
 import chat
 import phrasing
 from brain import Brain, fetch_keyterms, heartbeat_loop, log_chat, understood
-from voice import BRAIN_LANGUAGE, detect_language, speaks, stt_for, tts_for
+from voice import BRAIN_LANGUAGE, detect_language, sarvam_key, speaks, stt_for, to_native_script, tts_for
 
 VERSION = "0.1.0"
 AGENT_NAME = "aiva"  # the name the token asks LiveKit to dispatch (apps/web/src/app/api/livekit-token)
@@ -84,11 +84,12 @@ class BrainAgent(Agent):
         self.http = http
         self.last_result: dict | None = None
         self.memory = phrasing.Memory()  # what the agent said recently, so it can vary its wording
+        self.voice_pref = "sarvam"  # the admin's choice of who speaks: sarvam | auto | deepgram
         self.voice_failed = False  # the agent's voice broke (a quota, an outage): the kiosk's own voice reads from then on
 
     def spoken(self) -> bool:
         """Does the agent speak the replies itself? False when this language has no voice or the voice has failed."""
-        return speaks(self.lang, self.mode) and not self.voice_failed
+        return speaks(self.lang, self.mode, self.voice_pref) and not self.voice_failed
 
     async def publish(self, topic: str, payload: dict) -> None:
         try:
@@ -174,6 +175,8 @@ async def entrypoint(ctx: JobContext) -> None:
         lang = "en"  # until the customer speaks: English, then the agent follows what it hears
     pack = meta.get("pack", "ticketing")
     mode = meta.get("mode", "brain")
+    hearing = meta.get("hearing", "sarvam")  # the admin's speech settings, sent with the room token
+    voice_pref = meta.get("voice", "sarvam")
     want_avatar = bool(meta.get("avatar"))  # the admin switched on the talking face video
     log.info("room %s: session=%s lang=%s pack=%s mode=%s", ctx.room.name, session_id, lang, pack, mode)
 
@@ -185,15 +188,27 @@ async def entrypoint(ctx: JobContext) -> None:
     keyterms = await fetch_keyterms(http, pack)  # the store's own names, so the recogniser expects them
     log.info("keyterms for the recogniser: %d", len(keyterms))
 
+    async def native_script(text):  # noqa: ANN001  (what is SPOKEN only: Latin-letter Hinglish/Thanglish become Hindi/Tamil script for Sarvam)
+        if agent.lang not in ("hinglish", "thanglish") or not sarvam_key():
+            async for chunk in text:
+                yield chunk
+            return
+        whole = "".join([c async for c in text])
+        spoken_text = await to_native_script(http, whole, agent.lang)
+        log.info("voice text for %s: %s", agent.lang, "turned into native script" if spoken_text != whole else "unchanged")
+        yield spoken_text
+
     session = AgentSession(
-        stt=stt_for("auto" if auto else lang, keyterms),
-        tts=tts_for(lang, mode),
+        stt=stt_for("auto" if auto else lang, keyterms, hearing),
+        tts=tts_for(lang, mode, voice_pref),
+        tts_text_transforms=["filter_markdown", "filter_emoji", native_script],
         llm=NoLLM(),
         vad=ctx.proc.userdata["vad"],
         turn_detection="vad",
         min_endpointing_delay=0.7,  # 0.5 split "two tickets to Central" into two turns in a reviewer's Hindi test
     )
     agent = BrainAgent(ctx.room, brain, lang, mode, http)
+    agent.voice_pref = voice_pref
 
     heard_words = {"n": 0}
 
@@ -201,10 +216,10 @@ async def entrypoint(ctx: JobContext) -> None:
         """The customer speaks another language: the brain answers in it, the right voice speaks it, and the kiosk follows."""
         old, agent.lang = agent.lang, new
         brain.lang = BRAIN_LANGUAGE.get(new, new)
-        voice = tts_for(new, mode)
+        voice = tts_for(new, mode, voice_pref)
         if voice is not None:
             agent.update_options(tts=voice)
-        session.output.set_audio_enabled(speaks(new, mode) and not agent.voice_failed)
+        session.output.set_audio_enabled(speaks(new, mode, voice_pref) and not agent.voice_failed)
         log.info("language: %s -> %s", old, new)
         asyncio.get_event_loop().create_task(agent.publish(TOPIC_LANGUAGE, {"lang": new}))
 

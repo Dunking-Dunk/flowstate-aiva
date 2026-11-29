@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import os
 
+import aiohttp
+
 from livekit.agents import tts as lk_tts
 from livekit.plugins import deepgram, google, sarvam
 
@@ -61,9 +63,15 @@ def fit_keyterms(terms: list[str], code: str) -> list[str]:
 SARVAM_STT_MODEL = os.environ.get("SARVAM_STT_MODEL", "saaras:v4")
 
 
-def _auto_stt():
+def sarvam_terms(keyterms: list[str]) -> list[str] | None:
+    """The store's own names for Sarvam's recogniser (saaras:v4 takes up to 50): Latin and Devanagari, which it spells in those scripts."""
+    terms = fit_keyterms(keyterms, "hi")[:50]
+    return terms or None
+
+
+def _auto_stt(keyterms: list[str] | None = None):
     """Auto language: Sarvam's recogniser hears English, Hindi and Tamil (and more) and says which one it heard."""
-    return sarvam.STT(language="unknown", model=SARVAM_STT_MODEL, api_key=sarvam_key())
+    return sarvam.STT(language="unknown", model=SARVAM_STT_MODEL, api_key=sarvam_key(), keyterms=sarvam_terms(keyterms or []))
 
 
 def detect_language(code: object, transcript: str, current: str) -> str | None:
@@ -85,9 +93,35 @@ def detect_language(code: object, transcript: str, current: str) -> str | None:
     return None
 
 
-def stt_for(lang: str, keyterms: list[str]):
+SARVAM_STT_LANGUAGE = {"en": "en-IN", "hi": "hi-IN", "hinglish": "hi-IN", "ta": "ta-IN", "thanglish": "ta-IN"}
+
+
+def _has(name: str) -> bool:
+    return bool(os.environ.get(name, "").strip())
+
+
+def stt_provider(lang: str, hearing: str = "auto") -> str | None:
+    """Who hears this language: the admin's setting, then the keys. Mirrors speechProviders in apps/web/src/core/modes.ts."""
+    dg, sv = _has("DEEPGRAM_API_KEY"), bool(sarvam_key())
     if lang == "auto":
-        return _auto_stt()
+        return "sarvam" if sv else None  # only Sarvam's recogniser says which language it heard
+    if hearing == "sarvam":
+        order = ["sarvam", "deepgram"]
+    elif hearing == "deepgram":
+        order = ["deepgram", "sarvam"]
+    else:  # auto: Deepgram for English (store names boosted, confidence), Sarvam for the Indian languages
+        order = ["deepgram", "sarvam"] if lang == "en" else ["sarvam", "deepgram"]
+    for p in order:
+        if (p == "deepgram" and dg) or (p == "sarvam" and sv):
+            return p
+    return None
+
+
+def stt_for(lang: str, keyterms: list[str], hearing: str = "auto"):
+    if lang == "auto":
+        return _auto_stt(keyterms)
+    if stt_provider(lang, hearing) == "sarvam":
+        return sarvam.STT(language=SARVAM_STT_LANGUAGE.get(lang, "en-IN"), model=SARVAM_STT_MODEL, api_key=sarvam_key(), keyterms=sarvam_terms(keyterms))
     code = STT_LANGUAGE.get(lang, "en-IN")
     kwargs: dict = {"model": "nova-3", "language": code, "interim_results": True, "punctuate": True, "smart_format": True}
     fitted = fit_keyterms(keyterms, code) if code in KEYTERM_LANGUAGES else []
@@ -114,7 +148,7 @@ _STYLE = {
 # Sarvam (built for Indian languages) is the first-choice voice for Hindi, Hinglish, Tamil and Thanglish when its key is set: about
 # 1.1-1.5 s to the first audio (Gemini takes about 3 s), and it really speaks Tamil. Gemini stays as the backup (and as the only voice when
 # there is no Sarvam key). The key is read from SARVAM_API_KEY, or SARVAM_KEY.
-SARVAM_LANGUAGE = {"hi": "hi-IN", "hinglish": "hi-IN", "ta": "ta-IN", "thanglish": "ta-IN"}
+SARVAM_LANGUAGE = {"en": "en-IN", "hi": "hi-IN", "hinglish": "hi-IN", "ta": "ta-IN", "thanglish": "ta-IN"}
 SARVAM_MODEL = os.environ.get("SARVAM_TTS_MODEL", "bulbul:v3")
 SARVAM_SPEAKER = os.environ.get("SARVAM_SPEAKER", "ritu")  # a woman's voice, to match the 3D assistant (v3 speakers work in every language; shubh is a male one)
 SAMPLE_RATE = 24000  # the same for every voice, so a fallback does not change the pitch of the stream
@@ -124,13 +158,23 @@ def sarvam_key() -> str:
     return (os.environ.get("SARVAM_API_KEY") or os.environ.get("SARVAM_KEY") or "").strip()
 
 
-def speaks(lang: str, mode: str = "brain") -> bool:
+def tts_chain(lang: str, mode: str = "brain", voice: str = "auto") -> list[str]:
+    """Who speaks this language, first choice first (the rest are the backups). Mirrors speechProviders in apps/web/src/core/modes.ts.
+    Deepgram speaks only English; Sarvam speaks English (Indian), Hindi and Tamil; Gemini (open conversation) backs up Hindi and Tamil."""
+    dg, sv = _has("DEEPGRAM_API_KEY"), bool(sarvam_key())
+    if lang in SPEAKS:  # English
+        order = ["sarvam", "deepgram"] if voice == "sarvam" else (["deepgram"] if voice == "deepgram" and dg else ["deepgram", "sarvam"])
+    else:
+        order = ["sarvam"] if voice != "deepgram" else []
+    chain = [p for p in order if (p == "deepgram" and dg) or (p == "sarvam" and sv)]
+    if lang not in SPEAKS and mode == "gemini" and lang in GEMINI_VOICE_LANGUAGES:
+        chain.append("gemini")
+    return chain
+
+
+def speaks(lang: str, mode: str = "brain", voice: str = "auto") -> bool:
     """Whether the agent has a voice for this language. If not, the kiosk's browser voice reads the reply."""
-    if lang in SPEAKS:
-        return True
-    if sarvam_key() and lang in SARVAM_LANGUAGE:
-        return True
-    return mode == "gemini" and lang in GEMINI_VOICE_LANGUAGES
+    return bool(tts_chain(lang, mode, voice))
 
 
 def _gemini(lang: str):
@@ -152,15 +196,37 @@ def _sarvam(lang: str):
     )
 
 
-def tts_for(lang: str, mode: str = "brain"):
-    if lang in SPEAKS:
-        return deepgram.TTS(model=TTS_MODEL)
+def tts_for(lang: str, mode: str = "brain", voice: str = "auto"):
     voices = []
-    if sarvam_key() and lang in SARVAM_LANGUAGE:
-        voices.append(_sarvam(lang))
-    if mode == "gemini" and lang in GEMINI_VOICE_LANGUAGES:
-        voices.append(_gemini(lang))
+    for name in tts_chain(lang, mode, voice):
+        voices.append(deepgram.TTS(model=TTS_MODEL) if name == "deepgram" else _sarvam(lang) if name == "sarvam" else _gemini(lang))
     if not voices:
         return None
     # One voice that fails (a quota, an outage) hands over to the next, within the same reply.
     return voices[0] if len(voices) == 1 else lk_tts.FallbackAdapter(voices)
+
+
+# Sarvam says that Indian words written in Latin letters ("Aapka order confirm ho gaya hai") "significantly reduce output quality". Our
+# Hinglish and Thanglish replies are written that way, so before they are SPOKEN they are turned into Hindi / Tamil script (the screen keeps
+# the Latin text). About 0.8 s per reply; on any failure the original text is spoken.
+NATIVE_SCRIPT_TARGET = {"hinglish": "hi-IN", "thanglish": "ta-IN"}
+
+
+async def to_native_script(http, text: str, lang: str) -> str:
+    target = NATIVE_SCRIPT_TARGET.get(lang)
+    key = sarvam_key()
+    if not target or not key or not text.strip() or len(text) > 1000:
+        return text
+    try:
+        async with http.post(
+            "https://api.sarvam.ai/transliterate",
+            json={"input": text, "source_language_code": "en-IN", "target_language_code": target, "spoken_form": False},
+            headers={"api-subscription-key": key},
+            timeout=aiohttp.ClientTimeout(total=4.0),
+        ) as r:
+            if r.status != 200:
+                return text
+            out = (await r.json()).get("transliterated_text")
+        return out.strip() if isinstance(out, str) and out.strip() else text
+    except Exception:  # noqa: BLE001 - never hold up the voice for this
+        return text
