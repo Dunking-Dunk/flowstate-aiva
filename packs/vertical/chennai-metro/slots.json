@@ -1,0 +1,1010 @@
+{
+  "pack": "chennai-metro",
+  "slots": {
+    "destination": {
+      "type": "entity",
+      "chip": {
+        "label": {
+          "en": "To",
+          "hi": "कहाँ",
+          "hinglish": "Kahan",
+          "ta": "எங்கே",
+          "thanglish": "Enga"
+        }
+      },
+      "values": [
+        {
+          "id": "airport",
+          "label": "Chennai International Airport",
+          "names": {
+            "hi": "चेन्नई इंटरनेशनल एयरपोर्ट",
+            "ta": "சென்னை பன்னாட்டு விமான நிலையம்"
+          },
+          "aliases": [
+            "airport",
+            "airport metro",
+            "airport station",
+            "chennai international airport metro",
+            "chennai international airport station",
+            "चेन्नई इंटरनेशनल एयरपोर्ट",
+            "चेन्नई इंटरनेशनल एयरपोर्ट स्टेशन",
+            "சென்னை பன்னாட்டு விமான நிலையம்",
+            "சென்னை பன்னாட்டு விமான நிலையம் ஸ்டேஷன்"
+          ]
+        },
+        {
+          "id": "meenambakkam",
+          "label": "Meenambakkam",
+          "names": {
+            "hi": "मीनमबक्कम",
+            "ta": "மீனம்பாக்கம்"
+          },
+          "aliases": [
+            "meenambakkam metro",
+            "meenambakkam station",
+            "मीनमबक्कम",
+            "मीनमबक्कम स्टेशन",
+            "மீனம்பாக்கம்",
+            "மீனம்பாக்கம் ஸ்டேஷன்"
+          ]
+        },
+        {
+          "id": "nanganallur-road",
+          "label": "Nanganallur Road",
+          "names": {
+            "hi": "नंगनल्लूर रोड",
+            "ta": "நங்கநல்லூர் சாலை"
+          },
+          "aliases": [
+            "nanganallur road metro",
+            "nanganallur road station",
+            "ota",
+            "ota metro",
+            "ota nanganallur road",
+            "ota nanganallur road metro",
+            "ota nanganallur road station",
+            "ota station",
+            "नंगनल्लूर रोड",
+            "नंगनल्लूर रोड स्टेशन",
+            "நங்கநல்லூர் சாலை",
+            "நங்கநல்லூர் சாலை ஸ்டேஷன்"
+          ]
+        },
+        {
+          "id": "alandur",
+          "label": "Arignar Anna Alandur",
+          "names": {
+            "hi": "आलंदूर",
+            "ta": "ஆலந்தூர்"
+          },
+          "aliases": [
+            "alandur",
+            "alandur metro",
+            "alandur station",
+            "arignar anna alandur metro",
+            "arignar anna alandur station",
+            "आलंदूर",
+            "आलंदूर स्टेशन",
+            "ஆலந்தூர்",
+            "ஆலந்தூர் ஸ்டேஷன்"
+          ]
+        },
+        {
+          "id": "guindy",
+          "label": "Guindy",
+          "names": {
+            "hi": "गिंडी",
+            "ta": "கிண்டி"
+          },
+          "aliases": [
+            "guindy metro",
+            "guindy station",
+            "गिंडी",
+            "गिंडी स्टेशन",
+            "கிண்டி",
+            "கிண்டி ஸ்டேஷன்"
+          ]
+        },
+        {
+          "id": "little-mount",
+          "label": "Little Mount",
+          "names": {
+            "hi": "लिटिल माउंट",
+            "ta": "சின்னமலை"
+          },
+          "aliases": [
+            "little mount metro",
+            "little mount station",
+            "लिटिल माउंट",
+            "लिटिल माउंट स्टेशन",
+            "சின்னமலை",
+            "சின்னமலை ஸ்டேஷன்"
+          ]
+        },
+        {
+          "id": "saidapet",
+          "label": "Saidapet",
+          "names": {
+            "hi": "सैदापेट",
+            "ta": "சைதாப்பேட்டை"
+          },
+          "aliases": [
+            "saidapet metro",
+            "saidapet station",
+            "सैदापेट",
+            "सैदापेट स्टेशन",
+            "சைதாப்பேட்டை",
+            "சைதாப்பேட்டை ஸ்டேஷன்"
+          ]
+        },
+        {
+          "id": "nandanam",
+          "label": "Nandanam",
+          "names": {
+            "hi": "नंदनम",
+            "ta": "நந்தனம்"
+          },
+          "aliases": [
+            "nandanam metro",
+            "nandanam station",
+            "नंदनम",
+            "नंदनम स्टेशन",
+            "நந்தனம்",
+            "நந்தனம் ஸ்டேஷன்"
+          ]
+        },
+        {
+          "id": "teynampet",
+          "label": "Teynampet",
+          "names": {
+            "hi": "तेयनामपेट",
+            "ta": "தேனாம்பேட்டை"
+          },
+          "aliases": [
+            "teynampet metro",
+            "teynampet station",
+            "तेयनामपेट",
+            "तेयनामपेट स्टेशन",
+            "தேனாம்பேட்டை",
+            "தேனாம்பேட்டை ஸ்டேஷன்"
+          ]
+        },
+        {
+          "id": "ag-dms",
+          "label": "AG-DMS",
+          "names": {
+            "hi": "ए जी डी एम एस",
+            "ta": "ஏ.ஜி.-டி.எம்.எஸ்"
+          },
+          "aliases": [
+            "ag dms",
+            "ag-dms metro",
+            "ag-dms station",
+            "agdms",
+            "agdms metro",
+            "agdms station",
+            "dms",
+            "dms metro",
+            "dms station",
+            "ए जी डी एम एस",
+            "ए जी डी एम एस स्टेशन",
+            "ஏ.ஜி.-டி.எம்.எஸ்",
+            "ஏ.ஜி.-டி.எம்.எஸ் ஸ்டேஷன்"
+          ]
+        },
+        {
+          "id": "thousand-lights",
+          "label": "Thousand Lights",
+          "names": {
+            "hi": "थाउजेंड लाइट्स",
+            "ta": "ஆயிரம் விளக்கு"
+          },
+          "aliases": [
+            "thousand lights metro",
+            "thousand lights station",
+            "थाउजेंड लाइट्स",
+            "थाउजेंड लाइट्स स्टेशन",
+            "ஆயிரம் விளக்கு",
+            "ஆயிரம் விளக்கு ஸ்டேஷன்"
+          ]
+        },
+        {
+          "id": "lic",
+          "label": "LIC",
+          "names": {
+            "hi": "एलआईसी",
+            "ta": "எல்.ஐ.சி"
+          },
+          "aliases": [
+            "lic metro",
+            "lic station",
+            "एलआईसी",
+            "एलआईसी स्टेशन",
+            "எல்.ஐ.சி",
+            "எல்.ஐ.சி ஸ்டேஷன்"
+          ]
+        },
+        {
+          "id": "government-estate",
+          "label": "Government Estate",
+          "names": {
+            "hi": "गवर्नमेंट एस्टेट",
+            "ta": "அரசினர் தோட்டம்"
+          },
+          "aliases": [
+            "government estate metro",
+            "government estate station",
+            "omandurar",
+            "omandurar metro",
+            "omandurar station",
+            "गवर्नमेंट एस्टेट",
+            "गवर्नमेंट एस्टेट स्टेशन",
+            "அரசினர் தோட்டம்",
+            "அரசினர் தோட்டம் ஸ்டேஷன்"
+          ]
+        },
+        {
+          "id": "central",
+          "label": "Chennai Central",
+          "names": {
+            "hi": "सेंट्रल",
+            "ta": "சென்ட்ரல்"
+          },
+          "aliases": [
+            "central",
+            "central metro",
+            "central station",
+            "chennai central metro",
+            "chennai central station",
+            "mgr central",
+            "mgr central metro",
+            "mgr central station",
+            "puratchi thalaivar dr mg ramachandran central",
+            "puratchi thalaivar dr. m.g. ramachandran central",
+            "puratchi thalaivar dr. m.g. ramachandran central metro",
+            "puratchi thalaivar dr. m.g. ramachandran central station",
+            "सेंट्रल",
+            "सेंट्रल स्टेशन",
+            "சென்ட்ரல்",
+            "சென்ட்ரல் ஸ்டேஷன்"
+          ]
+        },
+        {
+          "id": "high-court",
+          "label": "High Court",
+          "names": {
+            "hi": "हाई कोर्ट",
+            "ta": "உயர் நீதிமன்றம்"
+          },
+          "aliases": [
+            "high court metro",
+            "high court station",
+            "highcourt",
+            "highcourt metro",
+            "highcourt station",
+            "हाई कोर्ट",
+            "हाई कोर्ट स्टेशन",
+            "உயர் நீதிமன்றம்",
+            "உயர் நீதிமன்றம் ஸ்டேஷன்"
+          ]
+        },
+        {
+          "id": "mannadi",
+          "label": "Mannadi",
+          "names": {
+            "hi": "मन्नाडी",
+            "ta": "மண்ணடி"
+          },
+          "aliases": [
+            "mannadi metro",
+            "mannadi station",
+            "मन्नाडी",
+            "मन्नाडी स्टेशन",
+            "மண்ணடி",
+            "மண்ணடி ஸ்டேஷன்"
+          ]
+        },
+        {
+          "id": "washermanpet",
+          "label": "Washermanpet",
+          "names": {
+            "hi": "वाशरमनपेट",
+            "ta": "வண்ணாரப்பேட்டை"
+          },
+          "aliases": [
+            "washermanpet metro",
+            "washermanpet station",
+            "washermenpet",
+            "washermenpet metro",
+            "washermenpet station",
+            "वाशरमनपेट",
+            "वाशरमनपेट स्टेशन",
+            "வண்ணாரப்பேட்டை",
+            "வண்ணாரப்பேட்டை ஸ்டேஷன்"
+          ]
+        },
+        {
+          "id": "sir-theagaraya-college",
+          "label": "Sir Theagaraya College",
+          "names": {
+            "hi": "सर थियागराया कॉलेज",
+            "ta": "சர் தியாகராயா கல்லூரி"
+          },
+          "aliases": [
+            "sir theagaraya college metro",
+            "sir theagaraya college station",
+            "theagaraya college",
+            "theagaraya college metro",
+            "theagaraya college station",
+            "thyagaraya college",
+            "thyagaraya college metro",
+            "thyagaraya college station",
+            "सर थियागराया कॉलेज",
+            "सर थियागराया कॉलेज स्टेशन",
+            "சர் தியாகராயா கல்லூரி",
+            "சர் தியாகராயா கல்லூரி ஸ்டேஷன்"
+          ]
+        },
+        {
+          "id": "tondiarpet",
+          "label": "Tondiarpet",
+          "names": {
+            "hi": "तोंडियारपेट",
+            "ta": "தண்டையார்பேட்டை"
+          },
+          "aliases": [
+            "tondiarpet metro",
+            "tondiarpet station",
+            "तोंडियारपेट",
+            "तोंडियारपेट स्टेशन",
+            "தண்டையார்பேட்டை",
+            "தண்டையார்பேட்டை ஸ்டேஷன்"
+          ]
+        },
+        {
+          "id": "new-washermanpet",
+          "label": "New Washermanpet",
+          "names": {
+            "hi": "न्यू वाशरमनपेट",
+            "ta": "புது வண்ணாரப்பேட்டை"
+          },
+          "aliases": [
+            "new washermanpet metro",
+            "new washermanpet station",
+            "new washermenpet",
+            "new washermenpet metro",
+            "new washermenpet station",
+            "न्यू वाशरमनपेट",
+            "न्यू वाशरमनपेट स्टेशन",
+            "புது வண்ணாரப்பேட்டை",
+            "புது வண்ணாரப்பேட்டை ஸ்டேஷன்"
+          ]
+        },
+        {
+          "id": "tollgate",
+          "label": "Tollgate",
+          "names": {
+            "hi": "टोलगेट",
+            "ta": "டோல்கேட்"
+          },
+          "aliases": [
+            "tollgate metro",
+            "tollgate station",
+            "टोलगेट",
+            "टोलगेट स्टेशन",
+            "டோல்கேட்",
+            "டோல்கேட் ஸ்டேஷன்"
+          ]
+        },
+        {
+          "id": "kaladipet",
+          "label": "Kaladipet",
+          "names": {
+            "hi": "कलाडीपेट",
+            "ta": "கலாடிப்பேட்டை"
+          },
+          "aliases": [
+            "kaladipet metro",
+            "kaladipet station",
+            "कलाडीपेट",
+            "कलाडीपेट स्टेशन",
+            "கலாடிப்பேட்டை",
+            "கலாடிப்பேட்டை ஸ்டேஷன்"
+          ]
+        },
+        {
+          "id": "tiruvottriyur-theradi",
+          "label": "Tiruvottriyur Theradi",
+          "names": {
+            "hi": "तिरुवोट्टियूर थेराडी",
+            "ta": "திருவொற்றியூர் தேரடி"
+          },
+          "aliases": [
+            "thiruvotriyur theradi",
+            "thiruvotriyur theradi metro",
+            "thiruvotriyur theradi station",
+            "tiruvottriyur theradi metro",
+            "tiruvottriyur theradi station",
+            "तिरुवोट्टियूर थेराडी",
+            "तिरुवोट्टियूर थेराडी स्टेशन",
+            "திருவொற்றியூர் தேரடி",
+            "திருவொற்றியூர் தேரடி ஸ்டேஷன்"
+          ]
+        },
+        {
+          "id": "tiruvottriyur",
+          "label": "Tiruvottriyur",
+          "names": {
+            "hi": "तिरुवोट्टियूर",
+            "ta": "திருவொற்றியூர்"
+          },
+          "aliases": [
+            "thiruvotriyur",
+            "thiruvotriyur metro",
+            "thiruvotriyur station",
+            "tiruvottriyur metro",
+            "tiruvottriyur station",
+            "तिरुवोट्टियूर",
+            "तिरुवोट्टियूर स्टेशन",
+            "திருவொற்றியூர்",
+            "திருவொற்றியூர் ஸ்டேஷன்"
+          ]
+        },
+        {
+          "id": "wimco-nagar",
+          "label": "Wimco Nagar",
+          "names": {
+            "hi": "विम्को नगर",
+            "ta": "விம்கோ நகர்"
+          },
+          "aliases": [
+            "wimco nagar metro",
+            "wimco nagar station",
+            "विम्को नगर",
+            "विम्को नगर स्टेशन",
+            "விம்கோ நகர்",
+            "விம்கோ நகர் ஸ்டேஷன்"
+          ]
+        },
+        {
+          "id": "wimco-nagar-depot",
+          "label": "Wimco Nagar Depot",
+          "names": {
+            "hi": "विम्को नगर डिपो",
+            "ta": "விம்கோ நகர் டிப்போ"
+          },
+          "aliases": [
+            "wimco nagar depot metro",
+            "wimco nagar depot station",
+            "विम्को नगर डिपो",
+            "विम्को नगर डिपो स्टेशन",
+            "விம்கோ நகர் டிப்போ",
+            "விம்கோ நகர் டிப்போ ஸ்டேஷன்"
+          ]
+        },
+        {
+          "id": "st-thomas-mount",
+          "label": "St. Thomas Mount",
+          "names": {
+            "hi": "सेंट थॉमस माउंट",
+            "ta": "பரங்கிமலை"
+          },
+          "aliases": [
+            "parangimalai",
+            "parangimalai metro",
+            "parangimalai station",
+            "st thomas mount",
+            "st. thomas mount metro",
+            "st. thomas mount station",
+            "सेंट थॉमस माउंट",
+            "सेंट थॉमस माउंट स्टेशन",
+            "பரங்கிமலை",
+            "பரங்கிமலை ஸ்டேஷன்"
+          ]
+        },
+        {
+          "id": "ekkattuthangal",
+          "label": "Ekkattuthangal",
+          "names": {
+            "hi": "एक्काटुतांगल",
+            "ta": "எக்காட்டுத்தாங்கல்"
+          },
+          "aliases": [
+            "ekkattuthangal metro",
+            "ekkattuthangal station",
+            "एक्काटुतांगल",
+            "एक्काटुतांगल स्टेशन",
+            "எக்காட்டுத்தாங்கல்",
+            "எக்காட்டுத்தாங்கல் ஸ்டேஷன்"
+          ]
+        },
+        {
+          "id": "ashok-nagar",
+          "label": "Ashok Nagar",
+          "names": {
+            "hi": "अशोक नगर",
+            "ta": "அசோக் நகர்"
+          },
+          "aliases": [
+            "ashok nagar metro",
+            "ashok nagar station",
+            "अशोक नगर",
+            "अशोक नगर स्टेशन",
+            "அசோக் நகர்",
+            "அசோக் நகர் ஸ்டேஷன்"
+          ]
+        },
+        {
+          "id": "vadapalani",
+          "label": "Vadapalani",
+          "names": {
+            "hi": "वडापलनी",
+            "ta": "வடபழனி"
+          },
+          "aliases": [
+            "vadapalani metro",
+            "vadapalani station",
+            "वडापलनी",
+            "वडापलनी स्टेशन",
+            "வடபழனி",
+            "வடபழனி ஸ்டேஷன்"
+          ]
+        },
+        {
+          "id": "arumbakkam",
+          "label": "Arumbakkam",
+          "names": {
+            "hi": "अरुंबक्कम",
+            "ta": "அரும்பாக்கம்"
+          },
+          "aliases": [
+            "arumbakkam metro",
+            "arumbakkam station",
+            "अरुंबक्कम",
+            "अरुंबक्कम स्टेशन",
+            "அரும்பாக்கம்",
+            "அரும்பாக்கம் ஸ்டேஷன்"
+          ]
+        },
+        {
+          "id": "cmbt",
+          "label": "CMBT",
+          "names": {
+            "hi": "सीएमबीटी",
+            "ta": "சி.எம்.பி.டி"
+          },
+          "aliases": [
+            "bus terminus",
+            "bus terminus metro",
+            "bus terminus station",
+            "cmbt metro",
+            "cmbt station",
+            "puratchi thalaivi dr j jayalalithaa cmbt",
+            "puratchi thalaivi dr. j. jayalalithaa cmbt",
+            "puratchi thalaivi dr. j. jayalalithaa cmbt metro",
+            "puratchi thalaivi dr. j. jayalalithaa cmbt station",
+            "सीएमबीटी",
+            "सीएमबीटी स्टेशन",
+            "சி.எம்.பி.டி",
+            "சி.எம்.பி.டி ஸ்டேஷன்"
+          ]
+        },
+        {
+          "id": "koyambedu",
+          "label": "Koyambedu",
+          "names": {
+            "hi": "कोयम्बेडु",
+            "ta": "கோயம்பேடு"
+          },
+          "aliases": [
+            "koyambedu metro",
+            "koyambedu station",
+            "कोयम्बेडु",
+            "कोयम्बेडु स्टेशन",
+            "கோயம்பேடு",
+            "கோயம்பேடு ஸ்டேஷன்"
+          ]
+        },
+        {
+          "id": "thirumangalam",
+          "label": "Thirumangalam",
+          "names": {
+            "hi": "तिरुमंगलम",
+            "ta": "திருமங்கலம்"
+          },
+          "aliases": [
+            "thirumangalam metro",
+            "thirumangalam station",
+            "तिरुमंगलम",
+            "तिरुमंगलम स्टेशन",
+            "திருமங்கலம்",
+            "திருமங்கலம் ஸ்டேஷன்"
+          ]
+        },
+        {
+          "id": "anna-nagar-tower",
+          "label": "Anna Nagar Tower",
+          "names": {
+            "hi": "अन्ना नगर टावर",
+            "ta": "அண்ணா நகர் டவர்"
+          },
+          "aliases": [
+            "anna nagar tower metro",
+            "anna nagar tower station",
+            "अन्ना नगर टावर",
+            "अन्ना नगर टावर स्टेशन",
+            "அண்ணா நகர் டவர்",
+            "அண்ணா நகர் டவர் ஸ்டேஷன்"
+          ]
+        },
+        {
+          "id": "anna-nagar-east",
+          "label": "Anna Nagar East",
+          "names": {
+            "hi": "अन्ना नगर ईस्ट",
+            "ta": "அண்ணா நகர் கிழக்கு"
+          },
+          "aliases": [
+            "anna nagar east metro",
+            "anna nagar east station",
+            "अन्ना नगर ईस्ट",
+            "अन्ना नगर ईस्ट स्टेशन",
+            "அண்ணா நகர் கிழக்கு",
+            "அண்ணா நகர் கிழக்கு ஸ்டேஷன்"
+          ]
+        },
+        {
+          "id": "shenoy-nagar",
+          "label": "Shenoy Nagar",
+          "names": {
+            "hi": "शेनॉय नगर",
+            "ta": "ஷெனாய் நகர்"
+          },
+          "aliases": [
+            "shenoy nagar metro",
+            "shenoy nagar station",
+            "शेनॉय नगर",
+            "शेनॉय नगर स्टेशन",
+            "ஷெனாய் நகர்",
+            "ஷெனாய் நகர் ஸ்டேஷன்"
+          ]
+        },
+        {
+          "id": "pachaiyappas-college",
+          "label": "Pachaiyappa's College",
+          "names": {
+            "hi": "पचैयप्पा कॉलेज",
+            "ta": "பச்சையப்பன் கல்லூரி"
+          },
+          "aliases": [
+            "pachaiyappa's college metro",
+            "pachaiyappa's college station",
+            "pachaiyappas college",
+            "pachiappas college",
+            "pachiappas college metro",
+            "pachiappas college station",
+            "पचैयप्पा कॉलेज",
+            "पचैयप्पा कॉलेज स्टेशन",
+            "பச்சையப்பன் கல்லூரி",
+            "பச்சையப்பன் கல்லூரி ஸ்டேஷன்"
+          ]
+        },
+        {
+          "id": "kilpauk",
+          "label": "Kilpauk Medical College",
+          "names": {
+            "hi": "किलपॉक मेडिकल कॉलेज",
+            "ta": "கீழ்ப்பாக்கம் மருத்துவக் கல்லூரி"
+          },
+          "aliases": [
+            "kilpauk",
+            "kilpauk medical college metro",
+            "kilpauk medical college station",
+            "kilpauk metro",
+            "kilpauk station",
+            "किलपॉक मेडिकल कॉलेज",
+            "किलपॉक मेडिकल कॉलेज स्टेशन",
+            "கீழ்ப்பாக்கம் மருத்துவக் கல்லூரி",
+            "கீழ்ப்பாக்கம் மருத்துவக் கல்லூரி ஸ்டேஷன்"
+          ]
+        },
+        {
+          "id": "nehru-park",
+          "label": "Nehru Park",
+          "names": {
+            "hi": "नेहरू पार्क",
+            "ta": "நேரு பூங்கா"
+          },
+          "aliases": [
+            "nehru park metro",
+            "nehru park station",
+            "नेहरू पार्क",
+            "नेहरू पार्क स्टेशन",
+            "நேரு பூங்கா",
+            "நேரு பூங்கா ஸ்டேஷன்"
+          ]
+        },
+        {
+          "id": "egmore",
+          "label": "Egmore",
+          "names": {
+            "hi": "एग्मोर",
+            "ta": "எழும்பூர்"
+          },
+          "aliases": [
+            "egmore metro",
+            "egmore station",
+            "एग्मोर",
+            "एग्मोर स्टेशन",
+            "எழும்பூர்",
+            "எழும்பூர் ஸ்டேஷன்"
+          ]
+        },
+        {
+          "id": "porur-junction",
+          "label": "Porur Junction",
+          "names": {
+            "hi": "पोरूर जंक्शन",
+            "ta": "போரூர் சந்திப்பு"
+          },
+          "aliases": [
+            "porur",
+            "porur junction metro",
+            "porur junction station",
+            "porur metro",
+            "porur station",
+            "पोरूर जंक्शन",
+            "पोरूर जंक्शन स्टेशन",
+            "போரூர் சந்திப்பு",
+            "போரூர் சந்திப்பு ஸ்டேஷன்"
+          ]
+        },
+        {
+          "id": "porur-bypass",
+          "label": "Porur Bypass",
+          "names": {
+            "hi": "पोरूर बाइपास",
+            "ta": "போரூர் புறவழிச்சாலை"
+          },
+          "aliases": [
+            "porur bypass metro",
+            "porur bypass station",
+            "पोरूर बाइपास",
+            "पोरूर बाइपास स्टेशन",
+            "போரூர் புறவழிச்சாலை",
+            "போரூர் புறவழிச்சாலை ஸ்டேஷன்"
+          ]
+        },
+        {
+          "id": "thelliyaragaram",
+          "label": "Thelliyaragaram",
+          "names": {
+            "hi": "तेल्लियारगरम",
+            "ta": "தெள்ளியரகரம்"
+          },
+          "aliases": [
+            "thelliyaragaram metro",
+            "thelliyaragaram station",
+            "तेल्लियारगरम",
+            "तेल्लियारगरम स्टेशन",
+            "தெள்ளியரகரம்",
+            "தெள்ளியரகரம் ஸ்டேஷன்"
+          ]
+        },
+        {
+          "id": "iyyapanthangal",
+          "label": "Iyyapanthangal",
+          "names": {
+            "hi": "अय्यप्पनथांगल",
+            "ta": "ஐயப்பன்தாங்கல்"
+          },
+          "aliases": [
+            "iyyapanthangal metro",
+            "iyyapanthangal station",
+            "अय्यप्पनथांगल",
+            "अय्यप्पनथांगल स्टेशन",
+            "ஐயப்பன்தாங்கல்",
+            "ஐயப்பன்தாங்கல் ஸ்டேஷன்"
+          ]
+        },
+        {
+          "id": "kattupakkam",
+          "label": "Kattupakkam",
+          "names": {
+            "hi": "कट्टुपक्कम",
+            "ta": "காட்டுப்பாக்கம்"
+          },
+          "aliases": [
+            "kattupakkam metro",
+            "kattupakkam station",
+            "कट्टुपक्कम",
+            "कट्टुपक्कम स्टेशन",
+            "காட்டுப்பாக்கம்",
+            "காட்டுப்பாக்கம் ஸ்டேஷன்"
+          ]
+        },
+        {
+          "id": "kumananchavadi",
+          "label": "Kumananchavadi",
+          "names": {
+            "hi": "कुमणंचावडी",
+            "ta": "குமணன்சாவடி"
+          },
+          "aliases": [
+            "kumananchavadi metro",
+            "kumananchavadi station",
+            "कुमणंचावडी",
+            "कुमणंचावडी स्टेशन",
+            "குமணன்சாவடி",
+            "குமணன்சாவடி ஸ்டேஷன்"
+          ]
+        },
+        {
+          "id": "karayanchavadi",
+          "label": "Karayanchavadi",
+          "names": {
+            "hi": "करयंचावडी",
+            "ta": "கரையான்சாவடி"
+          },
+          "aliases": [
+            "karayanchavadi metro",
+            "karayanchavadi station",
+            "करयंचावडी",
+            "करयंचावडी स्टेशन",
+            "கரையான்சாவடி",
+            "கரையான்சாவடி ஸ்டேஷன்"
+          ]
+        },
+        {
+          "id": "poonamallee-government-hospital",
+          "label": "Poonamallee Government Hospital",
+          "names": {
+            "hi": "पूनमल्ली गवर्नमेंट हॉस्पिटल",
+            "ta": "பூந்தமல்லி அரசு மருத்துவமனை"
+          },
+          "aliases": [
+            "poonamallee government hospital metro",
+            "poonamallee government hospital station",
+            "पूनमल्ली गवर्नमेंट हॉस्पिटल",
+            "पूनमल्ली गवर्नमेंट हॉस्पिटल स्टेशन",
+            "பூந்தமல்லி அரசு மருத்துவமனை",
+            "பூந்தமல்லி அரசு மருத்துவமனை ஸ்டேஷன்"
+          ]
+        },
+        {
+          "id": "poonamallee-bus-stand",
+          "label": "Poonamallee Bus Stand",
+          "names": {
+            "hi": "पूनमल्ली बस स्टैंड",
+            "ta": "பூந்தமல்லி பேருந்து நிலையம்"
+          },
+          "aliases": [
+            "poonamallee bus stand metro",
+            "poonamallee bus stand station",
+            "पूनमल्ली बस स्टैंड",
+            "पूनमल्ली बस स्टैंड स्टेशन",
+            "பூந்தமல்லி பேருந்து நிலையம்",
+            "பூந்தமல்லி பேருந்து நிலையம் ஸ்டேஷன்"
+          ]
+        },
+        {
+          "id": "poonamallee-bypass",
+          "label": "Poonamallee Bypass",
+          "names": {
+            "hi": "पूनमल्ली बाइपास",
+            "ta": "பூந்தமல்லி புறவழிச்சாலை"
+          },
+          "aliases": [
+            "poonamallee",
+            "poonamallee bypass metro",
+            "poonamallee bypass station",
+            "poonamallee metro",
+            "poonamallee station",
+            "पूनमल्ली बाइपास",
+            "पूनमल्ली बाइपास स्टेशन",
+            "பூந்தமல்லி புறவழிச்சாலை",
+            "பூந்தமல்லி புறவழிச்சாலை ஸ்டேஷன்"
+          ]
+        }
+      ]
+    },
+    "passengers": {
+      "type": "count",
+      "min": 1,
+      "max": 10,
+      "options": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "chip": {
+        "label": {
+          "en": "Passengers",
+          "hi": "यात्री",
+          "hinglish": "Passengers",
+          "ta": "பயணிகள்",
+          "thanglish": "Passengers"
+        },
+        "format": {
+          "en": "{value} adults",
+          "hi": "{value} वयस्क",
+          "hinglish": "{value} adults",
+          "ta": "{value} பேர்",
+          "thanglish": "{value} per"
+        },
+        "formatOne": {
+          "en": "{value} adult",
+          "hi": "{value} वयस्क",
+          "hinglish": "{value} adult",
+          "ta": "{value} நபர்",
+          "thanglish": "{value} per"
+        }
+      }
+    },
+    "date_time": {
+      "type": "choice",
+      "chip": {
+        "label": {
+          "en": "When",
+          "hi": "कब",
+          "hinglish": "Kab",
+          "ta": "எப்போது",
+          "thanglish": "Eppo"
+        }
+      },
+      "values": [
+        {
+          "id": "today",
+          "label": "Today",
+          "names": {
+            "hi": "आज",
+            "hinglish": "Aaj",
+            "ta": "இன்று",
+            "thanglish": "Indru"
+          },
+          "aliases": [
+            "aaj",
+            "abhi",
+            "now",
+            "right now",
+            "आज",
+            "अभी",
+            "இன்று",
+            "இன்னைக்கு",
+            "இப்போது",
+            "இப்ப",
+            "indru",
+            "indrikku",
+            "innaiku",
+            "inniku",
+            "ippo",
+            "ippove"
+          ]
+        },
+        {
+          "id": "tomorrow",
+          "label": "Tomorrow",
+          "names": {
+            "hi": "कल",
+            "hinglish": "Kal",
+            "ta": "நாளை",
+            "thanglish": "Naalai"
+          },
+          "aliases": [
+            "kal",
+            "कल",
+            "நாளை",
+            "நாளைக்கு",
+            "நாளைய",
+            "naalai",
+            "naalaikku",
+            "nalaiku",
+            "naalaiku"
+          ],
+          "confidence": 0.6
+        }
+      ]
+    }
+  }
+}

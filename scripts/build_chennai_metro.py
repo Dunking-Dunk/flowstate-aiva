@@ -1,4 +1,4 @@
-"""Builds packs/vertical/ticketing/chennai-metro.json, the one data file behind the Chennai Metro ticket flow and the Gemini guide.
+"""Builds packs/vertical/chennai-metro/dataset.json, the one data file behind the Chennai Metro ticket flow and the Gemini guide.
 
   python scripts/build_chennai_metro.py <Fare-Table.pdf>
 
@@ -173,7 +173,7 @@ def main():
             for pid, st, walk, it, n, v in PLACES
         ],
     }
-    out = "packs/vertical/ticketing/chennai-metro.json"
+    out = "packs/vertical/chennai-metro/dataset.json"
     with open(out, "w", encoding="utf8", newline="\n") as f:
         json.dump(data, f, ensure_ascii=False, indent=1)
         f.write("\n")

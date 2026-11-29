@@ -98,6 +98,51 @@ def test_no_key_means_forward_to_the_brain(monkeypatch=None):
     assert r.kind == "forward" and r.why == "no_key"
 
 
+class _Resp:
+    def __init__(self, answer):
+        self.status, self._a = 200, answer
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *a):
+        return False
+
+    async def json(self):
+        import json as j
+
+        return {"candidates": [{"content": {"parts": [{"text": j.dumps(self._a)}]}}]}
+
+
+class _Http:
+    def __init__(self, answer):
+        self.answer = answer
+
+    def post(self, *a, **k):
+        return _Resp(self.answer)
+
+
+def _route_with(answer):
+    import os
+
+    os.environ["LLM_API_KEY"], os.environ["LLM_MODEL"] = "k", "m"
+    try:
+        return asyncio.run(chat.route(_Http(answer), "nearest station to Apollo Hospital", "en", "chennai-metro", "Which station?", None, "thousand-lights | Thousand Lights" + chr(10) + "central | Chennai Central"))  # type: ignore[arg-type]
+    finally:
+        os.environ.pop("LLM_API_KEY", None)
+        os.environ.pop("LLM_MODEL", None)
+
+
+def test_nearest_accepts_an_id_or_a_name_but_never_a_made_up_station():
+    ok = {"kind": "nearest", "reply": "", "distance": "near", "place": "Apollo Hospital"}
+    assert _route_with({**ok, "station_id": "thousand-lights"}).station == "thousand-lights"
+    assert _route_with({**ok, "station_id": "Thousand Lights"}).station == "thousand-lights"
+    assert _route_with({**ok, "station_id": "Apollo Station"}).why == "no_station"
+    r = _route_with({"kind": "nearest", "reply": "", "station_id": "central"})  # the model left distance and place out
+    assert r.kind == "nearest" and r.distance == "far" and r.place == ""
+    assert _route_with({**ok, "station_id": "central", "place": "Apollo <b>"}).place == "Apollo b"
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

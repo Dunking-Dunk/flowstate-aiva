@@ -12,7 +12,7 @@ import { DATA_DIR, PACKS_DIR, packOverridePath } from "./paths";
  * used instead. Every save checks the WHOLE file with the same rules the app loads it with, so a bad
  * edit is refused with a reason and the running app keeps what it had. Server-side only.
  */
-export const PACK_IDS = ["ticketing", "tv-retail"] as const;
+export const PACK_IDS = ["ticketing", "tv-retail", "chennai-metro"] as const;
 export type PackId = (typeof PACK_IDS)[number];
 export const isPack = (v: unknown): v is PackId => typeof v === "string" && (PACK_IDS as readonly string[]).includes(v);
 

@@ -20,7 +20,12 @@ const secondary = "rounded-2xl border-[1.5px] border-neutral-900 bg-white font-s
 const quiet = "rounded-2xl bg-gray-100 font-semibold text-neutral-900 hover:bg-gray-200";
 const eyebrow = "text-sm font-semibold uppercase tracking-wider text-gray-500";
 
-const SAMPLES: Record<"ticketing" | "tv-retail", Record<"en" | "hi" | "hinglish", string[]>> = {
+const SAMPLES: Record<"ticketing" | "tv-retail" | "chennai-metro", Record<"en" | "hi" | "hinglish", string[]>> = {
+  "chennai-metro": {
+    en: ["Two tickets to Egmore", "One ticket to the Airport"],
+    hi: ["एग्मोर के लिए दो टिकट", "एयरपोर्ट का एक टिकट"],
+    hinglish: ["Do ticket chahiye, Egmore tak", "Ek ticket Airport ka"],
+  },
   ticketing: {
     en: ["Two tickets to Central", "One ticket to Airport"],
     hi: ["सेंट्रल के लिए दो टिकट", "एयरपोर्ट का एक टिकट"],
@@ -33,7 +38,7 @@ const SAMPLES: Record<"ticketing" | "tv-retail", Record<"en" | "hi" | "hinglish"
   },
 };
 
-export function samplesFor(pack: "ticketing" | "tv-retail", lang: LangCode): string[] {
+export function samplesFor(pack: "ticketing" | "tv-retail" | "chennai-metro", lang: LangCode): string[] {
   const l = lang === "hi" || lang === "hinglish" ? lang : "en";
   return SAMPLES[pack][l];
 }

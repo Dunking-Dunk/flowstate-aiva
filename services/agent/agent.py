@@ -85,6 +85,7 @@ class BrainAgent(Agent):
         self.http = http
         self.last_result: dict | None = None
         self.memory = phrasing.Memory()  # what the agent said recently, so it can vary its wording
+        self.flow_question = ""  # the last real question of the ticket flow, not a "sorry, say it again" repair prompt
         self.here = "central"  # the station this kiosk stands in (admin setting): the guide gives routes and fares from here
         self.voice_pref = "sarvam"  # the admin's choice of who speaks: sarvam | auto | deepgram
         self.voice_failed = False  # the agent's voice broke (a quota, an outage): the kiosk's own voice reads from then on
@@ -105,6 +106,8 @@ class BrainAgent(Agent):
         if result is not None:
             result = await self.say_in_own_words(result, fields)
             self.last_result = result
+            if result.get("view", {}).get("banner") not in ("reprompt", "staff_requested"):  # a "say it again" line is not the question to come back to
+                self.flow_question = chat.last_sentence(result["reply"]["text"])
             await self.publish(TOPIC_TURN, {"result": result, "spoken": self.spoken()})
         elif not fields.get("partial"):
             # The brain did not answer (down, or an error): say so, so the kiosk stops "thinking" and shows its notice
@@ -139,10 +142,22 @@ class BrainAgent(Agent):
             return None  # the first sentence always goes to the brain, so the session and the screen exist
         if await understood(self.http, text, self.brain.lang, self.brain.pack):
             return None
-        question = chat.last_sentence(self.last_result["reply"]["text"])
-        metro = await metro_data.get(self.http) if self.brain.pack == "ticketing" else None  # the Metro guide belongs to the metro store
-        routed = await chat.route(self.http, text, self.lang, self.brain.pack, question, metro.catalog_for_model() if metro else None)
+        question = self.flow_question or chat.last_sentence(self.last_result["reply"]["text"])
+        metro = await metro_data.get(self.http) if self.brain.pack in ("ticketing", "chennai-metro") else None  # the Metro guide belongs to the metro stores
+        routed = await chat.route(
+            self.http, text, self.lang, self.brain.pack, question, metro.catalog_for_model() if metro else None, metro.stations_for_model() if metro else None
+        )
         log.info("open conversation: %s%s", routed.kind, f" ({routed.why})" if routed.why else "")
+        if routed.kind == "nearest" and metro:
+            # The model chose the station; the sentences, route and fare are computed here, and the answer says plainly when the metro is not close.
+            canonical = metro.nearest(routed.place, routed.station, routed.distance, self.here, self.lang)
+            if canonical is None:
+                return None
+            wording, why = await phrasing.rephrase(
+                self.http, canonical, "", self.memory, {"hinglish": "hi", "thanglish": "ta"}.get(self.lang, self.lang), self.brain.pack, guide=True
+            )
+            log.info("nearest station: %s (%s)", "own words" if wording else f"dataset sentences ({why})", routed.distance)
+            routed = chat.Routed("chat", wording or canonical)
         if routed.kind == "guide" and metro:
             # Facts (route, stops, fare) come from the dataset; the model only chose the place and may say it more warmly under the guard.
             facts = [metro.describe(pid, self.here, self.lang) for pid in routed.place_ids[:1]]

@@ -6,7 +6,7 @@ import type { TurnInput, TurnResult } from "@/core/types";
  * scripted stub engine, so every screen works with no engine. &pack=tv-retail picks TVs.
  * The stub is imported only in stub mode, so it is not part of the main bundle.
  */
-export function engineMode(): { stub: boolean; pack: "ticketing" | "tv-retail" } {
+export function engineMode(): { stub: boolean; pack: "ticketing" | "tv-retail" | "chennai-metro" } {
   if (typeof window === "undefined") return { stub: false, pack: "ticketing" };
   const q = new URLSearchParams(window.location.search);
   const stub = q.get("stub") === "1" || process.env.NEXT_PUBLIC_ENGINE_MODE === "stub";
@@ -17,7 +17,7 @@ export async function sendTurn(input: TurnInput): Promise<TurnResult> {
   const { stub, pack } = engineMode();
   if (stub) {
     const { stubHandleTurn } = await import("../../../fixtures/turns/stubEngine");
-    return stubHandleTurn(input, pack);
+    return stubHandleTurn(input, pack === "tv-retail" ? "tv-retail" : "ticketing"); // the stub only knows the two demo packs
   }
   const res = await fetch("/api/turn", {
     method: "POST",

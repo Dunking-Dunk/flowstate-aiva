@@ -1,0 +1,14 @@
+{
+  "note": "One add-on, never repeated. The item must exist in the catalog: its label and price come from there, never from this file.",
+  "offers": [
+    {
+      "item": "addon_return",
+      "perUnit": true,
+      "when": {
+        "chosen": [
+          "single"
+        ]
+      }
+    }
+  ]
+}
