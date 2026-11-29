@@ -1,0 +1,38 @@
+{
+  "_about": "Research seed for the Chennai Metro dataset (NOT yet wired into the kiosk). Station order and interchanges come from Wikipedia list pages as read on 2026-11-29 (partly model-summarised by the fetch tool, so verify against the official CMRL station list before use). Fares and timings are published only as PDFs on chennaimetrorail.org and were NOT read: do not invent them.",
+  "sources": [
+    "https://en.wikipedia.org/wiki/Chennai_Metro",
+    "https://en.wikipedia.org/wiki/List_of_Chennai_Metro_stations",
+    "https://chennaimetrorail.org/cmrl-fare-table/ (Fare-Table.pdf, last fare update 09/10/2026, unread)",
+    "https://chennaimetrorail.org/time-table/ (first/last train PDF w.e.f. 24.11.2026, unread)"
+  ],
+  "system": { "operational_lines": ["Blue", "Green", "Yellow (partial)"], "length_km": 68.8, "headway_minutes": "6-12 (Wikipedia infobox)", "yellow_opened": "2026-10-11" },
+  "lines": {
+    "blue": ["Wimco Nagar", "Tiruvottriyur", "Tiruvottriyur Theradi", "Kaladipet", "Tollgate", "New Washermanpet", "Tondiarpet", "Sir Theagaraya College", "Washermanpet", "Mannadi", "High Court", "Puratchi Thalaivar Dr. M.G. Ramachandran Central", "Government Estate", "LIC", "Thousand Lights", "AG-DMS", "Teynampet", "Nandanam", "Saidapet", "Little Mount", "Guindy", "Arignar Anna Alandur", "Nanganallur Road", "Meenambakkam", "Chennai International Airport"],
+    "green": ["Puratchi Thalaivar Dr. M.G. Ramachandran Central", "Egmore", "Nehru Park", "Kilpauk Medical College", "Pachaiyappa's College", "Shenoy Nagar", "Anna Nagar East", "Anna Nagar Tower", "Thirumangalam", "Koyambedu", "Puratchi Thalaivi Dr. J. Jayalalithaa CMBT", "Arumbakkam", "Vadapalani", "Ashok Nagar", "Ekkattuthangal", "Arignar Anna Alandur", "St. Thomas Mount"],
+    "yellow_operational": ["Vadapalani", "Porur Junction", "Porur Bypass", "Thelliyaragaram", "Iyyapanthangal", "Kattupakkam", "Kumananchavadi", "Karayanchavadi", "Poonamallee Government Hospital", "Poonamallee Bus Stand", "Poonamallee Bypass"]
+  },
+  "interchanges": {
+    "Puratchi Thalaivar Dr. M.G. Ramachandran Central": ["blue", "green"],
+    "Arignar Anna Alandur": ["blue", "green"],
+    "Vadapalani": ["green", "yellow"]
+  },
+  "segment_km_unconfirmed": { "Koyambedu-Alandur": 10.26, "Alandur-St. Thomas Mount": 1.42, "Koyambedu-Nehru Park": 7.39, "Nehru Park-Central": 2.65, "Airport-Little Mount": 8.63, "Little Mount-AG-DMS": 4.82, "AG-DMS-Washermanpet": 9.81, "Washermanpet-Wimco Nagar": 8.57 },
+  "nearby_stated_by_wikipedia": {
+    "Egmore": ["Chennai Egmore railway station", "Egmore bus stand"],
+    "Puratchi Thalaivar Dr. M.G. Ramachandran Central": ["Chennai Central railway station", "Ripon Building", "Rajiv Gandhi Government General Hospital (entry point)", "Victoria Public Hall"],
+    "Government Estate": ["Omandurar Government Estate", "Ritchie Street", "Chepauk", "Triplicane"],
+    "High Court": ["Madras High Court", "Broadway bus terminus", "George Town"],
+    "Koyambedu": ["Koyambedu market", "Kurungaleeswarar Temple", "VR Chennai Mall", "Koyambedu private bus terminus"],
+    "Puratchi Thalaivi Dr. J. Jayalalithaa CMBT": ["Chennai Mofussil Bus Terminus"],
+    "Chennai International Airport": ["Chennai International Airport terminals", "Tirusulam railway station"],
+    "Thousand Lights": ["Thousand Lights Mosque"],
+    "Vadapalani": ["Vadapalani", "Kodambakkam"]
+  },
+  "TODO": [
+    "Read the two official PDFs (fare table, first/last train) and use their numbers only.",
+    "Curate tourist places per station (Wikipedia names none: museum, beaches, temples). Mark each curated item verified:false until checked; use qualitative walking notes, no invented numbers.",
+    "Route planner in code (stops, km, interchange at Central/Alandur/Vadapalani) so the model never computes facts.",
+    "Gemini 'guide' step: picks place ids from the dataset; answer wording goes through the existing phrasing guard; all numbers/names come from code."
+  ]
+}
