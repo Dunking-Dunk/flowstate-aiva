@@ -8,7 +8,7 @@ export class SimulatedNotify implements NotificationModule {
   async send(
     _channel: "whatsapp" | "email",
     _to: string,
-    _payload: { orderId: string; total: number },
+    _payload: { orderId: string; total: number; message?: string },
   ): Promise<{ simulated: true }> {
     return { simulated: true };
   }

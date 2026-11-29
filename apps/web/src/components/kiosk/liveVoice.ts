@@ -18,6 +18,8 @@ export interface LiveHandlers {
   onTurn(result: TurnResult, spoken: boolean): void;
   onCaption(text: string, final: boolean): void;
   onState(state: "listening" | "thinking" | "speaking" | string): void;
+  /** The agent's talking-face video arrived (a stream to show), or went away (null: back to the drawn face). */
+  onVideo(stream: MediaStream | null): void;
   /** The room dropped after it had connected. */
   onDropped(): void;
 }
@@ -34,6 +36,7 @@ export class LiveVoice {
   private agentHere: Promise<void> | null = null;
   private audio: HTMLMediaElement[] = [];
   private closing = false;
+  private gen = 0; // bumped by every disconnect, so a connect still in progress knows it was cancelled
 
   get connected(): boolean {
     return this.room !== null && this.room.state === "connected";
@@ -43,6 +46,8 @@ export class LiveVoice {
   async connect(sessionId: string, lang: string, handlers: LiveHandlers): Promise<LiveConnectResult> {
     await this.disconnect();
     this.closing = false;
+    const mine = this.gen;
+    const cancelled = () => mine !== this.gen;
 
     let creds: { url: string; token: string };
     try {
@@ -56,6 +61,7 @@ export class LiveVoice {
     } catch {
       return { ok: false, reason: "token_unreachable" };
     }
+    if (cancelled()) return { ok: false, reason: "cancelled" }; // the session was reset while the token was being fetched
 
     try {
       const { Room, RoomEvent, Track } = await import("livekit-client");
@@ -64,8 +70,14 @@ export class LiveVoice {
 
       let agentSeen: () => void = () => {};
       this.agentHere = new Promise<void>((resolve) => (agentSeen = resolve));
-      const isAgent = (identity: string) => !identity.startsWith("kiosk-");
+      const isAgent = (identity: string) => identity.startsWith("agent-"); // the voice agent; the avatar worker has its own identity
       room.on(RoomEvent.ParticipantConnected, (p) => isAgent(p.identity) && agentSeen());
+      room.on(RoomEvent.ParticipantDisconnected, (p) => {
+        // The agent left mid-session (crashed, restarted): nothing would answer any more, so leave the room and let the caller
+        // fall back to the direct road instead of sending into silence.
+        if (!isAgent(p.identity) || this.closing) return;
+        void this.disconnect().then(() => handlers.onDropped());
+      });
 
       // What the agent says arrives as text streams; the audio of its voice as a track.
       const listen = <T,>(topic: string, fn: (data: T) => void) =>
@@ -80,14 +92,21 @@ export class LiveVoice {
       listen("aiva.caption", (d: { text: string; final: boolean }) => handlers.onCaption(d.text, d.final));
       listen("aiva.status", (d: { state: string }) => handlers.onState(d.state));
 
-      room.on(RoomEvent.TrackSubscribed, (track) => {
+      room.on(RoomEvent.TrackSubscribed, (track, _pub, participant) => {
         if (track.kind === Track.Kind.Audio) {
           const el = track.attach(); // plays the agent's voice
           document.body.appendChild(el);
           this.audio.push(el);
+        } else if (track.kind === Track.Kind.Video && participant.attributes?.["lk.publish_on_behalf"]) {
+          // The avatar worker publishes on the agent's behalf; its video replaces the drawn face.
+          handlers.onVideo(new MediaStream([track.mediaStreamTrack]));
         }
       });
+      room.on(RoomEvent.TrackUnsubscribed, (track) => {
+        if (track.kind === Track.Kind.Video) handlers.onVideo(null);
+      });
       room.on(RoomEvent.Disconnected, () => {
+        handlers.onVideo(null);
         if (!this.closing) handlers.onDropped();
       });
 
@@ -97,11 +116,19 @@ export class LiveVoice {
       ]);
       await room.localParticipant.setMicrophoneEnabled(true); // asks for the microphone if needed
       for (const p of room.remoteParticipants.values()) if (isAgent(p.identity)) agentSeen();
+      // Wait for the agent, as promised above: if it never joins (dispatch failed), speech would go nowhere.
+      await Promise.race([this.agentHere, new Promise((_, reject) => setTimeout(() => reject(new Error("agent_not_in_room")), AGENT_WAIT_MS))]);
+      if (cancelled()) {
+        await room.disconnect().catch(() => {});
+        return { ok: false, reason: "cancelled" };
+      }
       return { ok: true };
     } catch (e) {
       const denied = e instanceof Error && /permission|denied|NotAllowed/i.test(e.message);
+      if (cancelled()) return { ok: false, reason: "cancelled" }; // a newer connect or a reset already owns the room
       await this.disconnect();
-      return { ok: false, reason: denied ? "mic_denied" : e instanceof Error && e.message === "timeout" ? "connect_timeout" : "connect_failed" };
+      const why = e instanceof Error ? e.message : "";
+      return { ok: false, reason: denied ? "mic_denied" : why === "timeout" ? "connect_timeout" : why === "agent_not_in_room" ? why : "connect_failed" };
     }
   }
 
@@ -118,6 +145,7 @@ export class LiveVoice {
 
   async disconnect(): Promise<void> {
     this.closing = true;
+    this.gen++;
     for (const el of this.audio) el.remove();
     this.audio = [];
     const room = this.room;

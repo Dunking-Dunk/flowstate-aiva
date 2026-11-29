@@ -15,6 +15,7 @@ from livekit import rtc
 from livekit.agents import Agent, AgentServer, AgentSession, JobContext, JobProcess, cli, llm
 from livekit.plugins import silero
 
+import avatar as avatar_worker
 import chat
 from brain import Brain, fetch_keyterms, heartbeat_loop, log_chat, understood
 from voice import BRAIN_LANGUAGE, speaks, stt_for, tts_for
@@ -80,6 +81,11 @@ class BrainAgent(Agent):
         self.mode = mode  # "brain": the brain alone; "gemini": Gemini also answers what the rules do not understand (guarded)
         self.http = http
         self.last_result: dict | None = None
+        self.voice_failed = False  # the agent's voice broke (a quota, an outage): the kiosk's own voice reads from then on
+
+    def spoken(self) -> bool:
+        """Does the agent speak the replies itself? False when this language has no voice or the voice has failed."""
+        return speaks(self.lang, self.mode) and not self.voice_failed
 
     async def publish(self, topic: str, payload: dict) -> None:
         try:
@@ -92,7 +98,11 @@ class BrainAgent(Agent):
         result = await self.brain.turn(**fields)
         if result is not None:
             self.last_result = result
-            await self.publish(TOPIC_TURN, {"result": result, "spoken": speaks(self.lang, self.mode)})
+            await self.publish(TOPIC_TURN, {"result": result, "spoken": self.spoken()})
+        elif not fields.get("partial"):
+            # The brain did not answer (down, or an error): say so, so the kiosk stops "thinking" and shows its notice
+            # instead of leaving the customer looking at a silent screen.
+            await self.publish(TOPIC_STATUS, {"state": "error"})
         return result
 
     async def try_chat(self, text: str, confidence: float | None) -> str | None:
@@ -111,7 +121,7 @@ class BrainAgent(Agent):
         said = f"{routed.reply} {question}".strip()
         # The kiosk shows the same screen with Gemini's words; events are emptied so nothing is replayed.
         shown = {**self.last_result, "reply": {**self.last_result["reply"], "text": said}, "events": []}
-        await self.publish(TOPIC_TURN, {"result": shown, "spoken": speaks(self.lang, self.mode)})
+        await self.publish(TOPIC_TURN, {"result": shown, "spoken": self.spoken()})
         await log_chat(self.http, self.brain.session_id, self.brain.lang, text, said, confidence)
         return said
 
@@ -138,6 +148,7 @@ async def entrypoint(ctx: JobContext) -> None:
     lang = meta.get("lang", "en")
     pack = meta.get("pack", "ticketing")
     mode = meta.get("mode", "brain")
+    want_avatar = bool(meta.get("avatar"))  # the admin switched on the talking face video
     log.info("room %s: session=%s lang=%s pack=%s mode=%s", ctx.room.name, session_id, lang, pack, mode)
 
     await ctx.connect()
@@ -154,7 +165,7 @@ async def entrypoint(ctx: JobContext) -> None:
         llm=NoLLM(),
         vad=ctx.proc.userdata["vad"],
         turn_detection="vad",
-        min_endpointing_delay=0.5,
+        min_endpointing_delay=0.7,  # 0.5 split "two tickets to Central" into two turns in a reviewer's Hindi test
     )
     agent = BrainAgent(ctx.room, brain, lang, mode, http)
 
@@ -165,6 +176,19 @@ async def entrypoint(ctx: JobContext) -> None:
     @session.on("agent_state_changed")
     def _state(ev) -> None:  # noqa: ANN001
         asyncio.get_event_loop().create_task(agent.publish(TOPIC_STATUS, {"state": str(ev.new_state)}))
+
+    @session.on("error")
+    def _error(ev) -> None:  # noqa: ANN001
+        # A voice that fails (Gemini's quota, an outage) must not leave the customer with a silent screen: hand the reply to the
+        # kiosk's own voice, once, and stop asking the broken voice.
+        if getattr(ev.error, "type", "") != "tts_error" or agent.voice_failed:
+            return
+        agent.voice_failed = True
+        log.warning("the voice failed (%s): the kiosk's voice reads from now on", getattr(ev.error, "error", ev.error))
+        session.output.set_audio_enabled(False)
+        if agent.last_result is not None:
+            shown = {**agent.last_result, "events": []}
+            asyncio.get_event_loop().create_task(agent.publish(TOPIC_TURN, {"result": shown, "spoken": False}))
 
     async def on_input(reader: rtc.TextStreamReader, participant_identity: str) -> None:
         """Typed text, taps and the kiosk's silence timers arrive here and take the same road as speech."""
@@ -180,12 +204,16 @@ async def entrypoint(ctx: JobContext) -> None:
             said = await agent.try_chat(str(fields["text"]), None)  # typed questions get the same guarded treatment
         result = None if said else await agent.respond(**fields)
         reply = said or (result["reply"]["text"] if result else "")
-        if reply and not fields.get("partial") and speaks(lang, mode):
+        if reply and not fields.get("partial") and agent.spoken():
             session.say(reply)  # the agent speaks answers to typed and tapped input too
 
     ctx.room.register_text_stream_handler(TOPIC_INPUT, lambda r, who: asyncio.create_task(on_input(r, who)))
 
     await session.start(agent=agent, room=ctx.room)
+    if want_avatar:
+        # The face: a second participant plays the agent's voice with moving video. If it cannot start, the agent simply keeps
+        # speaking directly and the kiosk keeps its drawn face.
+        await avatar_worker.start_avatar(ctx, session)
     if not speaks(lang, mode):
         # No voice for this language (Deepgram speaks English only, and Gemini's voice is off): the kiosk's browser voice reads
         # the reply, so the agent sends text and stays silent. Without this LiveKit raised "tts_node called but no TTS node is available" on every turn.

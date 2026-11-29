@@ -67,6 +67,6 @@ export interface NotificationModule {
   send(
     channel: "whatsapp" | "email",
     to: string,
-    payload: { orderId: string; total: number },
+    payload: { orderId: string; total: number; message?: string },
   ): Promise<{ simulated: true }>;
 }

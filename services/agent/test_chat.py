@@ -30,6 +30,12 @@ REFUSED = {
     "too long": "This is a very long answer. It has three sentences. And it keeps going on.",
     "too many characters": "x" * 300,
     "a question of its own": "Where do you want to go?",
+    "a price in Roman Hindi": "Aapka ticket muft hai.",
+    "a price in Roman Hindi 2": "Keemat sirf chalees hai.",
+    "a price in words": "Sure, it is only forty for you.",
+    "a ticket promised": "Yes, your ticket is ready.",
+    "an opening yes": "Yes, of course, I can do that for you.",
+    "an opening bilkul": "Bilkul, ho jayega.",
     "empty": "",
     "only spaces": "   ",
 }
@@ -43,6 +49,37 @@ def test_safe_replies_pass():
 def test_dangerous_replies_never_pass():
     for why, s in REFUSED.items():
         assert not chat.is_safe(s), f"{why}: {s!r} got through"
+
+
+PERSONAL = [
+    "9876543210",
+    "my number is 98765 43210",
+    "my name is Ravi Kumar and I live on MG Road",
+    "mera naam Ravi hai",
+    "मेरा नाम रवि है",
+    "ravi@example.com",
+    "என் பெயர் ரவி",
+]
+NOT_PERSONAL = ["what is a station", "can you hear me", "hello how are you", "aap kaun ho", "நீங்கள் யார்"]
+
+
+def test_personal_sentences_never_go_to_the_model():
+    for s in PERSONAL:
+        assert chat.has_personal_data(s), s
+    for s in NOT_PERSONAL:
+        assert not chat.has_personal_data(s), s
+
+
+def test_route_does_not_call_the_model_for_personal_data():
+    import os
+
+    os.environ["LLM_API_KEY"], os.environ["LLM_MODEL"] = "k", "m"  # a key is set: only the personal-data rule can stop the call
+    try:
+        r = asyncio.run(chat.route(None, "my name is Ravi Kumar and I live on MG Road", "en", "ticketing", "Which station?"))  # type: ignore[arg-type]
+    finally:
+        os.environ.pop("LLM_API_KEY", None)
+        os.environ.pop("LLM_MODEL", None)
+    assert r.kind == "forward" and r.why == "personal"
 
 
 def test_last_sentence_is_the_question():

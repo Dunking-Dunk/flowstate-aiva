@@ -119,18 +119,18 @@
     "thanglish": "₹{total} pay panna scan pannunga. Idhu demo, panam edukka maatom."
   },
   "bill": {
-    "en": "Done! Want the receipt on WhatsApp, if you like?",
-    "hi": "हो गया! रसीद WhatsApp पर चाहिए, अगर आप चाहें?",
-    "hinglish": "Ho gaya! Receipt WhatsApp pe chahiye, agar aap chahein?",
-    "ta": "முடிந்தது! ரசீது WhatsApp-ல் வேண்டுமா?",
-    "thanglish": "Mudinjuchu! Receipt WhatsApp-la venuma?"
+    "en": "Done! Say or type your phone number, and I will send the receipt and your ticket details.",
+    "hi": "हो गया! अपना फ़ोन नंबर बोलिए या टाइप कीजिए, मैं रसीद और टिकट की जानकारी भेज दूँगा।",
+    "hinglish": "Ho gaya! Apna phone number bolo ya type karo, main receipt aur ticket details bhej dunga.",
+    "ta": "முடிந்தது! தொலைபேசி எண்ணைச் சொல்லுங்கள் அல்லது தட்டச்சு செய்யுங்கள், ரசீது மற்றும் டிக்கெட் விவரங்களை அனுப்புகிறேன்.",
+    "thanglish": "Mudinjuchu! Phone number-ah sollunga illa type pannunga, receipt-um ticket details-um anuppuren."
   },
   "bill_sent": {
-    "en": "Receipt sent to the number ending {last2}. Have a good trip!",
-    "hi": "{last2} पर खत्म होने वाले नंबर पर रसीद भेज दी। यात्रा शुभ हो!",
-    "hinglish": "{last2} wale number pe receipt bhej di. Happy journey!",
-    "ta": "{last2} என்று முடியும் எண்ணுக்கு ரசீது அனுப்பினோம். இனிய பயணம்!",
-    "thanglish": "{last2} nu mudiyura number-ku receipt anuppitom. Iniya payanam!"
+    "en": "Sent the receipt and your ticket details to the number ending {last2}. Have a good trip!",
+    "hi": "{last2} पर खत्म होने वाले नंबर पर रसीद और टिकट की जानकारी भेज दी। यात्रा शुभ हो!",
+    "hinglish": "{last2} wale number pe receipt aur ticket details bhej di. Happy journey!",
+    "ta": "{last2} என்று முடியும் எண்ணுக்கு ரசீது மற்றும் டிக்கெட் விவரங்களை அனுப்பினோம். இனிய பயணம்!",
+    "thanglish": "{last2} nu mudiyura number-ku receipt-um ticket details-um anuppitom. Iniya payanam!"
   },
   "end": {
     "en": "Thank you! Have a good day.",
@@ -208,5 +208,19 @@
     "hinglish": "Nahi",
     "ta": "இல்லை",
     "thanglish": "Illa"
+  },
+  "bill_confirm": {
+    "en": "Send it to {phoneSpoken}? Say yes, or say the number again.",
+    "hi": "क्या इस नंबर पर भेजूँ: {phoneSpoken}? हाँ बोलिए, या नंबर दोबारा बताइए।",
+    "hinglish": "Is number pe bhejun: {phoneSpoken}? Haan bolo, ya number dobara batao.",
+    "ta": "இந்த எண்ணுக்கு அனுப்பவா: {phoneSpoken}? ஆம் என்று சொல்லுங்கள், அல்லது எண்ணை மீண்டும் சொல்லுங்கள்.",
+    "thanglish": "Indha number-ku anuppava: {phoneSpoken}? Aama nu sollunga, illa number-ah thirumba sollunga."
+  },
+  "bill_digits": {
+    "en": "I heard {n} digits. Please say or type the full 10-digit number.",
+    "hi": "मुझे {n} अंक सुनाई दिए। कृपया पूरा 10 अंकों का नंबर बोलिए या टाइप कीजिए।",
+    "hinglish": "Mujhe {n} digits sunai diye. Poora 10 digit ka number bolo ya type karo.",
+    "ta": "{n} இலக்கங்கள் கேட்டன. முழு 10 இலக்க எண்ணைச் சொல்லுங்கள் அல்லது தட்டச்சு செய்யுங்கள்.",
+    "thanglish": "{n} digits ketten. Muzhu 10 digit number-ah sollunga illa type pannunga."
   }
 }

@@ -47,4 +47,30 @@ services:
       LLM_PROVIDER: ${LLM_PROVIDER:-}
       LLM_API_KEY: ${LLM_API_KEY:-}
       LLM_MODEL: ${LLM_MODEL:-}
+      # The photoreal face renderer (profile avatar). Empty = the drawn face. With it:  AVATAR_RENDERER_URL=http://avatar:8010
+      AVATAR_RENDERER_URL: ${AVATAR_RENDERER_URL:-}
     restart: unless-stopped
+
+  # Part 4 step two (needs an NVIDIA GPU, about 12 GB of disk; see services/avatar/README.md): the photoreal face renderer.
+  #   docker compose --profile avatar up --build avatar
+  avatar:
+    profiles: ["avatar"]
+    build: ./services/avatar
+    ports:
+      - "8010:8010"
+    volumes:
+      - ./services/avatar/models:/app/models
+      - ./services/avatar/data:/app/data
+      - ./services/avatar/input:/app/input
+      - avatar-cache:/root/.cache
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    restart: unless-stopped
+
+volumes:
+  avatar-cache:
