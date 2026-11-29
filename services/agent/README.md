@@ -63,6 +63,16 @@ python tools/e2e_room.py                         # a test customer: speaks a sen
 ```
 Packages: `pip install -r requirements.txt` (Python 3.11).
 
+## What has been checked, and what has not
+Checked against real LiveKit Cloud and Deepgram (with `tools/e2e_room.py`, a test customer that joins a real room and speaks):
+- A token from `/api/livekit-token` joins one room and dispatches the agent; the worker registers and the app shows live voice **on**.
+- English "Two tickets to Central": heard live (captions), the brain filled Central, 2 passengers, today, returned three fares, and the agent spoke the reply. About 2 s from the end of the words to the answer (target 1.5 s: lower `min_endpointing_delay` in `agent.py`).
+- Hinglish and Hindi (same recording, a US English voice reading Hindi words, so a weak test): the Hindi recogniser still caught "Central", the brain asked "Kitne ticket chahiye?" in the right language, and the agent correctly left the speaking to the browser voice.
+- The agent's own session needs a placeholder language model object (LiveKit 1.9 never runs `llm_node` without one): `NoLLM` in `agent.py`.
+- Deepgram refuses keyterm lists over about 500 tokens (HTTP 400): `voice.py` keeps only terms in the language's script, within a budget.
+
+**Not yet checked:** a real person speaking (any language), the browser client end to end (it reached the microphone prompt), the Docker image of the agent, and the latency of a real conversation.
+
 ## Not built yet
 - A Hindi or Tamil voice from the agent.
 - The agent-owned 8 s / 30 s silence clock (PLAN 7.2): for now the kiosk's clock sends `idle_8s` and `idle_30s` through the agent.
