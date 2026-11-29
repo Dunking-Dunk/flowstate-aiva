@@ -31,6 +31,7 @@ CONNECT_TIMEOUT_S = 12.0
 FRAME_TIMEOUT_S = 3.0  # no video from the renderer for this long: fall back to the drawn face
 SPEECH_START_TIMEOUT_S = 8.0  # an uploaded sentence that never starts playing is dropped, so the agent is not left waiting
 SPEAKING_POLL_S = 0.1
+END_TAIL_S = 0.35  # the renderer says "done" a little before the last sound has left the pipe: keep forwarding audio this long
 
 
 def wav_bytes(pcm: bytes, rate: int, channels: int) -> bytes:
@@ -62,6 +63,7 @@ class PhotorealFaceGenerator(VideoGenerator):
         self._uploaded_at = 0.0
         self._heard_speech = False
         self._speaking = False
+        self._finished_at: float | None = None
         self._tasks: list[asyncio.Task] = []
         self.frames_out = 0
 
@@ -199,6 +201,7 @@ class PhotorealFaceGenerator(VideoGenerator):
         self._pending_end = end
         self._uploaded_at = time.monotonic()
         self._heard_speech = False
+        self._finished_at = None
         self._audio.clear()  # silence from before this sentence
 
     def clear_buffer(self) -> None:
@@ -246,8 +249,13 @@ class PhotorealFaceGenerator(VideoGenerator):
                 if self._speaking:
                     self._heard_speech = True
                 elapsed = time.monotonic() - self._uploaded_at
-                finished = self._heard_speech and not self._speaking
+                if self._heard_speech and not self._speaking and self._finished_at is None:
+                    self._finished_at = time.monotonic()
+                elif self._speaking:
+                    self._finished_at = None
+                finished = self._finished_at is not None and time.monotonic() - self._finished_at >= END_TAIL_S
                 never_started = not self._heard_speech and elapsed > SPEECH_START_TIMEOUT_S
                 if finished or never_started:
+                    self._finished_at = None
                     end, self._pending_end = self._pending_end, None
                     yield end

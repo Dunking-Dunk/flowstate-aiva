@@ -25,6 +25,44 @@ FRAME = SAMPLE_RATE // 100  # 10 ms
 SILENCE = b"\x00\x00"
 
 
+def lip_sync_report(env: list, motion: list, since: float = 0.0) -> str:
+    """How far the mouth lags the voice: both are binned to 40 ms and slid against each other; the best match is the lag.
+    Positive = the mouth moves AFTER the sound. Within about +-120 ms looks in sync; the ear notices more than 200 ms."""
+    import numpy as np
+
+    env = [(t, x) for t, x in env if t >= since]  # only from the moment the reply was decided: the start-up of the video is not speech
+    motion = [(t, x) for t, x in motion if t >= since]
+    if len(env) < 50 or len(motion) < 20:
+        return "lip sync: not enough audio or video to judge"
+    t0 = min(env[0][0], motion[0][0])
+    t1 = max(env[-1][0], motion[-1][0])
+    n = int((t1 - t0) / 0.04) + 1
+    a, v = np.zeros(n), np.zeros(n)
+    for t, x in env:
+        a[int((t - t0) / 0.04)] = max(a[int((t - t0) / 0.04)], x)
+    for t, x in motion:
+        v[int((t - t0) / 0.04)] = max(v[int((t - t0) / 0.04)], x)
+    def span(series, thr):
+        hot = [t for t, x in series if x > thr]
+        return (hot[0] - t0, hot[-1] - t0) if hot else (None, None)
+
+    sa, ea = span(env, 300)
+    sv, ev = span(motion, 2.5)
+    onset = "sound %.2f-%.2f s, mouth %.2f-%.2f s (seconds after the reply was decided)" % (sa or -1, ea or -1, sv or -1, ev or -1)
+    k = np.ones(3) / 3
+    a, v = np.convolve(a, k, "same"), np.convolve(v, k, "same")
+    a, v = a - a.mean(), v - v.mean()
+    if a.std() < 1e-6 or v.std() < 1e-6:
+        return "lip sync: the sound or the mouth did not move"
+    best, best_c = 0, -2.0
+    for lag in range(-15, 16):  # +-600 ms
+        x, y = (a[: n - lag], v[lag:]) if lag >= 0 else (a[-lag:], v[: n + lag])
+        c = float((x * y).mean() / (a.std() * v.std()))
+        if c > best_c:
+            best, best_c = lag, c
+    return f"lip sync: the mouth follows the sound by {best * 40:+d} ms (match {best_c:.2f}); {onset}"
+
+
 async def deepgram_say(http: aiohttp.ClientSession, text: str) -> bytes:
     key = os.environ["DEEPGRAM_API_KEY"].strip()
     url = f"https://api.deepgram.com/v1/speak?model=aura-2-thalia-en&encoding=linear16&sample_rate={SAMPLE_RATE}&container=wav"
@@ -95,6 +133,7 @@ async def join(body: dict, turns: asyncio.Queue, audio: dict, extra: list[str]) 
                     rms = math.sqrt(sum(x * x for x in s) / max(1, len(s)))
                     audio["rms_max"] = max(audio.get("rms_max", 0.0), rms)
                     audio["loud"] = audio.get("loud", 0) + (1 if rms > 300 else 0)
+                    audio.setdefault("env", []).append((time.time(), rms))
                     audio["first"] = audio["first"] or time.time()
 
             asyncio.create_task(count())
@@ -112,7 +151,9 @@ async def join(body: dict, turns: asyncio.Queue, audio: dict, extra: list[str]) 
                     lower = g[int(g.shape[0] * 0.55) : int(g.shape[0] * 0.8), int(g.shape[1] * 0.3) : int(g.shape[1] * 0.7)]  # around the mouth
                     prev = audio.get("prev")
                     if prev is not None and prev.shape == lower.shape:
-                        audio["moves"] = audio.get("moves", 0) + (1 if float(abs(lower - prev).mean()) > 1.5 else 0)
+                        m = float(abs(lower - prev).mean())
+                        audio["moves"] = audio.get("moves", 0) + (1 if m > 1.5 else 0)
+                        audio.setdefault("motion", []).append((time.time(), m))
                     audio["prev"] = lower
                     if audio["video"] in (30, 130):  # keep two pictures, one idle and one while the reply is spoken
                         audio.setdefault("pictures", []).append(ev.frame.convert(rtc.VideoBufferType.RGBA))
@@ -199,6 +240,7 @@ async def main() -> int:
             await room.disconnect()
             return 1
         answered = time.time()
+        audio["answered"] = answered
         res = data["result"]
         print(f"heard: {[e[len('aiva.caption:'):] for e in extra if e.startswith('aiva.caption')][-2:]}")
         print(f"state: {res['view']['state']}   chips: {[c['label'] + ': ' + c['value'] for c in res['view']['chips']]}")
@@ -208,6 +250,7 @@ async def main() -> int:
         if data["spoken"]:
             await asyncio.sleep(args.tail)
             print(f"agent audio frames: {audio['n']}  (audio comes from: {audio.get('audio_from')}); loudest {audio.get('rms_max', 0):.0f}, loud frames {audio.get('loud', 0)}")
+            print(lip_sync_report(audio.get("env", []), audio.get("motion", []), audio.get("answered", 0.0)))
             print(f"mouth-region changes between video frames: {audio.get('moves', 0)} of {audio.get('video', 0)}")
         if audio.get("video_from"):
             for i, pic in enumerate(audio.get("pictures", [])):
