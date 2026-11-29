@@ -101,11 +101,16 @@ export function resolveModes(env: Env, config: AppConfig, runtime: Runtime = RUN
     tts: { status: agent, using: live ? (voice === "Deepgram" ? "Deepgram (English), browser voice for the rest" : (voice ?? "agent")) : "browser voice" },
     nlu: { status: nlu, using: nlu === "ok" ? "rules, then language model" : "rules" },
     avatar: video
-      ? { status: "ok", using: "talking face from the agent (stand-in)" }
+      ? { status: "ok", using: "talking face from the agent" }
       : { status: avatar, using: avatar === "ok" ? "vendor avatar" : "drawn avatar" },
     chat: { status: chat, using: chat === "ok" ? "Gemini talks, the brain answers" : "the brain only" },
   };
-  if (chat === "ok") capabilities.tts.using = "Deepgram (English), Gemini (Hindi, Tamil)";
+  // Who speaks Hindi and Tamil: Sarvam when its key is set (Gemini then stands behind it), otherwise Gemini in open conversation.
+  if (live && hasAll(env, "sarvam")) {
+    capabilities.tts.using = `Deepgram (English), Sarvam (Hindi, Tamil)${chat === "ok" ? ", Gemini as backup" : ""}`;
+  } else if (chat === "ok") {
+    capabilities.tts.using = "Deepgram (English), Gemini (Hindi, Tamil)";
+  }
 
   // Speech in and out follow the agent, so one notice covers all three.
   const notices = (["agent", "nlu", "avatar", "chat"] as const).flatMap((name) => {
