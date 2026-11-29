@@ -17,6 +17,7 @@ from livekit.plugins import silero
 
 import avatar as avatar_worker
 import chat
+import metro as metro_data
 import phrasing
 from brain import Brain, fetch_keyterms, heartbeat_loop, log_chat, understood
 from voice import BRAIN_LANGUAGE, detect_language, sarvam_key, speaks, stt_for, to_native_script, tts_for
@@ -84,6 +85,7 @@ class BrainAgent(Agent):
         self.http = http
         self.last_result: dict | None = None
         self.memory = phrasing.Memory()  # what the agent said recently, so it can vary its wording
+        self.here = "central"  # the station this kiosk stands in (admin setting): the guide gives routes and fares from here
         self.voice_pref = "sarvam"  # the admin's choice of who speaks: sarvam | auto | deepgram
         self.voice_failed = False  # the agent's voice broke (a quota, an outage): the kiosk's own voice reads from then on
 
@@ -138,8 +140,23 @@ class BrainAgent(Agent):
         if await understood(self.http, text, self.brain.lang, self.brain.pack):
             return None
         question = chat.last_sentence(self.last_result["reply"]["text"])
-        routed = await chat.route(self.http, text, self.lang, self.brain.pack, question)
+        metro = await metro_data.get(self.http) if self.brain.pack == "ticketing" else None  # the Metro guide belongs to the metro store
+        routed = await chat.route(self.http, text, self.lang, self.brain.pack, question, metro.catalog_for_model() if metro else None)
         log.info("open conversation: %s%s", routed.kind, f" ({routed.why})" if routed.why else "")
+        if routed.kind == "guide" and metro:
+            # Facts (route, stops, fare) come from the dataset; the model only chose the place and may say it more warmly under the guard.
+            facts = [metro.describe(pid, self.here, self.lang) for pid in routed.place_ids[:1]]
+            if not facts or facts[0] is None:
+                return None
+            canonical = facts[0]
+            if len(routed.place_ids) > 1:
+                more = metro.also(routed.place_ids[1], self.lang)
+                canonical = f"{canonical} {more}" if more else canonical
+            wording, why = await phrasing.rephrase(
+                self.http, canonical, "", self.memory, {"hinglish": "hi", "thanglish": "ta"}.get(self.lang, self.lang), self.brain.pack, guide=True
+            )
+            log.info("guide: %s", "own words" if wording else f"dataset sentences ({why})")
+            routed = chat.Routed("chat", wording or canonical)
         if routed.kind != "chat":
             return None
         said = f"{routed.reply} {question}".strip()
@@ -209,6 +226,7 @@ async def entrypoint(ctx: JobContext) -> None:
     )
     agent = BrainAgent(ctx.room, brain, lang, mode, http)
     agent.voice_pref = voice_pref
+    agent.here = meta.get("here", "central")
 
     heard_words = {"n": 0}
 

@@ -37,11 +37,12 @@ const field = "h-11 rounded-xl border-[1.5px] border-[#D5D8DE] bg-white px-3 tex
 const label = "mb-1 block text-sm font-semibold";
 const hint = "mt-1 text-sm text-[#5B6270]";
 
-export default function ConfigEditor({ initial, overridden }: { initial: AppConfig; overridden: boolean }) {
+export default function ConfigEditor({ initial, overridden, stations = [] }: { initial: AppConfig; overridden: boolean; stations?: { id: string; name: string }[] }) {
   const [pack, setPack] = useState(initial.activePack);
   const [languages, setLanguages] = useState<Lang[]>(initial.languages);
   const [turnMode, setTurnMode] = useState(initial.turnMode);
   const [handsFree, setHandsFree] = useState(initial.handsFree);
+  const [kioskStation, setKioskStation] = useState(initial.kioskStation);
   const [hearing, setHearing] = useState(initial.speech.hearing);
   const [voice, setVoice] = useState(initial.speech.voice);
   const [saveConvos, setSaveConvos] = useState(initial.saveConversations);
@@ -87,6 +88,7 @@ export default function ConfigEditor({ initial, overridden }: { initial: AppConf
         setLanguages(c.languages);
         setTurnMode(c.turnMode);
         setHandsFree(c.handsFree);
+        setKioskStation(c.kioskStation);
         setHearing(c.speech.hearing);
         setVoice(c.speech.voice);
         setSaveConvos(c.saveConversations);
@@ -111,6 +113,7 @@ export default function ConfigEditor({ initial, overridden }: { initial: AppConf
     if (languages.join() !== initial.languages.join()) patch.languages = languages;
     if (turnMode !== initial.turnMode) patch.turnMode = turnMode;
     if (handsFree !== initial.handsFree) patch.handsFree = handsFree;
+    if (kioskStation !== initial.kioskStation) patch.kioskStation = kioskStation;
     if (hearing !== initial.speech.hearing || voice !== initial.speech.voice) patch.speech = { hearing, voice };
     if (saveConvos !== initial.saveConversations) patch.saveConversations = saveConvos;
     const t = initial.thresholds;
@@ -196,6 +199,22 @@ export default function ConfigEditor({ initial, overridden }: { initial: AppConf
           <input id="reset" inputMode="numeric" value={resetS} onChange={(e) => setResetS(e.target.value)} className={`${field} w-32`} />
           <p className={hint}>Must be longer than the time above.</p>
         </div>
+
+        {stations.length > 0 && (
+          <div>
+            <label htmlFor="station" className={label}>
+              This kiosk is at station
+            </label>
+            <select id="station" value={kioskStation} onChange={(e) => setKioskStation(e.target.value)} className={`${field} w-full`}>
+              {stations.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
+            <p className={hint}>The guide gives routes and fares "from here" (Tier 1 with open conversation).</p>
+          </div>
+        )}
 
         <fieldset className="md:col-span-2">
           <legend className={label}>Speech providers (live voice, Tier 1)</legend>

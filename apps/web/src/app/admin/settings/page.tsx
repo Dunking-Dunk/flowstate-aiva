@@ -6,6 +6,7 @@ import { currentConfig } from "@/core/configStore";
 import { DATA_DIR } from "@/core/paths";
 import { getPlatform } from "@/core/platform";
 import { liveRuntime } from "@/core/runtime";
+import { loadMetro } from "@/core/metroData";
 import ConfigEditor from "@/modules/admin/ConfigEditor";
 import { Badge, Card, Empty, PageHeader, Table, cell, clock, quiet, when } from "@/modules/admin/ui";
 
@@ -23,6 +24,16 @@ const STATUS: Record<CapabilityStatus, { text: string; tone: "blue" | "plain" | 
   disabled: { text: "Off", tone: "soft" },
   unavailable: { text: "Not available", tone: "plain" },
 };
+
+/** The stations a kiosk can stand in (from the Chennai Metro dataset), for the "This kiosk is at" choice. */
+function stationOptions(): { id: string; name: string }[] {
+  try {
+    const m = loadMetro();
+    return m.fare_order.map((id) => ({ id, name: m.stations[id]?.name ?? id }));
+  } catch {
+    return [];
+  }
+}
 
 /** The last few changes made here, from the audit files: setting names only, never values. */
 function recentChanges(): { ts: number; text: string }[] {
@@ -103,7 +114,7 @@ export default async function SettingsPage() {
         </Card>
       )}
 
-      {state && <ConfigEditor initial={state.config} overridden={state.overridden} />}
+      {state && <ConfigEditor initial={state.config} overridden={state.overridden} stations={stationOptions()} />}
 
       <Card title="Recent changes" note="Names of what was changed, never the values." className="mt-5">
         {changes.length === 0 ? (

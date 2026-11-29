@@ -17,7 +17,7 @@ import json
 import logging
 import os
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import aiohttp
 
@@ -114,19 +114,30 @@ Hard rules for a chat reply: no numbers or digits at all, never mention prices, 
 
 SCHEMA = {
     "type": "OBJECT",
-    "properties": {"kind": {"type": "STRING", "enum": ["chat", "forward"]}, "reply": {"type": "STRING"}},
+    "properties": {
+        "kind": {"type": "STRING", "enum": ["chat", "forward", "guide"]},
+        "reply": {"type": "STRING"},
+        "place_ids": {"type": "ARRAY", "items": {"type": "STRING"}},
+    },
     "required": ["kind", "reply"],
 }
 
 
 @dataclass
 class Routed:
-    kind: str  # "chat" or "forward"
+    kind: str  # "chat", "guide" or "forward"
     reply: str = ""
+    place_ids: list = field(default_factory=list)  # guide only: ids from the dataset's list of places, best first
     why: str = ""  # for the log: why it was forwarded
 
 
-async def route(http: aiohttp.ClientSession, text: str, lang: str, pack: str, question: str) -> Routed:
+GUIDE_RULE = """
+- kind = "guide" when the customer asks for a recommendation or how to get to somewhere that is NOT a station: what to visit or see, where to shop or eat, a museum, beach, temple, mall, park, hospital, college, or how to reach a named place by metro. Then reply must be an empty string and place_ids lists one or two ids, best first, taken ONLY from this list (id | name | near station | good for):
+{catalog}
+Choose by what the customer wants (their interest, with kids, in the evening). If nothing on the list fits, use "forward"."""
+
+
+async def route(http: aiohttp.ClientSession, text: str, lang: str, pack: str, question: str, catalog: str | None = None) -> Routed:
     """Ask Gemini whether this is small talk. Never raises: every failure is 'forward', so the brain answers."""
     if has_personal_data(text):
         return Routed("forward", why="personal")  # checked first: nothing personal is ever sent to the model
@@ -135,9 +146,9 @@ async def route(http: aiohttp.ClientSession, text: str, lang: str, pack: str, qu
     if not key or not model:
         return Routed("forward", why="no_key")
     body = {
-        "systemInstruction": {"parts": [{"text": SYSTEM.format(place=PLACE.get(pack, "a kiosk"), language=LANGUAGE_NAME.get(lang, "English"))}]},
+        "systemInstruction": {"parts": [{"text": SYSTEM.format(place=PLACE.get(pack, "a kiosk"), language=LANGUAGE_NAME.get(lang, "English")) + (GUIDE_RULE.format(catalog=catalog) if catalog else "")}]},
         "contents": [{"role": "user", "parts": [{"text": json.dumps({"customer_said": text[:300], "kiosk_just_asked": question}, ensure_ascii=False)}]}],
-        "generationConfig": {"temperature": 0.3, "maxOutputTokens": 120, "responseMimeType": "application/json", "responseSchema": SCHEMA},
+        "generationConfig": {"temperature": 0.3, "maxOutputTokens": 160, "responseMimeType": "application/json", "responseSchema": SCHEMA},
     }
     try:
         async with http.post(
@@ -152,6 +163,10 @@ async def route(http: aiohttp.ClientSession, text: str, lang: str, pack: str, qu
         parsed = json.loads(data["candidates"][0]["content"]["parts"][0]["text"])
     except Exception as e:  # timeout, network, a reply of the wrong shape
         return Routed("forward", why=type(e).__name__)
+    if parsed.get("kind") == "guide" and catalog:
+        allowed = {line.split(" | ")[0] for line in catalog.splitlines()}
+        ids = [i for i in (parsed.get("place_ids") or []) if isinstance(i, str) and i in allowed][:2]  # an id the model made up is dropped
+        return Routed("guide", place_ids=ids) if ids else Routed("forward", why="no_place")
     if parsed.get("kind") != "chat":
         return Routed("forward", why="model_forwarded")
     reply = str(parsed.get("reply", "")).strip()
