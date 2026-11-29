@@ -18,10 +18,29 @@ function endsMidLine(file: string): boolean {
   }
 }
 
+const MAX_LOG_BYTES = (Number(process.env.EVENT_LOG_MAX_MB) || 20) * 1024 * 1024;
+const CHECK_EVERY = 200; // appends between size checks
+const appended = new Map<string, number>();
+
+/** A log that grows without end fills the disk: past the limit the old log is kept once as `.1` and a new one starts. */
+export function rotateIfLarge(file: string, maxBytes: number = MAX_LOG_BYTES): boolean {
+  try {
+    if (!fs.existsSync(file) || fs.statSync(file).size < maxBytes) return false;
+    fs.renameSync(file, `${file}.1`); // replaces the previous .1
+    return true;
+  } catch (err) {
+    console.error(`Could not rotate ${file}: ${(err as Error).message}`);
+    return false;
+  }
+}
+
 /** Appends one JSON line. A logging failure is reported, never thrown at the customer. */
 export function appendRecord(record: LogRecord, file: string = EVENTS_FILE): void {
   try {
     fs.mkdirSync(path.dirname(file), { recursive: true });
+    const n = (appended.get(file) ?? 0) + 1;
+    appended.set(file, n % CHECK_EVERY);
+    if (n % CHECK_EVERY === 0) rotateIfLarge(file);
     const start = endsMidLine(file) ? "\n" : "";
     fs.appendFileSync(file, start + JSON.stringify(maskRecord(record)) + "\n", "utf8");
   } catch (err) {

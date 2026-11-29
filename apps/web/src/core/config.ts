@@ -15,6 +15,10 @@ export const ConfigSchema = z.strictObject({
   activePack: z.enum(["ticketing", "tv-retail"]),
   languages: z.array(LangSchema).min(1),
   turnMode: z.enum(["manual", "stt"]).default("manual"),
+  /** After the first tap the kiosk keeps listening between answers, so the customer just talks. */
+  handsFree: z.boolean().default(true),
+  /** Keep what customers say (numbers and emails hidden) for the admin's Conversations page. */
+  saveConversations: z.boolean().default(true),
   thresholds: z
     .strictObject({
       sttConfidence: z.number().min(0).max(1),

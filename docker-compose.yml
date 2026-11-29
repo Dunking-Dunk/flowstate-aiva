@@ -9,6 +9,7 @@ services:
       - "3000:3000"
     environment:
       HOSTNAME: 0.0.0.0
+      ADMIN_PIN: ${ADMIN_PIN:-}
       SARVAM_API_KEY: ${SARVAM_API_KEY:-}
       LLM_PROVIDER: ${LLM_PROVIDER:-}
       LLM_API_KEY: ${LLM_API_KEY:-}

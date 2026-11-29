@@ -1,4 +1,5 @@
 import { createEngine, loadPack } from "@/engine";
+import { appendTurn, turnRecord } from "@/modules/analytics/conversations";
 import { appendRecord, attachJsonlLogger } from "@/modules/analytics/logger";
 import { loadCatalog } from "@/modules/catalog/catalog";
 import { createLlmFromEnv, type LlmEnv, type LlmNlu } from "@/modules/llm";
@@ -90,6 +91,7 @@ export function runTurn(input: TurnInput): Promise<TurnResult> {
       ports: { catalog: loadCatalog(pack), payment, notify, sessions },
       defaultPack: pack,
       confidenceThreshold: config.thresholds.sttConfidence,
+      maxQuestions: config.thresholds.maxQuestions,
       // Switched off in the settings means rules only, even with a key.
       llm: config.modules["nlu.llm"]?.enabled === false ? null : llm,
     });
@@ -108,6 +110,10 @@ export function runTurn(input: TurnInput): Promise<TurnResult> {
       }
     }
     recordTurn(input, result, config, pack);
+    if (config.saveConversations) {
+      const line = turnRecord(input, result, pack);
+      if (line) appendTurn(line);
+    }
     return result;
   });
 }

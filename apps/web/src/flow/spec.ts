@@ -38,6 +38,8 @@ export const FlowSpecSchema = z
       kind: z.string(),
       /** Catalog filters; a value like "$size" is read from that slot. */
       filters: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).default({}),
+      /** Most choices shown on screen (the cheapest, or the best match for the need). TVs show the three best; a counter can show all its fares. */
+      maxCards: z.number().int().min(1).max(8).default(3),
       /** The slot that sets the quantity of each cart line (passengers for tickets). */
       quantityFrom: z.string().optional(),
       /** Put items with the highest `highest` attribute first when the slots in `when` match; otherwise cheapest first. */

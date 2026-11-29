@@ -7,8 +7,12 @@ import type { SlotsFile, SlotUpdate } from "@/nlu";
  * a clear one, heard by the rules). Everything it returns is validated here before the engine sees it.
  */
 
-/** Intents the model may report. Yes and no are deliberately absent; "choose" needs an ordinal the rules read. */
-export const LLM_INTENTS = ["none", "staff", "compare", "restart", "repeat", "ask_price"] as const;
+/**
+ * Intents the model may report. Yes and no are deliberately absent; "choose" needs an ordinal the rules read.
+ * "restart" is absent too: it throws away the customer's order, and in a real run Gemini read vague words
+ * ("kuch aur", "phir kuch") as "start over". Only the rules' clear phrases and the Start over button restart.
+ */
+export const LLM_INTENTS = ["none", "staff", "compare", "repeat", "ask_price"] as const;
 export type LlmIntent = Exclude<(typeof LLM_INTENTS)[number], "none">;
 
 /** A model's own confidence is capped here: the rules' 0.95 is worth more than a model's 0.99. */

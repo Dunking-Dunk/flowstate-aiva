@@ -1,0 +1,267 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import type { AppConfig } from "@/core/config";
+
+/**
+ * Edits the settings (PLAN 8). Saves to /api/admin/config, which checks the whole result before writing,
+ * so a bad value comes back as a message here and nothing changes. Changes apply from the next customer.
+ */
+type Lang = AppConfig["languages"][number];
+type Toggle = boolean | "auto";
+
+const LANGUAGES: { code: Lang; label: string; draft?: string }[] = [
+  { code: "en", label: "English" },
+  { code: "hi", label: "Hindi" },
+  { code: "hinglish", label: "Hinglish" },
+  { code: "ta", label: "Tamil", draft: "Draft: not read by a Tamil speaker yet, and Chrome has no Tamil voice, so replies are text only." },
+  { code: "thanglish", label: "Thanglish", draft: "Draft: not read by a Tamil speaker yet." },
+];
+
+const KEYED: { id: string; label: string; note: string }[] = [
+  { id: "nlu.llm", label: "Language model", note: "Reads sentences the rules cannot. Needs LLM_PROVIDER, LLM_API_KEY, LLM_MODEL." },
+  { id: "agent.livekit", label: "Live voice agent", note: "Tier 1. Needs LiveKit and Sarvam keys and the agent." },
+  { id: "stt.sarvam", label: "Sarvam speech in", note: "Tier 1." },
+  { id: "tts.sarvam", label: "Sarvam voice out", note: "Tier 1." },
+  { id: "avatar.vendor", label: "Avatar video", note: "Tier 1. Needs an avatar vendor key." },
+];
+
+const toggleValue = (v: Toggle | undefined): string => (v === true ? "on" : v === false ? "off" : "auto");
+const fromToggle = (s: string): Toggle => (s === "on" ? true : s === "off" ? false : "auto");
+
+const field = "h-11 rounded-xl border-[1.5px] border-[#D5D8DE] bg-white px-3 text-[15px]";
+const label = "mb-1 block text-sm font-semibold";
+const hint = "mt-1 text-sm text-[#5B6270]";
+
+export default function ConfigEditor({ initial, overridden }: { initial: AppConfig; overridden: boolean }) {
+  const [pack, setPack] = useState(initial.activePack);
+  const [languages, setLanguages] = useState<Lang[]>(initial.languages);
+  const [turnMode, setTurnMode] = useState(initial.turnMode);
+  const [handsFree, setHandsFree] = useState(initial.handsFree);
+  const [saveConvos, setSaveConvos] = useState(initial.saveConversations);
+  const [confidence, setConfidence] = useState(String(initial.thresholds.sttConfidence));
+  const [repromptS, setRepromptS] = useState(String(initial.thresholds.repromptMs / 1000));
+  const [resetS, setResetS] = useState(String(initial.thresholds.resetMs / 1000));
+  const [maxQ, setMaxQ] = useState(String(initial.thresholds.maxQuestions));
+  const [mods, setMods] = useState<Record<string, string>>(
+    Object.fromEntries(KEYED.map((k) => [k.id, toggleValue(initial.modules[k.id]?.enabled)])),
+  );
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [isOverridden, setIsOverridden] = useState(overridden);
+  const router = useRouter();
+
+  const toggleLang = (code: Lang) =>
+    setLanguages((l) => (l.includes(code) ? l.filter((x) => x !== code) : [...l, code]));
+
+  async function call(method: "POST" | "DELETE", body?: unknown) {
+    setBusy(true);
+    setMsg(null);
+    try {
+      const res = await fetch("/api/admin/config", {
+        method,
+        headers: { "Content-Type": "application/json" },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 401) {
+        window.location.reload(); // signed out: back to the sign-in page
+        return;
+      }
+      if (!res.ok) {
+        setMsg({ ok: false, text: data.message ?? "Could not save. Nothing was changed." });
+        return;
+      }
+      setIsOverridden(method === "POST");
+      router.refresh(); // the settings table above shows the new values
+      setMsg({ ok: true, text: method === "POST" ? "Saved. It applies from the next customer." : "Back to the defaults. It applies from the next customer." });
+      if (method === "DELETE" && data.config) {
+        const c = data.config as AppConfig;
+        setPack(c.activePack);
+        setLanguages(c.languages);
+        setTurnMode(c.turnMode);
+        setHandsFree(c.handsFree);
+        setSaveConvos(c.saveConversations);
+        setConfidence(String(c.thresholds.sttConfidence));
+        setRepromptS(String(c.thresholds.repromptMs / 1000));
+        setResetS(String(c.thresholds.resetMs / 1000));
+        setMaxQ(String(c.thresholds.maxQuestions));
+        setMods(Object.fromEntries(KEYED.map((k) => [k.id, toggleValue(c.modules[k.id]?.enabled)])));
+      }
+    } catch {
+      setMsg({ ok: false, text: "Could not reach the server. Nothing was changed." });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const save = (e: React.FormEvent) => {
+    e.preventDefault();
+    // Send only what differs from what was shown, so an untouched setting keeps following the defaults file.
+    const patch: Record<string, unknown> = {};
+    if (pack !== initial.activePack) patch.activePack = pack;
+    if (languages.join() !== initial.languages.join()) patch.languages = languages;
+    if (turnMode !== initial.turnMode) patch.turnMode = turnMode;
+    if (handsFree !== initial.handsFree) patch.handsFree = handsFree;
+    if (saveConvos !== initial.saveConversations) patch.saveConversations = saveConvos;
+    const t = initial.thresholds;
+    const thresholds: Record<string, number> = {};
+    if (Number(confidence) !== t.sttConfidence || confidence.trim() === "") thresholds.sttConfidence = Number(confidence);
+    if (Math.round(Number(repromptS) * 1000) !== t.repromptMs || repromptS.trim() === "") thresholds.repromptMs = Math.round(Number(repromptS) * 1000);
+    if (Math.round(Number(resetS) * 1000) !== t.resetMs || resetS.trim() === "") thresholds.resetMs = Math.round(Number(resetS) * 1000);
+    if (Number(maxQ) !== t.maxQuestions || maxQ.trim() === "") thresholds.maxQuestions = Number(maxQ);
+    if (Object.keys(thresholds).length) patch.thresholds = thresholds;
+    const modules = Object.fromEntries(
+      KEYED.filter((k) => mods[k.id] !== toggleValue(initial.modules[k.id]?.enabled)).map((k) => [k.id, { enabled: fromToggle(mods[k.id]) }]),
+    );
+    if (Object.keys(modules).length) patch.modules = modules;
+    if (Object.keys(patch).length === 0) {
+      setMsg({ ok: true, text: "Nothing changed." });
+      return;
+    }
+    void call("POST", patch);
+  };
+
+  return (
+    <section className="rounded-[18px] border-[1.5px] border-[#D5D8DE] p-6" aria-labelledby="edit-title">
+      <h2 id="edit-title" className="text-[13px] font-semibold uppercase tracking-wider text-[#5B6270]">
+        Change settings
+      </h2>
+      <p className={hint}>
+        Checked before saving; a wrong value is refused and nothing changes. Applies from the next customer, with no restart.
+        {isOverridden ? " Some settings now differ from the defaults." : " Nothing is changed from the defaults."}
+      </p>
+
+      <form onSubmit={save} className="mt-5 grid gap-6 md:grid-cols-2">
+        <div>
+          <label htmlFor="pack" className={label}>
+            Active pack
+          </label>
+          <select id="pack" value={pack} onChange={(e) => setPack(e.target.value as typeof pack)} className={`${field} w-full`}>
+            <option value="ticketing">Ticketing</option>
+            <option value="tv-retail">TV retail</option>
+          </select>
+          <p className={hint}>A shopper already in a session keeps the pack they started with.</p>
+        </div>
+
+        <fieldset>
+          <legend className={label}>Languages offered</legend>
+          {LANGUAGES.map((l) => (
+            <div key={l.code} className="mb-1.5">
+              <label className="flex items-center gap-2 text-[15px]">
+                <input type="checkbox" checked={languages.includes(l.code)} onChange={() => toggleLang(l.code)} className="h-5 w-5" />
+                {l.label}
+                {l.draft && <span className="rounded-md border border-[#111111] px-1.5 text-xs font-semibold uppercase">draft</span>}
+              </label>
+              {l.draft && languages.includes(l.code) && <p className={hint}>{l.draft}</p>}
+            </div>
+          ))}
+        </fieldset>
+
+        <div>
+          <label htmlFor="conf" className={label}>
+            Ask to confirm below this speech confidence (0 to 1)
+          </label>
+          <input id="conf" inputMode="decimal" value={confidence} onChange={(e) => setConfidence(e.target.value)} className={`${field} w-32`} />
+          <p className={hint}>Higher asks more often. 0.7 is the default.</p>
+        </div>
+
+        <div>
+          <label htmlFor="maxq" className={label}>
+            Most questions before showing buttons
+          </label>
+          <input id="maxq" inputMode="numeric" value={maxQ} onChange={(e) => setMaxQ(e.target.value)} className={`${field} w-32`} />
+        </div>
+
+        <div>
+          <label htmlFor="rep" className={label}>
+            Ask again after (seconds of silence)
+          </label>
+          <input id="rep" inputMode="numeric" value={repromptS} onChange={(e) => setRepromptS(e.target.value)} className={`${field} w-32`} />
+        </div>
+
+        <div>
+          <label htmlFor="reset" className={label}>
+            Clear the session after (seconds of silence)
+          </label>
+          <input id="reset" inputMode="numeric" value={resetS} onChange={(e) => setResetS(e.target.value)} className={`${field} w-32`} />
+          <p className={hint}>Must be longer than the time above.</p>
+        </div>
+
+        <fieldset className="md:col-span-2">
+          <legend className={label}>Kiosk behaviour</legend>
+          <label className="mb-2 flex items-start gap-2 text-[15px]">
+            <input type="checkbox" checked={handsFree} onChange={(e) => setHandsFree(e.target.checked)} className="mt-0.5 h-5 w-5" />
+            <span>
+              <span className="font-semibold">Keep listening (hands-free)</span>
+              <span className="block text-sm text-[#5B6270]">After the first tap on the microphone the kiosk listens again by itself after each answer, so customers just talk.</span>
+            </span>
+          </label>
+          <label className="flex items-start gap-2 text-[15px]">
+            <input type="checkbox" checked={saveConvos} onChange={(e) => setSaveConvos(e.target.checked)} className="mt-0.5 h-5 w-5" />
+            <span>
+              <span className="font-semibold">Save conversations</span>
+              <span className="block text-sm text-[#5B6270]">Keeps what customers say (phone numbers and emails hidden) for the Conversations page. Switch off to stop recording.</span>
+            </span>
+          </label>
+        </fieldset>
+
+        <div>
+          <label htmlFor="turn" className={label}>
+            Turn mode (live voice only)
+          </label>
+          <select id="turn" value={turnMode} onChange={(e) => setTurnMode(e.target.value as typeof turnMode)} className={`${field} w-48`}>
+            <option value="manual">Tap to speak</option>
+            <option value="stt">Detect end of speech</option>
+          </select>
+        </div>
+
+        <fieldset className="md:col-span-2">
+          <legend className={label}>Optional features (they also need their keys)</legend>
+          <div className="grid gap-3 md:grid-cols-2">
+            {KEYED.map((k) => (
+              <div key={k.id} className="flex items-start justify-between gap-3 rounded-xl bg-[#F4F5F7] p-3">
+                <div>
+                  <label htmlFor={k.id} className="text-[15px] font-semibold">
+                    {k.label}
+                  </label>
+                  <p className="text-sm text-[#5B6270]">{k.note}</p>
+                </div>
+                <select
+                  id={k.id}
+                  value={mods[k.id]}
+                  onChange={(e) => setMods((m) => ({ ...m, [k.id]: e.target.value }))}
+                  className={`${field} shrink-0`}
+                >
+                  <option value="auto">Auto (on with keys)</option>
+                  <option value="on">On</option>
+                  <option value="off">Off</option>
+                </select>
+              </div>
+            ))}
+          </div>
+        </fieldset>
+
+        <div className="flex flex-wrap items-center gap-3 md:col-span-2">
+          <button type="submit" disabled={busy} className="h-12 rounded-xl bg-[#111111] px-6 text-base font-semibold text-white disabled:opacity-40">
+            {busy ? "Saving..." : "Save settings"}
+          </button>
+          <button
+            type="button"
+            disabled={busy || !isOverridden}
+            onClick={() => void call("DELETE")}
+            className="h-12 rounded-xl border-[1.5px] border-[#111111] px-6 text-base font-semibold disabled:opacity-40"
+          >
+            Back to defaults
+          </button>
+          {msg && (
+            <p role={msg.ok ? "status" : "alert"} className={`max-w-full whitespace-pre-wrap rounded-lg p-3 text-sm font-medium ${msg.ok ? "bg-[#EAF5EC]" : "bg-[#FBEAEA]"}`}>
+              {msg.text}
+            </p>
+          )}
+        </div>
+      </form>
+    </section>
+  );
+}

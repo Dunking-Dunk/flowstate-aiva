@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
-import { PACKS_DIR } from "@/core/paths";
+import { PACKS_DIR, packOverridePath } from "@/core/paths";
 import type { CatalogItem, CatalogPort } from "@/core/ports";
 import type { CompareTable } from "@/core/types";
 import { CatalogFileSchema, type CatalogFile } from "./schema";
@@ -106,7 +106,8 @@ export class FileCatalog implements CatalogPort {
 
 /** Reads and checks a pack's catalog; throws with the reason when the file is wrong. */
 export function loadCatalog(pack: string, dir: string = PACKS_DIR): FileCatalog {
-  const file = path.join(dir, "vertical", pack, "catalog.json");
+  const edited = packOverridePath(pack, "catalog.json"); // the admin's copy wins over the shipped one
+  const file = dir === PACKS_DIR && fs.existsSync(edited) ? edited : path.join(dir, "vertical", pack, "catalog.json");
   const raw: unknown = JSON.parse(fs.readFileSync(file, "utf8").replace(/^﻿/, ""));
   const parsed = CatalogFileSchema.safeParse(raw);
   if (!parsed.success) throw new Error(`Invalid catalog ${file}:\n${z.prettifyError(parsed.error)}`);

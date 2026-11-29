@@ -20,8 +20,14 @@ const LONG_NUMBER = /\p{Nd}(?:[\s().-]*\p{Nd}){6,}/gu;
 // A budget below one crore is money; anything longer may be a phone number read as a budget.
 const LARGEST_BUDGET = 9_999_999;
 
+// An email address is personal: hidden before anything is written (the language model never sees one either).
+const EMAIL = /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+/gu;
+
+/** Hides emails and long digit runs in free text. */
+export const maskText = (s: string): string => maskString(s);
+
 function maskString(s: string): string {
-  return s.replace(LONG_NUMBER, (match) => {
+  return s.replace(EMAIL, "[email]").replace(LONG_NUMBER, (match) => {
     const digits = [...match].filter((c) => /\p{Nd}/u.test(c));
     return "x".repeat(digits.length - 2) + digits.slice(-2).join("");
   });

@@ -1,0 +1,123 @@
+import fs from "node:fs";
+import path from "node:path";
+import type { CapabilityName, CapabilityStatus } from "@/core/modes";
+import { resolveModes } from "@/core/modes";
+import { currentConfig } from "@/core/configStore";
+import { DATA_DIR } from "@/core/paths";
+import { getPlatform } from "@/core/platform";
+import ConfigEditor from "@/modules/admin/ConfigEditor";
+import { Badge, Card, Empty, PageHeader, Table, cell, clock, quiet, when } from "@/modules/admin/ui";
+
+const FEATURES: [CapabilityName, string, string][] = [
+  ["agent", "Live voice", "Real-time voice agent (Tier 1)"],
+  ["stt", "Speech in", "Listening to the customer"],
+  ["tts", "Voice out", "Speaking the answer"],
+  ["nlu", "Language model", "Reads sentences the rules cannot"],
+  ["avatar", "Avatar", "The face on screen"],
+];
+const STATUS: Record<CapabilityStatus, { text: string; tone: "blue" | "plain" | "soft" }> = {
+  ok: { text: "On", tone: "blue" },
+  key_not_set: { text: "Key not set", tone: "plain" },
+  disabled: { text: "Off", tone: "soft" },
+  unavailable: { text: "Not available", tone: "plain" },
+};
+
+/** The last few changes made here, from the audit files: setting names only, never values. */
+function recentChanges(): { ts: number; text: string }[] {
+  const out: { ts: number; text: string }[] = [];
+  const read = (file: string, text: (r: Record<string, unknown>) => string) => {
+    const p = path.join(DATA_DIR, file);
+    if (!fs.existsSync(p)) return;
+    for (const line of fs.readFileSync(p, "utf8").split("\n").slice(-30)) {
+      try {
+        const r = JSON.parse(line) as Record<string, unknown>;
+        if (typeof r.ts === "number") out.push({ ts: r.ts, text: text(r) });
+      } catch {
+        // skip a damaged line
+      }
+    }
+  };
+  read("config.audit.jsonl", (r) => (r.what === "reset" ? "Settings: back to defaults" : `Settings changed: ${(r.keys as string[]).join(", ")}`));
+  read("pack.audit.jsonl", (r) => `${String(r.pack)}: ${String(r.what)} ${String(r.detail ?? "")}`.trim());
+  return out.sort((a, b) => b.ts - a.ts).slice(0, 10);
+}
+
+export default async function SettingsPage() {
+  let state: ReturnType<typeof currentConfig> | null = null;
+  let problem = "";
+  try {
+    state = currentConfig();
+  } catch (err) {
+    console.error(err);
+    problem = "The settings file is not valid. See the server log. The app keeps running on its last good settings.";
+  }
+  const modes = state ? resolveModes(process.env, state.config) : null;
+  const usage = modes?.capabilities.nlu.status === "ok" ? getPlatform().llm.stats() : null;
+  const changes = recentChanges();
+
+  return (
+    <>
+      <PageHeader title="Settings" subtitle="How the kiosk listens, how long it waits, which languages it offers, and what is switched on. A change reaches the next customer; nobody mid-conversation is interrupted." />
+
+      {problem && (
+        <p role="alert" className="mb-5 rounded-[14px] border border-[#111111] bg-[#F4F5F7] p-4 font-medium">
+          {problem}
+        </p>
+      )}
+
+      {modes && (
+        <Card title="Status" note={modes.tier === 1 ? "Tier 1: live voice is running." : "Tier 0: browser voice. Works with no keys."} className="mb-5">
+          <Table head={["Feature", "State", "Using now"]}>
+            {FEATURES.map(([name, title, what]) => {
+              const c = modes.capabilities[name];
+              const s = STATUS[c.status];
+              return (
+                <tr key={name}>
+                  <td className={cell}>
+                    <span className="font-semibold">{title}</span>
+                    <span className={`block text-sm ${quiet}`}>{what}</span>
+                  </td>
+                  <td className={cell}>
+                    <Badge tone={s.tone}>{s.text}</Badge>
+                  </td>
+                  <td className={cell}>{c.using}</td>
+                </tr>
+              );
+            })}
+          </Table>
+          {modes.notices.length > 0 && (
+            <ul className={`mt-3 list-disc pl-5 text-sm ${quiet}`}>
+              {modes.notices.map((n) => (
+                <li key={n}>{n}</li>
+              ))}
+            </ul>
+          )}
+          {usage && (
+            <p className="mt-4 text-[15px]">
+              <span className="font-semibold">Language model so far:</span> {usage.calls} calls, {usage.cacheHits} answered from memory, {usage.fallbacks} fell back to the rules, {usage.inputTokens + usage.outputTokens} tokens. Counts only; it never stores what was said.
+            </p>
+          )}
+        </Card>
+      )}
+
+      {state && <ConfigEditor initial={state.config} overridden={state.overridden} />}
+
+      <Card title="Recent changes" note="Names of what was changed, never the values." className="mt-5">
+        {changes.length === 0 ? (
+          <Empty>Nothing has been changed here yet.</Empty>
+        ) : (
+          <ul className="flex flex-col gap-2 text-[15px]">
+            {changes.map((c, i) => (
+              <li key={i} className="flex flex-wrap gap-x-3">
+                <span className={`tabular-nums ${quiet}`}>
+                  {when(c.ts)} {clock(c.ts)}
+                </span>
+                <span>{c.text}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+    </>
+  );
+}

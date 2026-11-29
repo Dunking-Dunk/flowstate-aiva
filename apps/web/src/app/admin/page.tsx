@@ -1,35 +1,22 @@
-import type { AppConfig } from "@/core/config";
-import { resolveModes } from "@/core/modes";
-import { checkConfig, getPlatform } from "@/core/platform";
-import AdminDashboard from "@/modules/admin/AdminDashboard";
+import { currentConfig } from "@/core/configStore";
+import Overview from "@/modules/admin/Overview";
 import { computeStats } from "@/modules/admin/stats";
+import { groupConversations, readTurns } from "@/modules/analytics/conversations";
 import { readRecords } from "@/modules/analytics/logger";
 
-// Read the log on every visit; without this Next.js would freeze the page at build time.
-export const dynamic = "force-dynamic";
-
-export default async function AdminPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ pack?: string | string[] }>;
-}) {
+export default async function OverviewPage({ searchParams }: { searchParams: Promise<{ pack?: string | string[] }> }) {
   const asked = (await searchParams).pack;
   const pack = asked === "ticketing" || asked === "tv-retail" ? asked : undefined;
 
-  let config: AppConfig | undefined;
-  let configError: string | undefined;
+  let saving = true;
   try {
-    config = checkConfig(() => {
-      configError = "data/config.override.json is not valid, so it is being ignored. See the server log.";
-    });
-  } catch (err) {
-    console.error(err);
-    configError = "the settings file is not valid. See the server log.";
+    saving = currentConfig().config.saveConversations;
+  } catch {
+    // the Settings page reports a broken file
   }
-
   const stats = computeStats(readRecords(), { pack });
-  const modes = config && resolveModes(process.env, config);
-  // Counts only (calls, tokens), never what a customer said.
-  const modelUsage = modes?.capabilities.nlu.status === "ok" ? getPlatform().llm.stats() : undefined;
-  return <AdminDashboard stats={stats} modes={modes} modelUsage={modelUsage} config={config} configError={configError} pack={pack} />;
+  const recent = groupConversations(readTurns())
+    .filter((c) => !pack || c.pack === pack)
+    .slice(0, 8);
+  return <Overview stats={stats} pack={pack} recent={recent} savingConversations={saving} />;
 }

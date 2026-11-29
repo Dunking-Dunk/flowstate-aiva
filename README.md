@@ -56,27 +56,37 @@ Stations you can say: Central, Central Park, Sector 12, Airport, Old Fort, Unive
 - "staff se baat karni hai", or the **Call staff** button, hands over to a person.
 - "start over" begins again.
 - Two unclear inputs in a row bring up buttons to tap.
-- The kiosk asks again after 8 s of silence and clears the session after 30 s.
-- Payment is meant to need a clear "yes". **Known problem:** some refusals, such as "that is not
-  right", are still read as yes. Use the **No, change** button.
+- The kiosk asks again after 8 s of silence and clears the session after 30 s (both are settings).
+- Payment needs a clear "yes". A sentence with "not", "nahi", "wait", "but" in it ("that is not right",
+  "ok wait") is never a yes.
 
-To pick a ticket or TV by voice, say its position ("the first one") or tap it. Saying its name is not
-understood yet.
+To pick a ticket or TV by voice, say its position ("the first one"), a word only that one has
+("single"), or tap it.
 
-## Switch the pack
+## The admin (store manager)
 
-Create `data/config.override.json`. It applies from the next customer, with no restart:
+Open **http://localhost:3000/admin**. A sidebar leads to five pages:
 
-```json
-{ "activePack": "tv-retail" }
-```
+- **Overview**: sessions, conversion, how far shoppers got, languages, what they asked for, where the kiosk struggled, latest chats.
+- **Conversations**: every chat in detail, turn by turn (what was said or tapped, the kiosk's answer, what was on screen, order and outcome). Filter by outcome, language or words; **Delete all conversations** wipes them. Phone numbers and emails are hidden before saving, and a receipt number typed on the keypad is never stored.
+- **What you sell**: the tickets or TVs and their prices. Add, change, take out of stock, remove. The kiosk only ever says prices from here.
+- **Places and choices**: where customers can go (stations) and what they can pick (travel day, TV use), with the Hindi and Tamil names and the spellings people use. Add a station and the kiosk understands it from the next customer.
+- **Settings**: status of the optional features, and **Change settings**: pack, languages, hands-free listening, saving conversations, speech-confidence threshold, the two silence timers, the question limit, language model, live voice, avatar. A value that is not allowed is refused with a reason and nothing changes.
 
-Then open **http://localhost:3000/?pack=tv-retail**. The address is needed too, because the kiosk
-screens do not read the configuration yet. Delete the file to go back.
+Every edit is checked with the same rules the app loads the files with, saved to the `data/` folder (kept across updates, not committed) and reaches the next customer with no restart. The shipped demo files are never changed; each page has **Back to the demo list**. Settings go to `data/config.override.json`, catalog and places to `data/packs/<pack>/`. `tenant.config.json` holds the defaults (a change there needs `docker compose up --build`).
 
-Defaults (pack, languages, timers, modules) are in `tenant.config.json`. A change there needs
-`docker compose up --build`. The timer and question-limit settings are not applied yet: the kiosk
-uses 8 s and 30 s, and each pack's `flow.json` sets its question limit.
+**Hands-free.** After the customer taps the microphone once, the kiosk listens again by itself after every answer (switch off in Settings). It stops after two silences in a row, and the next customer taps to begin.
+
+To check every admin page renders while signed in: `ADMIN_PIN=... node scripts/admin-smoke.mjs`.
+
+**Login.** Set `ADMIN_PIN` (in `.env`) and the whole admin needs the PIN: a signed cookie keeps you
+signed in for 12 hours and five wrong PINs a minute lock that client out for a minute. With no
+`ADMIN_PIN` the admin is open and says so on screen: fine on your own computer, **not** on a public
+address.
+
+**Limits.** `/api/turn` allows 600 requests a minute per client (`TURN_RATE_PER_MIN`), at most 2000
+sessions are kept in memory, and `data/events.jsonl` is rotated at 20 MB (`EVENT_LOG_MAX_MB`; the old
+file is kept once as `events.jsonl.1`). Emails and phone numbers are hidden before anything is logged.
 
 ## Dashboard sample data
 
@@ -87,7 +97,7 @@ node scripts/seed-events.mjs --force
 ```
 
 This **replaces** `data/events.jsonl`. The dashboard labels the data as invented samples.
-The dashboard has **no login**: protect it before putting the app on a public address.
+Set `ADMIN_PIN` before putting the app on a public address.
 
 ## What is real and what is not
 

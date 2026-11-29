@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { z } from "zod";
-import { PACKS_DIR } from "@/core/paths";
+import { existsSync, statSync } from "node:fs";
+import { PACKS_DIR, packOverridePath } from "@/core/paths";
 import type { BusEvent, InputSource, SlotValue } from "@/core/types";
 import { withAliases, type LangData } from "./langdata";
 import { findPhrases, hasAny, nextTokens, normalisePhrase, prevTokens, tokenize } from "./match";
@@ -72,9 +73,23 @@ export const SlotsFileSchema = z.object({
 export type SlotsFile = z.infer<typeof SlotsFileSchema>;
 export type SlotSpec = SlotsFile["slots"][string];
 
+/** The slots file in use: the admin's edited copy (data folder) when there is one, else the shipped file. */
+export function slotsFileFor(packId: string, dir: string = PACKS_DIR): string {
+  if (dir === PACKS_DIR) {
+    const edited = packOverridePath(packId, "slots.json");
+    if (existsSync(edited)) return edited;
+  }
+  return path.join(dir, "vertical", packId, "slots.json");
+}
+
+/** Changes when the file in use changes, so cached copies know to reload. */
+export const slotsStamp = (packId: string, dir: string = PACKS_DIR): string => {
+  const f = slotsFileFor(packId, dir);
+  return `${f}|${statSync(f).mtimeMs}`;
+};
+
 export function loadSlots(packId: string, dir: string = PACKS_DIR): SlotsFile {
-  const file = path.join(dir, "vertical", packId, "slots.json");
-  return SlotsFileSchema.parse(JSON.parse(readFileSync(file, "utf8")));
+  return SlotsFileSchema.parse(JSON.parse(readFileSync(slotsFileFor(packId, dir), "utf8").replace(/^﻿/, "")));
 }
 
 // --- extraction --------------------------------------------------------------------------------
