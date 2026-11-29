@@ -43,10 +43,11 @@ docker compose --profile voice up --build
 | Language | Hears | Speaks |
 |---|---|---|
 | English | Deepgram | Deepgram voice (`aura-2-orion-en`, male), from the agent |
-| Hindi, Hinglish | Deepgram | the browser's voice; with open conversation on, a Gemini voice (`Charon`, male) |
-| Tamil, Thanglish (draft) | Deepgram | Chrome has no Tamil voice, so text only; with open conversation on, the Gemini voice |
+| Hindi, Hinglish | Deepgram | with `SARVAM_KEY` set: Sarvam (`bulbul:v3`, male `shubh`), about 1.5 s to the first sound; Gemini (`Charon`) is the backup when open conversation is on; otherwise the browser's voice |
+| Tamil, Thanglish (draft) | Deepgram | with `SARVAM_KEY` set: Sarvam, the same way; otherwise the Gemini voice if open conversation is on; otherwise text only (Chrome has no Tamil voice) |
 
-If the agent's voice ever fails (a quota, an outage) the kiosk's own voice reads the reply instead of staying silent.
+Deepgram has no Hindi or Tamil voices (English, Spanish, German, French, Dutch, Italian and Japanese only), which is why Sarvam is used for them.
+If the agent's voice ever fails (a quota, an outage) it hands over to the next voice, and if there is none the kiosk's own voice reads the reply instead of staying silent.
 
 **Talking face (optional, needs an NVIDIA GPU).** In the admin, switch on the talking face. The kiosk shows a still
 picture of the face (`data/avatar/poster.jpg`) and, in a live room, the animated face from the photoreal renderer

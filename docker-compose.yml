@@ -10,7 +10,7 @@ services:
     environment:
       HOSTNAME: 0.0.0.0
       ADMIN_PIN: ${ADMIN_PIN:-}
-      SARVAM_API_KEY: ${SARVAM_API_KEY:-}
+      SARVAM_API_KEY: ${SARVAM_API_KEY:-${SARVAM_KEY:-}}
       DEEPGRAM_API_KEY: ${DEEPGRAM_API_KEY:-}
       LLM_PROVIDER: ${LLM_PROVIDER:-}
       LLM_API_KEY: ${LLM_API_KEY:-}
@@ -43,6 +43,8 @@ services:
       LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-}
       LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-}
       DEEPGRAM_API_KEY: ${DEEPGRAM_API_KEY:-}
+      # The voice for Hindi and Tamil (first choice; Gemini is the backup). Either name works in .env.
+      SARVAM_API_KEY: ${SARVAM_API_KEY:-${SARVAM_KEY:-}}
       # Only used when 'Open conversation (Gemini)' is switched on in the admin: Gemini answers what the rules do not understand.
       LLM_PROVIDER: ${LLM_PROVIDER:-}
       LLM_API_KEY: ${LLM_API_KEY:-}

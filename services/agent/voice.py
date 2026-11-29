@@ -3,7 +3,8 @@ from __future__ import annotations
 
 import os
 
-from livekit.plugins import deepgram, google
+from livekit.agents import tts as lk_tts
+from livekit.plugins import deepgram, google, sarvam
 
 # Deepgram nova-3 streaming languages, taken from the models list for our key:
 # en-IN, hi and ta are all there. Hinglish is heard as Hindi (the brain reads both scripts).
@@ -81,19 +82,56 @@ _STYLE = {
 }
 
 
+# Sarvam (built for Indian languages) is the first-choice voice for Hindi, Hinglish, Tamil and Thanglish when its key is set: about
+# 1.1-1.5 s to the first audio (Gemini takes about 3 s), and it really speaks Tamil. Gemini stays as the backup (and as the only voice when
+# there is no Sarvam key). The key is read from SARVAM_API_KEY, or SARVAM_KEY.
+SARVAM_LANGUAGE = {"hi": "hi-IN", "hinglish": "hi-IN", "ta": "ta-IN", "thanglish": "ta-IN"}
+SARVAM_MODEL = os.environ.get("SARVAM_TTS_MODEL", "bulbul:v3")
+SARVAM_SPEAKER = os.environ.get("SARVAM_SPEAKER", "shubh")  # a male voice, to match the face (v3 speakers work in every language)
+SAMPLE_RATE = 24000  # the same for every voice, so a fallback does not change the pitch of the stream
+
+
+def sarvam_key() -> str:
+    return (os.environ.get("SARVAM_API_KEY") or os.environ.get("SARVAM_KEY") or "").strip()
+
+
 def speaks(lang: str, mode: str = "brain") -> bool:
     """Whether the agent has a voice for this language. If not, the kiosk's browser voice reads the reply."""
-    return lang in SPEAKS or (mode == "gemini" and lang in GEMINI_VOICE_LANGUAGES)
+    if lang in SPEAKS:
+        return True
+    if sarvam_key() and lang in SARVAM_LANGUAGE:
+        return True
+    return mode == "gemini" and lang in GEMINI_VOICE_LANGUAGES
+
+
+def _gemini(lang: str):
+    return google.beta.GeminiTTS(
+        model=GEMINI_TTS_MODEL,
+        voice_name=GEMINI_VOICE,
+        api_key=os.environ.get("LLM_API_KEY", "").strip(),
+        instructions=_STYLE[lang],
+    )
+
+
+def _sarvam(lang: str):
+    return sarvam.TTS(
+        target_language_code=SARVAM_LANGUAGE[lang],
+        model=SARVAM_MODEL,
+        speaker=SARVAM_SPEAKER,
+        speech_sample_rate=SAMPLE_RATE,
+        api_key=sarvam_key(),
+    )
 
 
 def tts_for(lang: str, mode: str = "brain"):
     if lang in SPEAKS:
         return deepgram.TTS(model=TTS_MODEL)
+    voices = []
+    if sarvam_key() and lang in SARVAM_LANGUAGE:
+        voices.append(_sarvam(lang))
     if mode == "gemini" and lang in GEMINI_VOICE_LANGUAGES:
-        return google.beta.GeminiTTS(
-            model=GEMINI_TTS_MODEL,
-            voice_name=GEMINI_VOICE,
-            api_key=os.environ.get("LLM_API_KEY", "").strip(),
-            instructions=_STYLE[lang],
-        )
-    return None
+        voices.append(_gemini(lang))
+    if not voices:
+        return None
+    # One voice that fails (a quota, an outage) hands over to the next, within the same reply.
+    return voices[0] if len(voices) == 1 else lk_tts.FallbackAdapter(voices)
