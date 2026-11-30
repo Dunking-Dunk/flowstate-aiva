@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
+import { hasLiveKeys } from "./modes";
 import { DATA_DIR, TENANT_CONFIG } from "./paths";
 
 /**
@@ -13,6 +14,8 @@ export const LangSchema = z.enum(["en", "hi", "hinglish", "ta", "thanglish"]);
 export const ConfigSchema = z.strictObject({
   tenant: z.string().min(1),
   activePack: z.enum(["ticketing", "tv-retail", "chennai-metro"]),
+  /** The store that opens instead of activePack when the live voice keys are all set, unless one was picked in the admin. */
+  livePack: z.enum(["ticketing", "tv-retail", "chennai-metro"]).optional(),
   languages: z.array(LangSchema).min(1),
   turnMode: z.enum(["manual", "stt"]).default("manual"),
   /** After the first tap the kiosk keeps listening between answers, so the customer just talks. */
@@ -91,6 +94,15 @@ export function parseConfig(raw: unknown, source: string): AppConfig {
   return result.data;
 }
 
+/**
+ * With every live voice key set the store opens as `livePack` (the Chennai Metro guide, the best showcase for a Gemini conversation);
+ * without them it stays on `activePack`, which needs no key. A store picked in the admin (the override) wins either way.
+ */
+export function withLivePack(config: AppConfig, override: unknown, env: Record<string, string | undefined> = process.env): AppConfig {
+  const picked = isObject(override) && override.activePack !== undefined;
+  return config.livePack && !picked && hasLiveKeys(env) ? { ...config, activePack: config.livePack } : config;
+}
+
 /** Read on every call, so changes apply to the next session without a restart. */
 export function loadConfig(
   configPath: string = TENANT_CONFIG,
@@ -108,15 +120,16 @@ export function loadConfig(
   }
   const config = parseConfig(base, configPath);
   validate(config);
-  if (!fs.existsSync(overridePath)) return config;
+  if (!fs.existsSync(overridePath)) return withLivePack(config, undefined);
   try {
-    const merged = parseConfig(deepMerge(base, readJson(overridePath)), overridePath);
+    const override = readJson(overridePath);
+    const merged = parseConfig(deepMerge(base, override), overridePath);
     validate(merged);
-    return merged;
+    return withLivePack(merged, override);
   } catch (err) {
     // A broken override must not take the kiosk down: keep the committed config.
     console.error(`Ignoring override: ${(err as Error).message}`);
     onIgnored((err as Error).message);
-    return config;
+    return withLivePack(config, undefined);
   }
 }

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { adminProtected, shownPin } from "@/core/adminAuth";
 import { checkConfig } from "@/core/platform";
 import { faceStill } from "@/core/faceStill";
 import { resolveModes } from "@/core/modes";
@@ -16,7 +17,11 @@ export async function GET() {
     const faceStillOn = modes.avatarVideo && faceStill() !== null;
     // Which face the kiosk shows: the photoreal one (GPU), else the 3D assistant (the default), else the plain drawn face.
     const avatar = modes.avatarVideo ? "photoreal" : modes.avatarCharacter ? "character" : "drawn";
-    return NextResponse.json({ tenant, activePack, languages, turnMode, handsFree, thresholds, faceStill: faceStillOn, avatar });
+    // For the setup note: what the store is set to, and the way into the admin (the PIN only when the server is told to publish it).
+    const settings = { hearing: config.speech.hearing, voice: config.speech.voice, gemini: config.modules["agent.gemini"]?.enabled !== false };
+    const pin = shownPin();
+    const admin = { protected: adminProtected(), ...(pin ? { pin } : {}) };
+    return NextResponse.json({ tenant, activePack, languages, turnMode, handsFree, thresholds, faceStill: faceStillOn, avatar, settings, admin });
   } catch (err) {
     console.error(err);
     return NextResponse.json({ error: "config_invalid" }, { status: 500 });

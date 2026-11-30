@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { createRegistry } from "@/core/builtins";
-import { loadConfig, parseConfig, type AppConfig } from "@/core/config";
+import { loadConfig, parseConfig, type AppConfig, withLivePack } from "@/core/config";
 
 const repoConfig = path.resolve(__dirname, "../../../../tenant.config.json");
 const missing = path.join(os.tmpdir(), "aiva-no-such-override.json");
@@ -80,5 +80,26 @@ describe("module registry", () => {
     );
     expect(enabled.map((m) => m.id)).toEqual(["nlu.rules"]);
     expect(auto.map((m) => m.id)).toEqual(["nlu.llm"]);
+  });
+});
+
+describe("the store that opens: the Chennai Metro guide only with the live voice keys", () => {
+  const keys = { LIVEKIT_URL: "wss://x", LIVEKIT_API_KEY: "k", LIVEKIT_API_SECRET: "s", SARVAM_API_KEY: "v", LLM_PROVIDER: "gemini", LLM_API_KEY: "g", LLM_MODEL: "m" };
+  const committed = () => loadConfig(repoConfig, missing);
+
+  it("no keys, or keys without Gemini: the demo counter, which needs none", () => {
+    expect(withLivePack(committed(), undefined, {}).activePack).toBe("ticketing");
+    expect(withLivePack(committed(), undefined, { ...keys, LLM_API_KEY: "" }).activePack).toBe("ticketing");
+  });
+
+  it("all the keys: the Chennai Metro guide, with Sarvam hearing and speaking", () => {
+    const c = withLivePack(committed(), undefined, keys);
+    expect(c.activePack).toBe("chennai-metro");
+    expect(c.speech).toEqual({ hearing: "sarvam", voice: "sarvam" });
+  });
+
+  it("a store picked in the admin wins; other saved settings do not stop the guide", () => {
+    expect(withLivePack({ ...committed(), activePack: "tv-retail" }, { activePack: "tv-retail" }, keys).activePack).toBe("tv-retail");
+    expect(withLivePack(committed(), { handsFree: false }, keys).activePack).toBe("chennai-metro");
   });
 });

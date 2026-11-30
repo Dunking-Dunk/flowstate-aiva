@@ -12,14 +12,14 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   try {
     const config = checkReady();
-    const { tier, capabilities, notices } = resolveModes(process.env, config, liveRuntime());
+    const { tier, setup, capabilities, notices } = resolveModes(process.env, config, liveRuntime());
     const keys = {
       sarvam: hasAll(process.env, "sarvam"),
       llm: hasAll(process.env, "llm"),
       // The kiosk reads this as "live face available", so it is true only when it can run.
       livekit: capabilities.agent.status === "ok",
     };
-    return NextResponse.json({ ok: true, activePack: config.activePack, tier, capabilities, notices, keys });
+    return NextResponse.json({ ok: true, activePack: config.activePack, tier, setup, capabilities, notices, keys });
   } catch (err) {
     console.error(err);
     const keys = { sarvam: false, llm: false, livekit: false };

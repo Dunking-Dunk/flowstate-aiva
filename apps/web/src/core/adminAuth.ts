@@ -6,7 +6,8 @@ import crypto from "node:crypto";
  * With `ADMIN_PIN` set, the dashboard and every admin API need a login: the PIN is checked once and
  * a signed cookie (12 hours) carries the session. With it unset the admin is open and says so on
  * screen (local demo mode): anyone who can reach the page can change settings, so a public link
- * must set it. The PIN is never logged, returned or put in the cookie.
+ * must set it. The PIN is never logged or put in the cookie, and is sent to a browser only when the
+ * server is told to publish it (SHOW_ADMIN_PIN, for a demo a reviewer must be able to open).
  */
 export const ADMIN_COOKIE = "aiva_admin";
 const SESSION_MS = 12 * 60 * 60 * 1000;
@@ -15,6 +16,8 @@ type Env = Record<string, string | undefined>;
 
 export const adminPin = (env: Env = process.env): string => env.ADMIN_PIN?.trim() ?? "";
 export const adminProtected = (env: Env = process.env): boolean => adminPin(env) !== "";
+/** The PIN to print on the kiosk's setup note: only with SHOW_ADMIN_PIN on, otherwise "". Anyone who opens the kiosk then has the admin. */
+export const shownPin = (env: Env = process.env): string => (/^(1|true|yes|on)$/i.test(env.SHOW_ADMIN_PIN?.trim() ?? "") ? adminPin(env) : "");
 
 // Signed with a key made from the PIN, so changing the PIN signs everyone out.
 const key = (env: Env) => crypto.createHash("sha256").update(`aiva-admin-session|${adminPin(env)}`).digest();

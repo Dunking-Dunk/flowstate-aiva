@@ -10,6 +10,7 @@ import asyncio
 import json
 import logging
 import os
+import time
 
 import aiohttp
 from livekit import rtc
@@ -29,6 +30,7 @@ from voice import BRAIN_LANGUAGE, detect_language, sarvam_key, speaks, stt_for, 
 
 VERSION = "0.1.0"
 AGENT_NAME = os.environ.get("LIVEKIT_AGENT_NAME", "").strip() or "aiva"  # the name the token asks LiveKit to dispatch (apps/web/src/app/api/livekit-token); must match the app
+SLOW_MODEL_S = 6.0  # a first model attempt that took longer than this and gave nothing is not followed by a second one
 
 # Text-stream topics between the kiosk and the agent.
 TOPIC_TURN = "aiva.turn"  # agent -> kiosk: { result: TurnResult, spoken: bool }
@@ -196,8 +198,15 @@ class BrainAgent(Agent):
         """Hybrid only. Rules first: if the brain understands the sentence, return None and let it answer. Otherwise ask
         Gemini whether this is small talk. Its answer is used only if the guard passes, and always ends with the brain's own
         question, so the conversation (and the order) carries on. Anything else returns None: the brain answers as usual."""
-        if self.mode == "gemini" and self.role and self.role.has("screen") and (said := await self.lead_screen(text, confidence)):
-            return said
+        if self.mode == "gemini" and self.role and self.role.has("screen"):
+            started = time.monotonic()
+            if said := await self.lead_screen(text, confidence):
+                return said
+            if time.monotonic() - started > SLOW_MODEL_S:
+                # The model is slow or timing out: a second call would keep the customer waiting (and the kiosk, which gives up on the
+                # agent after a while, would ask the brain too and count one question as two misses). The rules answer now.
+                log.info("open conversation: skipped (the model is slow)")
+                return None
         if self.mode != "gemini" or self.last_result is None:
             return None  # the first sentence always goes to the brain, so the session and the screen exist
         if await understood(self.http, text, self.brain.lang, self.brain.pack):

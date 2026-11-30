@@ -9,7 +9,21 @@ All stations, TVs, brands, fares and prices are **invented demo data**. No money
 
 ## Start
 
-You need Docker. No API keys and no `.env` file.
+You need Docker. There are two ways to run it:
+
+| | Tier 0: no keys | Tier 1: live voice |
+|---|---|---|
+| Command | `docker compose up --build` | `docker compose --profile voice up --build` |
+| What starts | the app only (`app`) | the app **and the LiveKit voice agent** (`app` + `agent`) |
+| Needs | nothing, not even `.env` | LiveKit, Sarvam and Gemini keys in `.env` |
+| Hearing and speaking | the browser's own | Sarvam, through a LiveKit room |
+| Understanding | the store's rules | the rules, with Gemini holding the conversation |
+
+**`--profile voice` is the LiveKit part.** It starts the `agent` service (`services/agent`), the voice worker that joins each customer's
+LiveKit room. Without that flag the agent never starts, even with every key set, and the kiosk stays on Tier 0. Compose does not run a
+LiveKit server: the agent and the kiosk connect to the one in `LIVEKIT_URL` (for example LiveKit Cloud).
+
+### Tier 0: no keys
 
 ```bash
 docker compose up --build
@@ -25,21 +39,43 @@ needs the internet. Typing and tapping work without a microphone.
 
 That is the whole kiosk, with no keys. Speech is the browser's own; understanding is by rules.
 
-## Live voice (optional, needs keys)
+### Tier 1: live voice with LiveKit
 
-Live voice streams the microphone to a small agent in a [LiveKit](https://livekit.io) room, which uses
-[Sarvam](https://www.sarvam.ai) (or [Deepgram](https://deepgram.com)) to hear the customer and the same engine to decide what to say.
+1. Copy `.env.example` to `.env` and fill in these keys:
 
-1. Copy `.env.example` to `.env` and fill in `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`
-   (LiveKit Cloud, Settings, API keys) and `SARVAM_KEY` (dashboard.sarvam.ai; `SARVAM_API_KEY` also works). `DEEPGRAM_API_KEY` is optional: it is
-   the fallback if Sarvam is missing, and what you choose in the admin if you prefer Deepgram for English.
-2. Start the app and the agent:
+   | Keys in `.env` | For | Needed? |
+   |---|---|---|
+   | `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` | the live voice room (LiveKit Cloud: Settings, API keys) | yes |
+   | `SARVAM_API_KEY` (or `SARVAM_KEY`) | hearing and speaking (dashboard.sarvam.ai) | yes |
+   | `LLM_PROVIDER=gemini`, `LLM_API_KEY`, `LLM_MODEL` | a natural conversation; without them the live assistant answers by rules only | yes |
+   | `DEEPGRAM_API_KEY` | fallback if Sarvam is missing, or your choice for English in the admin | no |
+
+2. Start the app **and** the voice agent:
+
+   ```bash
+   docker compose --profile voice up --build
+   ```
+
+3. Open http://localhost:3000, close the setup pop-up, tap the microphone and allow it. The bottom of the screen says **Live voice**.
+
+**Or let it choose.** `sh scripts/up.sh` (or `make up`) starts Tier 1 when the keys above are set, and Tier 0 otherwise.
+`sh scripts/up.sh --check` (or `make keys`) only shows which keys are set. The setup pop-up, the kiosk's first screen and the admin
+also name any key that is missing.
+
+**Going back to Tier 0.** A plain `docker compose up` does not stop an agent that is already running. Stop everything first, and
+remove or empty the LiveKit keys for a true no-key run:
 
 ```bash
-docker compose --profile voice up --build
+docker compose --profile voice down
+docker compose up --build
 ```
 
-3. Open the kiosk, choose a language and tap the microphone. The first time, allow the microphone.
+**Which store opens.** With all the live voice keys set, the kiosk opens the **Chennai Metro guide** (`livePack` in `tenant.config.json`);
+without them it opens the demo metro counter (`activePack`). A store picked in the admin wins over both.
+
+**Setup pop-up.** Every time the kiosk page is opened (and again from **Help** at the top of the kiosk, next to the **Admin** link), a pop-up names the missing keys, explains Tier 0 and Tier 1, lists the best
+settings and links to the admin. With `SHOW_ADMIN_PIN=true` it also prints `ADMIN_PIN`: use that only with a demo PIN, because anyone
+who opens the kiosk can then change the settings and read the conversations.
 
 By default **Sarvam both hears and speaks every language** in live voice (English (India), Hindi, Hinglish, Tamil, Thanglish): it is built for
 Indian languages, detects the language itself (what **Auto** needs), takes your store names as key terms, and one voice (`ritu`, female, to
@@ -81,8 +117,8 @@ If the keys are missing or the room cannot be joined, the kiosk uses browser spe
 `gemini` and `gemini-3.5-flash-lite`), a model helps only when the rules are unsure. It never states a
 price. This works with or without live voice.
 
-**Open conversation (optional, off by default).** In the admin's **Settings**, switch on **Open
-conversation (Gemini)**. It needs live voice and a Gemini key in the `LLM_*` settings. The engine still
+**Open conversation (on with a Gemini key).** It makes the live conversation natural; the admin's **Settings** can switch **Open
+conversation (Gemini)** off. It needs live voice and a Gemini key in the `LLM_*` settings. The engine still
 answers everything it understands; Gemini answers only the rest (small talk, "what is a metro
 station"), and the engine's own question follows.
 

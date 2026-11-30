@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import type { CapabilityName, CapabilityStatus } from "@/core/modes";
+import type { CapabilityName, CapabilityStatus, KeyState } from "@/core/modes";
 import { resolveModes } from "@/core/modes";
 import { currentConfig } from "@/core/configStore";
 import { DATA_DIR } from "@/core/paths";
@@ -25,6 +25,13 @@ const STATUS: Record<CapabilityStatus, { text: string; tone: "blue" | "plain" | 
   key_not_set: { text: "Key not set", tone: "plain" },
   disabled: { text: "Off", tone: "soft" },
   unavailable: { text: "Not available", tone: "plain" },
+};
+
+const KEY_STATE: Record<KeyState, { text: string; tone: "blue" | "plain" | "soft" }> = {
+  set: { text: "Set", tone: "blue" },
+  missing: { text: "Key not set", tone: "plain" },
+  optional: { text: "Not set (optional)", tone: "soft" },
+  not_needed: { text: "Not needed", tone: "soft" },
 };
 
 /** The stations a kiosk can stand in (from the Chennai Metro dataset), for the "This kiosk is at" choice. */
@@ -95,6 +102,24 @@ export default async function SettingsPage() {
         <p role="alert" className="mb-5 rounded-[14px] border border-[#111111] bg-[#F4F5F7] p-4 font-medium">
           {problem}
         </p>
+      )}
+
+      {modes && (
+        <Card title="Keys" note="Set in .env, then restart with docker compose --profile voice up --build. Only the names are shown, never the values." className="mb-5">
+          <Table head={["Service", "Key", "What it means"]}>
+            {modes.setup.keys.map((k) => (
+              <tr key={k.id}>
+                <td className={cell}>
+                  <span className="font-semibold">{k.name}</span>
+                </td>
+                <td className={cell}>
+                  <Badge tone={KEY_STATE[k.state].tone}>{KEY_STATE[k.state].text}</Badge>
+                </td>
+                <td className={cell}>{k.note}</td>
+              </tr>
+            ))}
+          </Table>
+        </Card>
       )}
 
       {modes && (

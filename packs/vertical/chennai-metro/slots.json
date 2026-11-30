@@ -26,8 +26,14 @@
             "airport station",
             "chennai international airport metro",
             "chennai international airport station",
+            "एयरपोर्ट",
+            "एयरपोर्ट metro",
+            "एयरपोर्ट station",
             "चेन्नई इंटरनेशनल एयरपोर्ट",
             "चेन्नई इंटरनेशनल एयरपोर्ट स्टेशन",
+            "ஏர்போர்ட்",
+            "ஏர்போர்ட் metro",
+            "ஏர்போர்ட் station",
             "சென்னை பன்னாட்டு விமான நிலையம்",
             "சென்னை பன்னாட்டு விமான நிலையம் ஸ்டேஷன்"
           ]
@@ -732,6 +738,12 @@
             "ta": "எழும்பூர்"
           },
           "aliases": [
+            "egg more",
+            "egg more metro",
+            "egg more station",
+            "eggmore",
+            "eggmore metro",
+            "eggmore station",
             "egmore metro",
             "egmore station",
             "एग्मोर",

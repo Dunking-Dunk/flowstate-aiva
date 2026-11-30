@@ -32,7 +32,7 @@ ORDER = [
 
 # name (English, as people say it), Tamil, Hindi (curated)
 NAMES = {
-    "airport": ("Chennai International Airport", "சென்னை பன்னாட்டு விமான நிலையம்", "चेन्नई इंटरनेशनल एयरपोर्ट", ["Airport"]),
+    "airport": ("Chennai International Airport", "சென்னை பன்னாட்டு விமான நிலையம்", "चेन्नई इंटरनेशनल एयरपोर्ट", ["Airport", "एयरपोर्ट", "ஏர்போர்ட்"]),
     "meenambakkam": ("Meenambakkam", "மீனம்பாக்கம்", "मीनमबक्कम", []),
     "nanganallur-road": ("Nanganallur Road", "நங்கநல்லூர் சாலை", "नंगनल्लूर रोड", ["OTA", "OTA Nanganallur Road"]),
     "alandur": ("Arignar Anna Alandur", "ஆலந்தூர்", "आलंदूर", ["Alandur"]),
@@ -72,7 +72,7 @@ NAMES = {
     "pachaiyappas-college": ("Pachaiyappa's College", "பச்சையப்பன் கல்லூரி", "पचैयप्पा कॉलेज", ["Pachiappas College"]),
     "kilpauk": ("Kilpauk Medical College", "கீழ்ப்பாக்கம் மருத்துவக் கல்லூரி", "किलपॉक मेडिकल कॉलेज", ["Kilpauk"]),
     "nehru-park": ("Nehru Park", "நேரு பூங்கா", "नेहरू पार्क", []),
-    "egmore": ("Egmore", "எழும்பூர்", "एग्मोर", []),
+    "egmore": ("Egmore", "எழும்பூர்", "एग्मोर", ["Egg More", "Eggmore"]),  # "egg more": how Chrome hears Egmore
     "porur-junction": ("Porur Junction", "போரூர் சந்திப்பு", "पोरूर जंक्शन", ["Porur"]),
     "porur-bypass": ("Porur Bypass", "போரூர் புறவழிச்சாலை", "पोरूर बाइपास", []),
     "thelliyaragaram": ("Thelliyaragaram", "தெள்ளியரகரம்", "तेल्लियारगरम", []),
