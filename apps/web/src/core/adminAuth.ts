@@ -14,6 +14,10 @@ const SESSION_MS = 12 * 60 * 60 * 1000;
 
 type Env = Record<string, string | undefined>;
 
+/** Whether the browser reached us over HTTPS, directly or through a proxy that says so. The admin cookie is then sent over HTTPS only. */
+export const overHttps = (req: Request): boolean =>
+  (req.headers.get("x-forwarded-proto")?.split(",")[0]?.trim() ?? new URL(req.url).protocol.replace(":", "")) === "https";
+
 export const adminPin = (env: Env = process.env): string => env.ADMIN_PIN?.trim() ?? "";
 export const adminProtected = (env: Env = process.env): boolean => adminPin(env) !== "";
 /** The PIN to print on the kiosk's setup note: only with SHOW_ADMIN_PIN on, otherwise "". Anyone who opens the kiosk then has the admin. */

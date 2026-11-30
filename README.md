@@ -70,6 +70,8 @@ docker compose --profile voice down
 docker compose up --build
 ```
 
+**Putting it on a public address.** See [docs/DEPLOY.md](docs/DEPLOY.md) for the live-link setup (HTTPS behind nginx, `docker-compose.prod.yml`).
+
 **Which store opens.** With all the live voice keys set, the kiosk opens the **Chennai Metro guide** (`livePack` in `tenant.config.json`);
 without them it opens the demo metro counter (`activePack`). A store picked in the admin wins over both.
 

@@ -1,0 +1,26 @@
+# The live link, on a server whose ports 80 and 443 already belong to another nginx (docs/DEPLOY.md). Used on top of
+# docker-compose.yml: on that server put COMPOSE_FILE=docker-compose.yml:docker-compose.prod.yml in .env, so it is never forgotten.
+# Without this file the app would publish port 3000 to the whole internet.
+services:
+  app:
+    ports: !override [] # no public port: the server's nginx reaches the app over the aiva_edge network
+    restart: unless-stopped
+    mem_limit: 512m
+    # The server is shared: when CPU or memory is short, the other apps win and AIVA gives way first.
+    cpu_shares: 256
+    oom_score_adj: 500
+    networks:
+      default:
+      edge:
+        aliases: [aiva-app]
+  agent:
+    mem_limit: 1600m # so the voice agent can never starve the other apps on the server
+    cpu_shares: 256
+    oom_score_adj: 800
+
+networks:
+  edge:
+    # Shared with nginx only: docker network create --internal zz_aiva_edge
+    # --internal gives it no gateway, and the zz_ name sorts last, so joining it cannot change how nginx reaches the internet.
+    name: zz_aiva_edge
+    external: true
