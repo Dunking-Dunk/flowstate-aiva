@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { ADMIN_COOKIE, LoginLimiter, adminProtected, makeSessionCookie, pinMatches } from "@/core/adminAuth";
+import { ADMIN_COOKIE, LoginLimiter, adminProtected, makeSessionCookie, overHttps, pinMatches } from "@/core/adminAuth";
 import { clientId } from "@/core/rateLimit";
 
 export const dynamic = "force-dynamic";
@@ -26,6 +26,6 @@ export async function POST(req: Request) {
   limiter.ok(client);
   const { value, maxAgeSec } = makeSessionCookie();
   const res = NextResponse.json({ ok: true });
-  res.cookies.set(ADMIN_COOKIE, value, { httpOnly: true, sameSite: "strict", path: "/", maxAge: maxAgeSec });
+  res.cookies.set(ADMIN_COOKIE, value, { httpOnly: true, sameSite: "strict", secure: overHttps(req), path: "/", maxAge: maxAgeSec });
   return res;
 }

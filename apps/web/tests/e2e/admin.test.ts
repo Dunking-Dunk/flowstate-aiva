@@ -49,6 +49,13 @@ describe("sign-in", () => {
     expect(setCookie).not.toContain(PIN);
   });
 
+  it("sends the cookie over HTTPS only when the site is reached over HTTPS, and still works on plain localhost", async () => {
+    const a = await boot({ ADMIN_PIN: PIN });
+    expect((await a.signIn()).headers.get("set-cookie")).not.toMatch(/Secure/i);
+    const behindProxy = await a.login(a.post("/api/admin/login", { pin: PIN }, { "x-forwarded-proto": "https" }));
+    expect(behindProxy.headers.get("set-cookie")).toMatch(/Secure/i);
+  });
+
   it("locks a client out after five wrong tries, even if the sixth is right", async () => {
     const a = await boot({ ADMIN_PIN: PIN });
     for (let i = 0; i < 5; i++) expect((await a.signIn("wrong", "7.7.7.7")).status).toBe(401);
