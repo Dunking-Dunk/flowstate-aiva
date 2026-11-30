@@ -554,25 +554,25 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
     const [first, second] = b.cards;
     const [ia, ib] = await Promise.all([catalog.get(first.id), catalog.get(second.id)]);
     if (!ia || !ib) return null;
-    return showComparison(ia, ib, first, second);
+    return showComparison([ia, ib], [first, second]);
   };
 
   /** Put two items side by side, with the pack's one-line reason (who is smoother, who is cheaper, by how much). */
-  const showComparison = async (ia: CatalogItem, ib: CatalogItem, first: Card, second: Card): Promise<TurnResult | null> => {
+  const showComparison = async (items: CatalogItem[], cards: Card[]): Promise<TurnResult | null> => {
     const cmp = flow.catalog.compare;
-    if (!cmp) return null;
-    const table = await catalog.compare([ia.id, ib.id]);
-    const ha = Number(ia.attrs[cmp.attr] ?? 0);
-    const hb = Number(ib.attrs[cmp.attr] ?? 0);
-    const text = say(ha === hb ? cmp.sameReply : cmp.reply, {
-      smoother: (ha >= hb ? ia : ib).label,
-      hzmax: Math.max(ha, hb),
-      cheaper: (ia.price <= ib.price ? ia : ib).label,
-      save: inr(Math.abs(ia.price - ib.price)),
-    });
+    if (!cmp || items.length < 2) return null;
+    const table = await catalog.compare(items.map((i) => i.id));
+    const level = items.map((i) => Number(i.attrs[cmp.attr] ?? 0));
+    const best = level.indexOf(Math.max(...level));
+    const cheapest = items.reduce((a, c) => (c.price < a.price ? c : a));
+    const priciest = items.reduce((a, c) => (c.price > a.price ? c : a));
+    const same = level.every((l) => l === level[0]);
+    const vars = { smoother: items[best].label, hzmax: Math.max(...level), cheaper: cheapest.label, save: inr(priciest.price - cheapest.price), count: items.length };
+    // Two items keep the pack's own sentence; more than two say how many are side by side, who is best on the pack's measure and who costs least.
+    const text = items.length === 2 ? say(same ? cmp.sameReply : cmp.reply, vars) : hasReply(replies, "compare_many") ? say("compare_many", vars) : say(same ? cmp.sameReply : cmp.reply, vars);
     go("COMPARE");
     b.compare = { ...table, reason: text };
-    b.compareCards = [first, second];
+    b.compareCards = cards;
     return finish(text);
   };
 
@@ -741,17 +741,20 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
       const item = await known(ui.id);
       if (!item) return finish(say("sorry"));
       toBrowse();
-      b.cards = plain([toCard(item, 0, s.slots)]);
+      const card = toCard(item, 0, s.slots);
+      const sheet = (await catalog.compare([item.id])).rows.map((r) => `${r.label}: ${r.values[0]}`).join(" · "); // every detail the catalogue has
+      b.cards = plain([{ ...card, subtitle: sheet || card.subtitle }]);
       return finish(hasReply(replies, "price") ? say("price", { item: item.label, price: inr(item.price) }) : say("results", { ...slotVars(s.slots), count: 1 }));
     }
     if (ui.action === "compare") {
-      const [x, y] = ui.ids;
-      const [ia, ib] = x !== y ? await Promise.all([known(x), known(y)]) : [null, null];
-      if (!ia || !ib || !flow.catalog.compare) return finish(say("sorry"));
+      const ids = [...new Set(ui.ids)];
+      const found = ids.length >= 2 && ids.length <= 4 ? await Promise.all(ids.map(known)) : [];
+      if (found.length !== ids.length || found.length < 2 || found.some((i) => !i) || !flow.catalog.compare) return finish(say("sorry"));
+      const items = found as CatalogItem[];
       toBrowse();
-      const cards = plain([toCard(ia, 0, s.slots), toCard(ib, 1, s.slots)]);
+      const cards = plain(items.map((it, i) => toCard(it, i, s.slots)));
       if (b.cards.length === 0) b.cards = cards; // otherwise the list stays, so "back" returns to it
-      const shown = await showComparison(ia, ib, cards[0], cards[1]);
+      const shown = await showComparison(items, cards);
       return shown ?? finish(say("sorry"));
     }
     if (ui.action === "add") {

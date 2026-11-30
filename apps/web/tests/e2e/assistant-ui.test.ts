@@ -93,6 +93,26 @@ describe("the assistant drives the screen", () => {
     expect(one.reply.text).toContain("Vista 50");
   });
 
+  it("compares three or four TVs, and one TV on its own shows all its details", async () => {
+    const { ui } = await boot();
+    await ui("c1", { action: "list" });
+    const three = await ui("c1", { action: "compare", ids: ["nova55", "kiran55", "aura55"] });
+    expect(three.view.state).toBe("COMPARE");
+    expect(three.view.compare?.columns).toHaveLength(3);
+    expect(three.view.cards.map((c) => c.id)).toEqual(["nova55", "kiran55", "aura55"]);
+    expect(three.reply.text).toMatch(/3 side by side/);
+    const four = await ui("c1", { action: "compare", ids: ["nova55", "kiran55", "aura55", "lumen55"] });
+    expect(four.view.compare?.columns).toHaveLength(4);
+    const back = await ui("c1", { action: "back" });
+    expect(back.view.cards.length).toBeGreaterThan(4);
+    const one = await ui("c1", { action: "focus", id: "lumen55" });
+    expect(one.view.state).toBe("BROWSE");
+    expect(one.view.cards).toHaveLength(1);
+    expect(one.view.compare).toBeUndefined(); // explained, not compared
+    expect(one.view.cards[0].subtitle).toMatch(/OLED/);
+    expect(one.view.cards[0].subtitle).toMatch(/120/);
+  });
+
   it("an id that does not exist, an add-on, or comparing a TV with itself does nothing", async () => {
     const { ui } = await boot();
     await ui("a4", { action: "list" });
@@ -101,6 +121,7 @@ describe("the assistant drives the screen", () => {
       { action: "add", id: "addon_mount" },
       { action: "compare", ids: ["nova55", "nova55"] },
       { action: "compare", ids: ["nova55", "ghost"] },
+      { action: "compare", ids: ["nova55", "kiran55", "ghost"] },
     ] as UiAction[]) {
       const r = await ui("a4", bad);
       expect(r.view.cart).toHaveLength(0);

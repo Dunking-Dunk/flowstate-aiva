@@ -36,7 +36,7 @@ const TurnInputSchema = z.object({
           })
           .optional(),
       }),
-      z.object({ action: z.literal("compare"), ids: z.array(z.string().max(60)).length(2) }),
+      z.object({ action: z.literal("compare"), ids: z.array(z.string().max(60)).min(2).max(4) }),
       z.object({ action: z.literal("focus"), id: z.string().max(60) }),
       z.object({ action: z.literal("back") }),
       z.object({ action: z.literal("add"), id: z.string().max(60) }),

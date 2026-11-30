@@ -54,7 +54,9 @@ SALES_SYSTEM = """You are AIVA, the sales assistant at {place}, talking with a c
 Language: {language}. Use the customer's language and script.
 
 How to work:
-- To list TVs call show_catalog (all, or a size, brand, panel, budget). To compare call compare with two ids. To look at one call focus. To return to the list call back_to_list.
+- To list TVs call show_catalog (all, or a size, brand, panel, budget). To return to the list call back_to_list.
+- To look at ONE TV ("tell me about the Nova 55", "more about it", "what is its sound like", "is it good for cricket") call focus with that TV's id, then explain it in a few words from its details (size, panel, refresh rate, sound, OS, warranty, price). Do not compare when the customer asked about one TV.
+- To compare call compare with two to four ids, only when the customer asks to compare, for a difference, or which is better between named TVs ("compare the Nova 55, Kiran 55 and Aura 55").
 - show_extras lists accessories (soundbar, wall mount...); add_extra adds one to what the customer already chose.
 - "Only the 55 inch ones", "under 50000", "just the Nova" are requests to SEE: call show_catalog with the filter, not set_details.
 - Only when the customer describes what they need and wants your help choosing ("a 55 inch for cricket, budget 60000"), call set_details with just what they said (allowed values only), and then show_catalog for what fits so the screen is never empty.
@@ -105,8 +107,8 @@ SALES_DECLS = [
             "panel": {"type": "STRING", "description": "LED, QLED or similar"},
         },
     ),
-    _decl("compare", "Put exactly two TVs side by side on the screen.", {"first_id": {"type": "STRING"}, "second_id": {"type": "STRING"}}, ["first_id", "second_id"]),
-    _decl("focus", "Show one TV on its own, with its price.", {"id": {"type": "STRING"}}, ["id"]),
+    _decl("compare", "Put two to four TVs side by side on the screen. Only when the customer asks to compare TVs.", {"ids": {"type": "ARRAY", "items": {"type": "STRING"}, "description": "two to four TV ids"}}, ["ids"]),
+    _decl("focus", "Show ONE TV on its own with all its details. Use this when the customer asks about one TV.", {"id": {"type": "STRING"}}, ["id"]),
     _decl("back_to_list", "Go back from a comparison or one TV to the list."),
     _decl("add_to_cart", "Choose this TV for the customer (only when they clearly said they want it). The store then offers an add-on and asks them to confirm.", {"id": {"type": "STRING"}}, ["id"]),
     _decl(
@@ -164,7 +166,7 @@ def screen_facts(result: dict, shop: sales.Shop | None = None) -> dict:
     for c in view.get("cards", []):
         item = shop.items.get(c.get("id")) if shop else None
         a = (item or {}).get("attrs", {})
-        extra = {k: a.get(k) for k in ("size", "panel", "hz", "sound_w", "os") if a.get(k) is not None}
+        extra = {k: v for k, v in a.items() if k not in ("kind", "stock") and v is not None}  # every detail the catalogue has
         if c.get("subtitle") and not extra:
             extra["details"] = c["subtitle"]
         cards.append({"id": c.get("id"), "name": c.get("title"), "price": c.get("price"), **extra})
@@ -253,8 +255,9 @@ class SalesTools:
                     f[k] = args[k].strip()
             return {"action": "list", **({"filters": f} if f else {})}
         if name == "compare":
-            a, b = ident(args.get("first_id")), ident(args.get("second_id"))
-            return {"action": "compare", "ids": [a, b]} if a and b and a != b else None
+            raw = args.get("ids") if isinstance(args.get("ids"), list) else [args.get("first_id"), args.get("second_id")]
+            ids = list(dict.fromkeys(ident(i) for i in raw))[:4]  # distinct, in stock, at most four
+            return {"action": "compare", "ids": ids} if len(ids) >= 2 and all(ids) else None
         if name == "focus":
             i = ident(args.get("id"))
             return {"action": "focus", "id": i} if i else None
@@ -371,8 +374,10 @@ class MetroTools:
 
 # --- the guard ----------------------------------------------------------------------------------------------------------------------------
 
+# What only the store may promise. "offer" as a verb ("the Lumen offers a sharper picture") is ordinary speech; an offer, a deal or a discount is a promise.
 _CLAIMS = re.compile(
-    r"\b(?:booked|confirmed|paid|ordered|discounts?|offers?|deals?|free|guarantee\w*|warranty|emi|exchange|cashback|delivery|delivered|installation|coupons?|sale|limited)\b",
+    r"\b(?:booked|confirmed|paid|ordered|discounts?|cashback|coupons?|emi|exchange|free|guarantee\w*|warranty|delivery|delivered|installation|on sale|sale price|limited[- ]time"
+    r"|(?:special|great|best|exclusive|today's|festival)\s+(?:offers?|deals?)|(?:an?|the|this)\s+(?:offer|deal))\b",
     re.IGNORECASE,
 )
 
@@ -390,7 +395,8 @@ def reply_ok(text: str, facts: str, names: set[str], lang: str) -> tuple[bool, s
         return False, "markup"
     if phrasing._numbers(x) - phrasing._numbers(facts):
         return False, "added_number"
-    if {m.group().lower() for m in _CLAIMS.finditer(x)} - {m.group().lower() for m in _CLAIMS.finditer(facts)}:
+    plain_facts = facts.replace("_", " ")  # "warranty_years" in a tool result is the catalogue saying there is a warranty
+    if {m.group().lower() for m in _CLAIMS.finditer(x)} - {m.group().lower() for m in _CLAIMS.finditer(plain_facts)}:
         return False, "added_claim"
     low_facts = facts.lower()
     for m in phrasing._LATIN_NAME.finditer(x):

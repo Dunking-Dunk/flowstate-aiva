@@ -243,5 +243,12 @@
     "hinglish": "Ye cheezein TV ke saath achhi rehti hain. Batayiye kaun si chahiye.",
     "ta": "டிவியுடன் இவை நன்றாக இருக்கும். எது வேண்டும் என்று சொல்லுங்கள்.",
     "thanglish": "TV-oda ivai nalla irukkum. Edhu venum nu sollunga."
+  },
+  "compare_many": {
+    "en": "Here are the {count} side by side. The {smoother} is the smoothest at {hzmax} Hz, and the {cheaper} is the cheapest.",
+    "hi": "ये रहे {count} टीवी साथ-साथ। {smoother} सबसे स्मूद है ({hzmax} Hz), और {cheaper} सबसे सस्ता है।",
+    "hinglish": "Ye rahe {count} TV saath-saath. {smoother} sabse smooth hai ({hzmax} Hz), aur {cheaper} sabse sasta hai.",
+    "ta": "இதோ {count} டிவிகள் அருகருகே. {smoother} மிகவும் மென்மையானது ({hzmax} Hz), {cheaper} மிகவும் மலிவானது.",
+    "thanglish": "Idho {count} TV pakkathula pakkam. {smoother} romba smooth ({hzmax} Hz), {cheaper} romba sasta."
   }
 }

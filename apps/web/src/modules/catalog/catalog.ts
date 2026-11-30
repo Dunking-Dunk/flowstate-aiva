@@ -93,10 +93,13 @@ export class FileCatalog implements CatalogPort {
       .filter((i): i is CatalogItem => i !== undefined);
 
     const rows = [{ label: "Price", values: found.map((i) => formatINR(i.price)) }];
+    // One item is not compared with anything: its whole sheet. Two are compared on up to three real differences (more would push the
+    // choose buttons off screen); three or four have more to tell apart and the table is wider, so up to six.
+    const single = found.length === 1;
+    const most = found.length > 2 ? 6 : MAX_DIFFERENCES;
     for (const [attr, label, format] of COMPARE_ROWS) {
-      // Price and up to three real differences: more would push the choose buttons off screen.
-      if (rows.length > MAX_DIFFERENCES) break;
-      if (new Set(found.map((i) => i.attrs[attr])).size < 2) continue;
+      if (!single && rows.length > most) break;
+      if (single ? found[0].attrs[attr] === undefined : new Set(found.map((i) => i.attrs[attr])).size < 2) continue;
       rows.push({ label, values: found.map((i) => (i.attrs[attr] === undefined ? "-" : format(i.attrs[attr]))) });
     }
     // The reason is spoken in the customer's language, so the brain writes it.
