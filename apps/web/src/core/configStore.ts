@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 import { createRegistry } from "./builtins";
-import { ConfigError, LangSchema, deepMerge, loadConfig, parseConfig, type AppConfig } from "./config";
+import { ConfigError, LangSchema, deepMerge, loadConfig, parseConfig, withLivePack, type AppConfig } from "./config";
 import { DATA_DIR, TENANT_CONFIG } from "./paths";
 
 /**
@@ -102,7 +102,7 @@ export function saveConfigPatch(input: unknown): AppConfig {
   fs.writeFileSync(tmp, JSON.stringify(nextOverride, null, 2) + "\n", "utf8");
   fs.renameSync(tmp, override); // a half-written file can never be read
   audit("changed", pathsOf(patch));
-  return effective;
+  return withLivePack(effective, nextOverride);
 }
 
 /** Back to the committed defaults. */

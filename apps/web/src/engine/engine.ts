@@ -496,6 +496,16 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
   const offerFor = (chosenId: string) =>
     upsell.offers.find((o) => !o.when || o.when.chosen.includes(chosenId));
 
+  /** A ticket priced per pair of stations (attrs.fare "od") has no price until the destination is known: never list or sell it before that. */
+  const unpriced = (items: CatalogItem[]) => !s.slots.destination && hasReply(replies, "ask_destination") && items.some((i) => i.attrs.fare === "od");
+  const needDestination = (): Promise<TurnResult> => {
+    s.state = "DISCOVER";
+    s.cart = []; b.lines = []; b.offer = undefined; b.offerCard = undefined;
+    b.cards = []; b.compare = undefined; b.compareCards = undefined; b.options = undefined; b.optionsFor = undefined; b.pending = undefined;
+    b.expecting = "destination";
+    return finish(say("ask_destination"));
+  };
+
   const chooseCard = async (id: string | undefined): Promise<TurnResult> => {
     const item = id ? await catalog.get(id) : null;
     if (!item) return finish(say("sorry"));
@@ -512,6 +522,7 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
       };
       return afterSlots({ accepted: [update], held: null, rest: [], matched: true, confirmed: true });
     }
+    if (unpriced([item])) return needDestination();
     b.lines = [{ id: item.id, perUnit: true }];
     await rebuildCart();
     go("CHOSEN");
@@ -728,11 +739,13 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
       if (f.brand) filters.brand = f.brand.trim();
       if (f.panel) filters.panel = f.panel.trim();
       const items = (await catalog.search({ filters, limit: 30 })).sort((a, c) => a.price - c.price);
+      if (unpriced(items)) return needDestination();
       return showList(plain(items.map((it, i) => toCard(it, i, s.slots))));
     }
     if (ui.action === "back") {
       if (b.cards.length === 0) {
         const items = (await catalog.search({ filters: { pack: pack.id, kind: flow.catalog.kind }, limit: 30 })).sort((a, c) => a.price - c.price);
+        if (unpriced(items)) return needDestination();
         return showList(plain(items.map((it, i) => toCard(it, i, s.slots))));
       }
       return showList(b.cards);

@@ -21,8 +21,8 @@ const LANGUAGES: { code: Lang; label: string; draft?: string }[] = [
 
 const KEYED: { id: string; label: string; note: string }[] = [
   { id: "nlu.llm", label: "Language model", note: "Reads sentences the rules cannot. Needs LLM_PROVIDER, LLM_API_KEY, LLM_MODEL." },
-  { id: "agent.livekit", label: "Live voice agent", note: "Tier 1. Needs LiveKit and Deepgram keys and the agent." },
-  { id: "agent.gemini", label: "Open conversation (Gemini)", note: "Gemini answers what the rules do not understand, and speaks Hindi and Tamil. Prices, choices and payment always come from the store. Needs the live agent and a Gemini LLM key. Off until you turn it on." },
+  { id: "agent.livekit", label: "Live voice agent", note: "Tier 1. Needs the LiveKit keys, a Sarvam (or Deepgram) key and the agent." },
+  { id: "agent.gemini", label: "Open conversation (Gemini)", note: "Gemini answers what the rules do not understand, and speaks Hindi and Tamil. Prices, choices and payment always come from the store. Needs the live agent and a Gemini LLM key. On by itself when that key is set; switch it off to answer by rules only." },
   { id: "stt.sarvam", label: "Sarvam speech in", note: "Tier 1." },
   { id: "tts.sarvam", label: "Sarvam voice out", note: "Tier 1." },
   { id: "avatar.character", label: "3D assistant (default)", note: "A friendly 3D assistant drawn in the browser, whose mouth follows the voice. No key, no server, no GPU, in both tiers. Turn it off to show the plain drawn face instead." },

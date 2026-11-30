@@ -14,15 +14,31 @@ const VOICE_LANG: Record<LangCode, string> = {
 /** Latin-script languages an English voice can still read if the preferred voice is missing. */
 const ENGLISH_FALLBACK: Partial<Record<LangCode, true>> = { en: true, hinglish: true, thanglish: true };
 
-function pickVoice(voices: SpeechSynthesisVoice[], lang: LangCode): SpeechSynthesisVoice | null {
+/**
+ * The assistant on screen is a woman, so her voice should be too. The browser does not say whether a voice is male or female,
+ * so this goes by the names the common voices have (Windows, Chrome, Edge, macOS). A voice with neither kind of name
+ * (Android names voices by locale) ranks between the two.
+ */
+const FEMALE = /female|google us english|google हिन्दी|\b(heera|neerja|zira|kalpana|swara|veena|lekha|vani|pallavi|samantha|karen|moira|tessa|hazel|susan|catherine|aria|jenny|sonia|natasha|ananya)\b/i;
+const MALE = /\b(male|ravi|prabhat|david|mark|hemant|madhur|valluvar|rishi|daniel|george|james|guy|ryan)\b/i;
+
+/** The voice for a language: a woman's first, even in another accent of that language; a man's only when there is nothing else. */
+export function pickVoice(voices: SpeechSynthesisVoice[], lang: LangCode): SpeechSynthesisVoice | null {
   const want = VOICE_LANG[lang].toLowerCase();
-  const base = want.split("-")[0];
-  const byLang = (l: string) => voices.find((v) => v.lang.toLowerCase() === l);
-  const byBase = (b: string) => voices.find((v) => v.lang.toLowerCase().startsWith(b));
+  const code = (v: SpeechSynthesisVoice) => v.lang.toLowerCase().replace("_", "-");
+  const byLang = (l: string) => voices.filter((v) => code(v) === l);
+  const byBase = (b: string) => voices.filter((v) => code(v).startsWith(b));
+  // Best language match first.
+  const candidates = [
+    ...byLang(want),
+    ...byBase(want.split("-")[0]),
+    ...(ENGLISH_FALLBACK[lang] ? [...byLang("en-in"), ...byBase("en")] : []),
+  ];
   return (
-    byLang(want) ??
-    byBase(base) ??
-    (ENGLISH_FALLBACK[lang] ? (byLang("en-in") ?? byBase("en") ?? null) : null)
+    candidates.find((v) => FEMALE.test(v.name)) ??
+    candidates.find((v) => !MALE.test(v.name)) ??
+    candidates[0] ??
+    null
   );
 }
 

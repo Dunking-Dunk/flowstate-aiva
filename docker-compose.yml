@@ -10,6 +10,8 @@ services:
     environment:
       HOSTNAME: 0.0.0.0
       ADMIN_PIN: ${ADMIN_PIN:-}
+      # "true" prints the PIN in the kiosk's setup pop-up (a demo for reviewers). Anyone who opens the kiosk then has the admin.
+      SHOW_ADMIN_PIN: ${SHOW_ADMIN_PIN:-}
       SARVAM_API_KEY: ${SARVAM_API_KEY:-${SARVAM_KEY:-}}
       DEEPGRAM_API_KEY: ${DEEPGRAM_API_KEY:-}
       LLM_PROVIDER: ${LLM_PROVIDER:-}

@@ -78,7 +78,59 @@ describe("mode matrix", () => {
 
   it("has a registered module for every toggle in the committed config", () => {
     const { auto } = createRegistry().resolve(base);
-    expect(auto.map((m) => m.id).sort()).toEqual(["agent.livekit", "avatar.vendor", "nlu.llm"]);
+    expect(auto.map((m) => m.id).sort()).toEqual(["agent.gemini", "agent.livekit", "avatar.vendor", "nlu.llm", "stt.sarvam", "tts.sarvam"]);
+  });
+});
+
+describe("which keys are not set, by name, for the admin and the kiosk", () => {
+  const setup = (env: Record<string, string>, config = base, runtime = everything) => resolveModes(env, config, runtime).setup;
+  const states = (env: Record<string, string>) => Object.fromEntries(setup(env).keys.map((k) => [k.id, k.state]));
+  const gemini = { LLM_PROVIDER: "gemini", LLM_API_KEY: "g-secret", LLM_MODEL: "m" };
+
+  it("no keys: Tier 0, and LiveKit and Sarvam are named as needed", () => {
+    expect(states({})).toEqual({ livekit: "missing", sarvam: "missing", gemini: "missing", deepgram: "not_needed" });
+    const s = setup({});
+    expect(s.attention).toBe(true);
+    expect(s.summary).toBe("Tier 0: browser voice. Live voice needs LiveKit, Sarvam and Gemini keys.");
+    expect(s.line).toBe("LiveKit: key not set · Sarvam: key not set · Gemini: key not set · Deepgram: not needed");
+  });
+
+  it("everything needed is set: Tier 1, Deepgram not needed, nothing to show", () => {
+    const s = setup({ ...livekit, ...sarvam, ...gemini });
+    expect(states({ ...livekit, ...sarvam, ...gemini }).deepgram).toBe("not_needed");
+    expect(s.summary).toBe("Tier 1: live voice is on.");
+    expect(s.attention).toBe(false);
+    expect(JSON.stringify(s)).not.toMatch(/secret|wss:/);
+  });
+
+  it("Deepgram instead of Sarvam still gives Tier 1, and says what is lost", () => {
+    expect(states({ ...livekit, ...deepgram })).toMatchObject({ sarvam: "optional", deepgram: "set" });
+    expect(setup({ ...livekit, ...deepgram }).summary).toMatch(/^Tier 1/);
+  });
+
+  it("Gemini is needed for live voice: without it, or with it switched off, the rules answer and it says so", () => {
+    const env = { ...livekit, ...sarvam };
+    expect(states(env).gemini).toBe("missing");
+    expect(setup(env).summary).toBe("Tier 1: live voice is on. Without a Gemini key it answers by rules only.");
+    expect(setup(env, base, { ...everything, agentReachable: false }).summary).toBe("Tier 0: browser voice. Live voice needs the Gemini key.");
+    const off = setup({ ...env, ...gemini }, withToggle("agent.gemini", false));
+    expect(off.summary).toMatch(/switched off in Settings, so it answers by rules only/);
+    expect(off.attention).toBe(true);
+  });
+
+  it("open conversation comes on by itself with a Gemini key", () => {
+    expect(resolveModes({ ...livekit, ...sarvam, ...gemini }, base, everything).capabilities.chat.status).toBe("ok");
+  });
+
+  it("says why it is Tier 0 when the keys are there", () => {
+    const env = { ...livekit, ...sarvam, ...gemini };
+    expect(setup(env, base, { ...everything, agentReachable: false }).summary).toMatch(/voice agent is not running/);
+    expect(setup(env, withToggle("agent.livekit", false)).summary).toMatch(/switched off in Settings/);
+  });
+
+  it("names only the LiveKit variables that are missing", () => {
+    const note = setup({ LIVEKIT_URL: "wss://x" }).keys[0].note;
+    expect(note).toBe("Needed for live voice. Not set: LIVEKIT_API_KEY, LIVEKIT_API_SECRET.");
   });
 });
 

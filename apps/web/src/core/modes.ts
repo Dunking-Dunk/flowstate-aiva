@@ -59,8 +59,30 @@ export function describeSpeech(env: Env, speech: { hearing: string; voice: strin
   return { hearing: hear || "browser speech", voice: say.length ? say.join(", ") : "browser voice" };
 }
 
+export type KeyState =
+  | "set"
+  | "missing" // needed for live voice (Tier 1)
+  | "optional" // not set; something is lost without it
+  | "not_needed"; // not set, and nothing is lost
+
+export interface KeyStatus {
+  id: "livekit" | "sarvam" | "gemini" | "deepgram";
+  name: string;
+  state: KeyState;
+  note: string; // names the env variables, never their values
+}
+
+/** What the admin and the kiosk say about keys. */
+export interface Setup {
+  summary: string; // which tier, and why
+  line: string; // the keys that are not set, in one line ("" when all are)
+  attention: boolean; // worth showing: Tier 0, or a key that something depends on is not set
+  keys: KeyStatus[];
+}
+
 export interface Modes {
   tier: 0 | 1;
+  setup: Setup;
   /** The agent draws a talking face and publishes it as video (switch "avatar.video"). */
   avatarVideo: boolean;
   /** The 3D assistant, drawn in the browser (switch "avatar.character", on unless switched off). The default face in both tiers. */
@@ -111,6 +133,75 @@ function status(mode: Toggle, complete: boolean, partial: boolean, runs: boolean
   return runs ? "ok" : "unavailable";
 }
 
+const isGemini = (env: Env) => hasAll(env, "llm") && ["gemini", "google"].includes((env.LLM_PROVIDER ?? "").trim().toLowerCase());
+const unset = (env: Env, group: keyof typeof KEYS) => KEYS[group].filter((k) => !isSet(env, k)).join(", ");
+
+/** Everything Tier 1 needs: LiveKit, a speech provider and a Gemini key. */
+export const hasLiveKeys = (env: Record<string, string | undefined>): boolean =>
+  hasAll(env, "livekit") && (hasAll(env, "sarvam") || hasAll(env, "deepgram")) && isGemini(env);
+
+/** Each key by name: set, needed, optional or not needed. */
+export function keyReport(env: Env, speech: { hearing: string; voice: string } | undefined): KeyStatus[] {
+  const lk = hasAll(env, "livekit");
+  const sv = hasAll(env, "sarvam");
+  const dg = hasAll(env, "deepgram");
+  const gemini = isGemini(env);
+  const wantsDeepgram = speech?.hearing === "deepgram" || speech?.voice === "deepgram";
+  const key = (id: KeyStatus["id"], name: string, state: KeyState, note: string): KeyStatus => ({ id, name, state, note });
+  return [
+    lk
+      ? key("livekit", "LiveKit", "set", "Carries the live voice session.")
+      : key("livekit", "LiveKit", "missing", `Needed for live voice. Not set: ${unset(env, "livekit")}.`),
+    sv
+      ? key("sarvam", "Sarvam", "set", "Hears and speaks Indian languages.")
+      : dg
+        ? key("sarvam", "Sarvam", "optional", "Deepgram is used instead: no Hindi or Tamil voice and no Auto language. Add SARVAM_API_KEY for those.")
+        : key("sarvam", "Sarvam", "missing", "Needed for live voice. Add SARVAM_API_KEY (or SARVAM_KEY)."),
+    gemini
+      ? key("gemini", "Gemini", "set", "Makes the live conversation natural, and helps understand sentences.")
+      : key(
+          "gemini",
+          "Gemini",
+          "missing",
+          hasAll(env, "llm")
+            ? "Another language model is set. Live voice needs LLM_PROVIDER=gemini."
+            : `Needed for live voice: without it the assistant answers by rules only, and the Chennai Metro guide depends on it. Not set: ${unset(env, "llm")} (provider gemini).`,
+        ),
+    dg
+      ? key("deepgram", "Deepgram", "set", sv ? "Backup for Sarvam, or your choice in Speech providers." : "Hears the customer; speaks English only.")
+      : !sv
+        ? key("deepgram", "Deepgram", "not_needed", "Only an alternative to Sarvam. Add one of the two.")
+        : wantsDeepgram
+          ? key("deepgram", "Deepgram", "optional", "Speech providers ask for Deepgram, but DEEPGRAM_API_KEY is not set, so Sarvam is used.")
+          : key("deepgram", "Deepgram", "not_needed", "Not needed: Sarvam covers speech."),
+  ];
+}
+
+const KEY_WORDS: Record<Exclude<KeyState, "set">, string> = { missing: "key not set", optional: "not set (optional)", not_needed: "not needed" };
+
+function describeSetup(env: Env, config: AppConfig, agent: CapabilityStatus): Setup {
+  const keys = keyReport(env, config.speech);
+  const needed = keys.filter((k) => k.state === "missing").map((k) => k.name);
+  const list = needed.length > 1 ? `${needed.slice(0, -1).join(", ")} and ${needed.at(-1)} keys` : `the ${needed[0]} key`;
+  // Live voice without Gemini runs, but only the rules answer: say so rather than call it done.
+  const rulesOnly =
+    toggle(config, "agent.gemini") === false
+      ? " Open conversation (Gemini) is switched off in Settings, so it answers by rules only."
+      : needed.includes("Gemini")
+        ? " Without a Gemini key it answers by rules only."
+        : "";
+  const summary =
+    agent === "ok"
+      ? `Tier 1: live voice is on.${rulesOnly}`
+      : toggle(config, "agent.livekit") === false
+        ? "Tier 0: browser voice. Live voice is switched off in Settings."
+        : needed.length
+          ? `Tier 0: browser voice. Live voice needs ${list}.`
+          : "Tier 0: browser voice. The keys are set, but the voice agent is not running (start it with docker compose --profile voice up --build).";
+  const line = keys.flatMap((k) => (k.state === "set" ? [] : [`${k.name}: ${KEY_WORDS[k.state]}`])).join(" · ");
+  return { summary, line, attention: agent !== "ok" || rulesOnly !== "" || keys.some((k) => k.state === "missing" || k.state === "optional"), keys };
+}
+
 export function resolveModes(env: Env, config: AppConfig, runtime: Runtime = RUNTIME): Modes {
   // Live voice needs LiveKit and one speech provider. Deepgram is what we use; Sarvam is the other option.
   const voice = hasAll(env, "deepgram") ? "Deepgram" : hasAll(env, "sarvam") ? "Sarvam" : null;
@@ -123,7 +214,7 @@ export function resolveModes(env: Env, config: AppConfig, runtime: Runtime = RUN
   const live = agent === "ok";
   // Open conversation: Gemini answers what the rules do not understand (small talk, questions about the place), under guardrails,
   // and gives Hindi and Tamil a voice. Needs the live agent, a Gemini key, and the switch on (it is off until someone turns it on).
-  const geminiKey = hasAll(env, "llm") && ["gemini", "google"].includes((env.LLM_PROVIDER ?? "").trim().toLowerCase());
+  const geminiKey = isGemini(env);
   // The talking face from the agent needs no key, only the live agent and the switch (off until someone turns it on).
   const video = toggle(config, "avatar.video") === true && live;
   const character = toggle(config, "avatar.character") !== false; // on unless someone switches it off: no key, no server, no GPU
@@ -161,5 +252,5 @@ export function resolveModes(env: Env, config: AppConfig, runtime: Runtime = RUN
     return [];
   });
 
-  return { tier: live ? 1 : 0, avatarVideo: video, avatarCharacter: character, capabilities, notices };
+  return { tier: live ? 1 : 0, setup: describeSetup(env, config, agent), avatarVideo: video, avatarCharacter: character, capabilities, notices };
 }

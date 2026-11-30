@@ -1,6 +1,7 @@
 {
   "tenant": "demo",
   "activePack": "ticketing",
+  "livePack": "chennai-metro",
   "languages": ["en", "hinglish", "hi"],
   "kioskStation": "central",
   "speech": { "hearing": "sarvam", "voice": "sarvam" },
@@ -21,11 +22,11 @@
     "payment.demo": { "enabled": true },
     "notify.simulated": { "enabled": true },
     "analytics.jsonl": { "enabled": true },
-    "stt.sarvam": { "enabled": false },
-    "tts.sarvam": { "enabled": false },
+    "stt.sarvam": { "enabled": "auto" },
+    "tts.sarvam": { "enabled": "auto" },
     "nlu.llm": { "enabled": "auto" },
     "agent.livekit": { "enabled": "auto" },
-    "agent.gemini": { "enabled": false },
+    "agent.gemini": { "enabled": "auto" },
     "avatar.vendor": { "enabled": "auto" },
     "avatar.video": { "enabled": false }
   }

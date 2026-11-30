@@ -29,6 +29,29 @@ async function boot(kioskStation: string) {
 }
 
 describe("Chennai Metro pack: real stations, official fares", () => {
+  it("never lists or sells a ticket before the destination is known (its price depends on it)", async () => {
+    const turn = await boot("central");
+    const { POST } = await import("@/app/api/turn/route");
+    const send = async (body: object): Promise<TurnResult> => (await POST(new Request("http://x/api/turn", { method: "POST", body: JSON.stringify(body) }))).json();
+    // The voice agent's "back" as the first thing in a conversation (it shows a route card, and asks for something under it).
+    const back = await send({ sessionId: "s_nodest", lang: "en", source: "typed", ui: { action: "back" } });
+    expect(back.view.cards).toEqual([]);
+    expect(back.reply.text).toBe("Which station are you going to?");
+    const tapped = await turn("s_nodest", { option: "single" });
+    expect(tapped.view.state).toBe("DISCOVER");
+    expect(tapped.view.cart).toEqual([]);
+    const yes = await turn("s_nodest", "yes");
+    expect(yes.view.state).not.toBe("PAY");
+  }, 30_000);
+
+  it("understands a station the way Chrome's recogniser writes it", async () => {
+    const turn = await boot("central");
+    const heard = await turn("s_heard_en", "I need two Ticket to egg more");
+    expect(JSON.stringify(heard.view.chips.find((c) => c.slot === "destination"))).toContain("Egmore");
+    const hindi = await turn("s_heard_hi", "एयरपोर्ट", "hi");
+    expect(hindi.view.chips.some((c) => c.slot === "destination")).toBe(true);
+  }, 30_000); // the first boot of the file is slow when the whole suite runs at once
+
   it("every one of the 51 stations is a destination the kiosk understands", async () => {
     const turn = await boot("central");
     const stations: Record<string, { name: string }> = dataset.stations;

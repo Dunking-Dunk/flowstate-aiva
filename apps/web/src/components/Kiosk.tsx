@@ -7,6 +7,7 @@ import { BrowserSTT } from "@/modules/stt/browser";
 import { BrowserTTS } from "@/modules/tts/browser";
 import { FaceStage, type FaceActivity, type FaceSource } from "./kiosk/FaceStage";
 import { strings } from "./kiosk/i18n";
+import { SetupModal, type SetupConfig, type SetupInfo } from "./kiosk/SetupModal";
 import {
   BillScreen,
   PrintReceipt,
@@ -36,10 +37,16 @@ import { useIdleClock } from "./kiosk/useIdleClock";
  * as `faceSource`; until then the drawn face fills the same frame.
  */
 
-type Health = { ok: boolean; keys: { sarvam: boolean; llm: boolean; livekit: boolean } };
+type Health = {
+  ok: boolean;
+  keys: { sarvam: boolean; llm: boolean; livekit: boolean };
+  /** Which tier is on and which keys are not set, by name (for the person setting up the kiosk). */
+  tier?: 0 | 1;
+  setup?: SetupInfo["setup"] & { line: string; attention: boolean };
+};
 
 /** What the store has chosen in the admin (GET /api/config). Read at load and for every new customer. */
-type KioskConfig = { activePack: "ticketing" | "tv-retail" | "chennai-metro"; languages: LangCode[]; handsFree?: boolean; faceStill?: boolean; avatar?: "photoreal" | "character" | "drawn"; thresholds: { repromptMs: number; resetMs: number } };
+type KioskConfig = SetupConfig & { activePack: "ticketing" | "tv-retail" | "chennai-metro"; languages: LangCode[]; handsFree?: boolean; faceStill?: boolean; avatar?: "photoreal" | "character" | "drawn"; thresholds: { repromptMs: number; resetMs: number } };
 const DEFAULT_LANGUAGES: LangCode[] = ["en", "hi", "hinglish"];
 
 const newSessionId = () => `s_${Math.random().toString(36).slice(2, 10)}`;
@@ -65,6 +72,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
   const [poke, setPoke] = useState(0);
   const [customerActs, setCustomerActs] = useState(0);
   const [health, setHealth] = useState<Health | null>(null);
+  const [showSetup, setShowSetup] = useState(true); // the setup note: on every load of the page, and again from the Help button
   const [pack, setPack] = useState<"ticketing" | "tv-retail" | "chennai-metro">("ticketing");
   const [stubMode, setStubMode] = useState(false);
   const [micNotice, setMicNotice] = useState<"noSpeech" | "network" | null>(null);
@@ -130,6 +138,13 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
       // In a live room the microphone stays open; while the browser voice reads a reply (Hindi, Tamil) the agent could hear the kiosk
       // itself, so mute it for the length of the reply and open it again after, unless the customer had turned it off.
       if (liveOnRef.current) void live.setMic(!on && wantMicRef.current);
+      // The browser's own recogniser would take the kiosk's voice for the customer's (a tap, typing or the "still there?" prompt
+      // can speak while it listens): close it and drop what it heard. Hands-free opens it again when the reply ends.
+      else if (on) {
+        stt.abort();
+        setListening(false);
+        setPartial("");
+      }
     };
     stt.onEnd = () => setListening(false);
     stt.onError = (f) => {
@@ -193,7 +208,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
             void sendTurn(full)
               .then((r) => sid === sessionId.current && applyTurn(r, true))
               .catch(() => {});
-          }, 15000);
+          }, 22000); // longer than the agent's slowest answer (14 s of model tool calls plus wording), or both would answer
           return;
         } catch {
           // fall through to the direct road
@@ -448,7 +463,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
   const secondsLeft = useIdleClock({
     active: !onGreeting && state !== "END" && !staff,
     // While hands-free keeps the microphone open, "listening" must not stop the idle clock (speech itself restarts it).
-    paused: (handsFree && keepListening ? false : listening) || speaking || thinking,
+    paused: (handsFree && keepListening ? false : listening) || speaking || thinking || showSetup, // reading Help is not leaving
     activityKey: `${customerActs}|${partial}|${typed}|${poke}`,
     repromptMs: cfg?.thresholds.repromptMs,
     resetMs: cfg?.thresholds.resetMs,
@@ -466,6 +481,12 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
         : "neutral";
   const caption = result?.reply.text ?? t.greetingTitle;
   const modeLine = liveOn ? t.liveVoice : t.browserVoice;
+
+  const setupNote = showSetup && health?.setup && health.tier !== undefined && cfg && (
+    <SetupModal info={{ tier: health.tier, setup: health.setup }} config={cfg} onClose={() => setShowSetup(false)} />
+  );
+  const headerButton =
+    "flex h-12 items-center rounded-full bg-white px-5 text-[17px] font-semibold text-slate-900 shadow-sm ring-1 ring-slate-900/15 transition hover:ring-slate-900/40 portrait:h-[60px] portrait:text-xl";
 
   const header = (
     <header className="flex h-[84px] shrink-0 items-center justify-between border-b border-slate-200/80 bg-white/80 px-10 backdrop-blur portrait:h-[112px] portrait:px-14">
@@ -488,6 +509,13 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
       </div>
       <div className="flex items-center gap-4">
         {!onGreeting && <LanguagePicker lang={lang} onLang={pickLang} auto={autoLang} autoAvailable={autoAvailable} onAuto={pickAuto} allowed={cfg?.languages ?? DEFAULT_LANGUAGES} />}
+        <button type="button" onClick={() => setShowSetup(true)} className={headerButton}>
+          Help
+        </button>
+        {/* A new tab, so the customer's screen stays as it is. The admin asks for its own password. */}
+        <a href="/admin" target="_blank" rel="noreferrer" className={headerButton}>
+          Admin
+        </a>
         <button
           onClick={() => onTap("button", TAP.staff)}
           className="flex h-12 items-center gap-2.5 rounded-full bg-white px-5 text-[17px] font-semibold text-slate-900 shadow-sm ring-1 ring-slate-900/15 transition hover:ring-slate-900/40 portrait:h-[60px] portrait:text-xl"
@@ -557,6 +585,8 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
 
   if (onGreeting) {
     return (
+      <>
+      {setupNote}
       <div style={fit} className="flex flex-col overflow-hidden bg-gradient-to-br from-slate-50 via-white to-blue-50/70 text-slate-900 print:hidden">
         {header}
         <div className="flex min-h-0 flex-1 items-center gap-14 px-12 py-8 portrait:flex-col portrait:items-stretch portrait:gap-10 portrait:px-14">
@@ -604,6 +634,11 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
             {typeBox}
           </main>
         </div>
+        {health?.setup?.attention && (
+          <p role="status" className="m-0 shrink-0 border-t border-amber-200 bg-amber-50 px-12 py-2 text-sm text-amber-900 portrait:px-14 portrait:text-lg">
+            <span className="font-semibold">{health.setup.summary}</span> {health.setup.line}
+          </p>
+        )}
         <footer className="flex h-16 shrink-0 items-center justify-between border-t border-slate-200/80 bg-white/70 px-12 text-[15px] text-slate-500 backdrop-blur portrait:h-[96px] portrait:px-14 portrait:text-xl">
           <span className="flex items-center gap-2.5">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -618,6 +653,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
           </span>
         </footer>
       </div>
+      </>
     );
   }
 
@@ -641,6 +677,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
 
   return (
     <>
+      {setupNote}
       <div style={fit} className="flex flex-col overflow-hidden bg-gradient-to-br from-slate-50 via-white to-blue-50/60 text-slate-900 print:hidden">
         {header}
         <div className="flex min-h-0 flex-1 portrait:flex-col">

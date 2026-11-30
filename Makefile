@@ -6,7 +6,7 @@
 # the command shown next to each target in README.md.
 
 .DEFAULT_GOAL := help
-.PHONY: help setup env dev test typecheck check build test-agent up up-voice up-all down restart logs ps health seed reset-settings clean
+.PHONY: help setup env dev test typecheck check build test-agent up keys up-basic up-voice up-all down restart logs ps health seed reset-settings clean
 
 # OrbStack installs docker here; harmless when the folder does not exist.
 export PATH := $(HOME)/.orbstack/bin:$(PATH)
@@ -50,7 +50,14 @@ test-agent: ## Run the voice agent's Python checks (needs python3 and its requir
 
 # ---- With Docker -------------------------------------------------------------
 
-up: ## Start the app in Docker (no keys needed, browser voice)
+up: ## Start in Docker: Tier 1 (live voice) if the keys are set, otherwise Tier 0 (no keys needed)
+	@sh scripts/up.sh
+
+keys: ## Show which keys are set and which tier `make up` would start
+	@sh scripts/up.sh --check
+
+up-basic: ## Start Tier 0 only (browser voice), even when keys are set
+	@$(COMPOSE) --profile voice stop agent >/dev/null 2>&1 || true
 	$(COMPOSE) up --build
 
 up-voice: env ## Start the app and the live voice agent (needs LiveKit and Sarvam or Deepgram keys in .env)
@@ -62,7 +69,7 @@ up-all: env ## Start the app, the voice agent and the avatar video service
 down: ## Stop everything started with up, up-voice or up-all
 	$(COMPOSE) --profile voice --profile avatar down
 
-restart: down up-voice ## Stop, then start again with live voice
+restart: down up ## Stop, then start again in whichever tier the keys allow
 
 logs: ## Follow the logs of the running containers
 	$(COMPOSE) --profile voice --profile avatar logs -f --tail=100
@@ -72,7 +79,7 @@ ps: ## Show which containers are running
 
 health: ## Show what the running app has on (live voice, language model, face)
 	@curl -fsS $(URL)/api/health | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const h=JSON.parse(s);console.log("pack:",h.activePack);for(const[k,v]of Object.entries(h.capabilities))console.log(" ",k.padEnd(7),v.status.padEnd(12),v.using);(h.notices||[]).forEach(n=>console.log("  note:",n))})' \
-	|| echo "The app is not answering on $(URL). Start it with make dev, make up or make up-voice."
+	|| echo "The app is not answering on $(URL). Start it with make dev or make up."
 
 # ---- Data (asks before changing anything) -----------------------------------
 
