@@ -18,6 +18,8 @@ export type Tool = (typeof TOOLS)[number];
 const ManifestSchema = z.strictObject({
   id: z.string().min(1),
   name: z.string().min(1),
+  /** The version of the template. A shop remembers the version it started from or last caught up with, and is offered the newer one. Starts at 1. */
+  version: z.number().int().min(1).optional(),
   role: z.enum(["guide", "sales"]),
   place: z.string().min(1),
   summary: z.string().min(1),
@@ -32,6 +34,9 @@ export function readManifest(pack: PackId): PackManifest {
   const raw: unknown = JSON.parse(fs.readFileSync(path.join(PACKS_DIR, "vertical", pack, "pack.json"), "utf8").replace(/^﻿/, ""));
   return ManifestSchema.parse(raw);
 }
+
+/** The version of a vertical's template as shipped. */
+export const templateVersionOf = (vertical: PackId): number => readManifest(vertical).version ?? 1;
 
 export const readManifests = (): PackManifest[] => listVerticals().map(readManifest);
 

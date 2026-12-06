@@ -254,7 +254,7 @@ export async function recordHandoff(db, h, { onlyNew = false } = {}) {
 const SHOP_ID = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const shopRow = (r) => ({
   id: r.id, name: r.name, vertical: r.vertical, status: r.status, languages: r.languages, timezone: r.timezone, currency: r.currency,
-  settings: r.settings, templateVersion: r.template_version, tags: r.tags ?? [], createdAt: r.created_at,
+  settings: r.settings, templateVersion: r.template_version, tags: r.tags ?? [], onboarding: r.onboarding ?? {}, createdAt: r.created_at,
 });
 
 /** A new shop. The id is lowercase words joined by '-'. Throws when it is not, or when it is taken. */
@@ -485,4 +485,80 @@ export async function setShopTags(db, id, tags) {
   const r = await db.query("update shops set tags = $2 where id = $1", [id, clean]);
   if (!r.rowCount) throw new Error(`There is no shop "${id}".`);
   return clean;
+}
+
+// --- changes to many shops, and the checklist --------------------------------------------------------------------------------------------------------
+
+/** Records one bulk change and what it did to each shop it reached. `results`: [{ shopId, status, message, before, after }]. */
+export async function recordBulk(db, { id: given, actor, selector, change, results }) {
+  const client = isPool(db) ? await db.connect() : db;
+  const release = client !== db;
+  try {
+    await client.query("begin");
+    const id = (await client.query("insert into bulk_batches (id, actor, selector, change) values (coalesce($4, gen_random_uuid()::text), $1, $2::jsonb, $3::jsonb) returning id", [actor, JSON.stringify(selector), JSON.stringify(change), given ?? null])).rows[0].id;
+    for (const r of results) {
+      await client.query(
+        "insert into bulk_results (batch_id, shop_id, status, message, before, after) values ($1, $2, $3, $4, $5::jsonb, $6::jsonb)",
+        [id, r.shopId, r.status, r.message ?? "", JSON.stringify(r.before ?? null), JSON.stringify(r.after ?? null)],
+      );
+    }
+    await client.query("commit");
+    return id;
+  } catch (err) {
+    await client.query("rollback").catch(() => {});
+    throw err;
+  } finally {
+    if (release) client.release();
+  }
+}
+
+const batchRow = (r) => ({ id: r.id, createdAt: r.created_at, actor: r.actor, selector: r.selector, change: r.change });
+const resultRow = (r) => ({ batchId: r.batch_id, shopId: r.shop_id, status: r.status, message: r.message, before: r.before, after: r.after, rolledBackAt: r.rolled_back_at });
+
+export async function getBulk(db, id) {
+  const b = (await db.query("select * from bulk_batches where id = $1", [id])).rows[0];
+  if (!b) return null;
+  const results = (await db.query("select * from bulk_results where batch_id = $1 order by shop_id", [id])).rows.map(resultRow);
+  return { ...batchRow(b), results };
+}
+
+export async function listBulk(db, limit = 20) {
+  const rows = (await db.query("select * from bulk_batches order by created_at desc, id limit $1", [limit])).rows;
+  const out = [];
+  for (const b of rows) out.push({ ...batchRow(b), results: (await db.query("select * from bulk_results where batch_id = $1 order by shop_id", [b.id])).rows.map(resultRow) });
+  return out;
+}
+
+export async function markRolledBack(db, batchId, shopId) {
+  const r = await db.query("update bulk_results set status = 'rolled_back', rolled_back_at = now() where batch_id = $1 and shop_id = $2 and status = 'applied'", [batchId, shopId]);
+  if (!r.rowCount) throw new Error("That change was not applied to this shop, or has already been put back.");
+}
+
+export async function setOnboardingFlag(db, shopId, key, value) {
+  const r = await db.query("update shops set onboarding = onboarding || jsonb_build_object($2::text, $3::boolean) where id = $1", [shopId, key, !!value]);
+  if (!r.rowCount) throw new Error(`There is no shop "${shopId}".`);
+}
+
+/** Facts the checklist reads: counters paired, conversations held, people who have signed in. */
+export async function onboardingFacts(db, shopId) {
+  const k = (await db.query("select count(*)::int as total, count(*) filter (where paired_at is not null)::int as paired from kiosks where shop_id = $1", [shopId])).rows[0];
+  const t = (await db.query("select count(*)::int as n from turns where shop_id = $1", [shopId])).rows[0];
+  const u = (await db.query("select count(*)::int as n from users where shop_id = $1 and last_login_at is not null and not disabled", [shopId])).rows[0];
+  const c = (await db.query("select count(*)::int as n from catalog_history where shop_id = $1 and changed_by not in ('template', 'template-update')", [shopId])).rows[0];
+  return { kiosks: k.total, paired: k.paired, turns: t.n, signedIn: u.n, menuEdits: c.n };
+}
+
+/** The newest history row of each item of a pack in a shop: who last touched it. Lets a template update tell what the shop has changed. */
+export async function lastTouch(db, shop, pack) {
+  const r = await db.query(
+    `select distinct on (item_id) item_id, change, after, changed_by from catalog_history where shop_id = $1 and pack = $2 order by item_id, id desc`,
+    [shopOf(shop), pack],
+  );
+  return new Map(r.rows.map((x) => [x.item_id, { change: x.change, after: x.after, by: x.changed_by }]));
+}
+
+/** Sets the template version a shop has caught up with. */
+export async function setTemplateVersion(db, id, version) {
+  const r = await db.query("update shops set template_version = $2 where id = $1", [id, version]);
+  if (!r.rowCount) throw new Error(`There is no shop "${id}".`);
 }

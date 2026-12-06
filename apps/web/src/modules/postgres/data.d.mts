@@ -48,6 +48,7 @@ export interface ShopRow {
   settings: Record<string, unknown>;
   templateVersion: number;
   tags: string[];
+  onboarding: Record<string, boolean>;
   createdAt: Date;
 }
 export function createShop(db: Db, shop: { id: string; name: string; vertical: string; languages?: string[]; timezone?: string; currency?: string }): Promise<ShopRow>;
@@ -111,3 +112,38 @@ export interface HistoryRow {
 export function catalogHistory(db: Db, shop: string, pack: string, limit?: number): Promise<HistoryRow[]>;
 export function shopUsage(db: Db, shop: string, sinceMs: number): Promise<{ conversations: number; turns: number; replyChars: number; saidChars: number; orders: number; paidTotal: number }>;
 export function setShopTags(db: Db, id: string, tags: string[]): Promise<string[]>;
+
+export interface BulkResult {
+  batchId?: string;
+  shopId: string;
+  status: "applied" | "unchanged" | "refused" | "rolled_back";
+  message?: string;
+  before?: unknown;
+  after?: unknown;
+  rolledBackAt?: Date | null;
+}
+export interface BulkResultRow {
+  batchId: string;
+  shopId: string;
+  status: "applied" | "unchanged" | "refused" | "rolled_back";
+  message: string;
+  before: unknown;
+  after: unknown;
+  rolledBackAt: Date | null;
+}
+export interface BulkBatch {
+  id: string;
+  createdAt: Date;
+  actor: string;
+  selector: unknown;
+  change: unknown;
+  results: BulkResultRow[];
+}
+export function recordBulk(db: Db, batch: { id?: string; actor: string; selector: unknown; change: unknown; results: BulkResult[] }): Promise<string>;
+export function getBulk(db: Db, id: string): Promise<BulkBatch | null>;
+export function listBulk(db: Db, limit?: number): Promise<BulkBatch[]>;
+export function markRolledBack(db: Db, batchId: string, shopId: string): Promise<void>;
+export function setOnboardingFlag(db: Db, shopId: string, key: string, value: boolean): Promise<void>;
+export function onboardingFacts(db: Db, shopId: string): Promise<{ kiosks: number; paired: number; turns: number; signedIn: number; menuEdits: number }>;
+export function lastTouch(db: Db, shop: string, pack: string): Promise<Map<string, { change: string; after: Record<string, unknown> | null; by: string }>>;
+export function setTemplateVersion(db: Db, id: string, version: number): Promise<void>;

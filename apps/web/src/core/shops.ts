@@ -312,6 +312,26 @@ export async function saveSettings(target: { shopId: string; kioskId?: string },
   return effective;
 }
 
+/**
+ * Puts a shop's own settings back to exactly `settings` (what they were before a bulk change). The whole configuration they make is checked first, like any
+ * other save, so a value that has become invalid since is refused with the reason.
+ */
+export async function replaceSettings(shopId: string, settings: Record<string, unknown>, by?: string): Promise<void> {
+  const pool = needDb();
+  const shop = await getShop(pool, shopId);
+  if (!shop) throw new ConfigError(`There is no shop "${shopId}".`);
+  const checked = settingsSchemaFor("platform_admin").safeParse(settings);
+  if (!checked.success) throw new ConfigError(z.prettifyError(checked.error));
+  composeConfig(loadConfig(undefined, undefined, (c) => void createRegistry().resolve(c)), { ...shop, settings: checked.data as Record<string, unknown> });
+  try {
+    await setShopSettings(pool, shop.id, checked.data as Record<string, unknown>);
+  } catch (err) {
+    return failed(err);
+  }
+  forgetShop(shop.id);
+  mirrorAudit("config", "shop.settings.restored", null, { keys: Object.keys(checked.data) }, shop.id, by);
+}
+
 /** The configuration a request runs on: the platform's own for the single-shop install, else the shop's and kiosk's layers over it. */
 export function configFor(identity: Identity, platform: () => AppConfig): AppConfig {
   const base = platform();

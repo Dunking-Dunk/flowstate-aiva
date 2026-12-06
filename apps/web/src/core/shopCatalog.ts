@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { planImport, type ImportMode, type ImportPlan, type Item } from "@/modules/catalog/csv";
 import { ConfigError } from "./config";
 import { deleteCatalogItem, readCatalog, resetCatalog, saveCatalogItem, upsellItems } from "./packData";
 import { DEFAULT_SHOP, ensureShopCatalog, shippedCatalog } from "./shops";
@@ -75,6 +76,31 @@ export async function deleteShopItem(shopId: string, pack: string, id: string, b
   if (!file.items.some((i) => i.id === id)) throw new ConfigError(`There is no item "${id}".`);
   if (upsellItems(pack).has(id)) throw new ConfigError(`"${id}" is used by this pack's add-on offer. Mark it out of stock instead of deleting it.`);
   return write(shopId, { ...file, items: file.items.filter((i) => i.id !== id) }, by, "item.deleted", id);
+}
+
+/**
+ * Brings a list of items (from a spreadsheet, or a draft read from a menu photo) into a pack's catalog. Without `confirm` it only says what would change; with it,
+ * and when the plan has no problems, it saves the result as one change in the history ("catalog.imported").
+ */
+export async function importShopItems(shopId: string, pack: string, incoming: Item[], mode: ImportMode, by: string, confirm: boolean): Promise<{ plan: ImportPlan; saved: boolean }> {
+  await checkPack(shopId, pack);
+  const { file } = await readShopCatalog(shopId, pack);
+  const plan = planImport(file, incoming, mode, upsellItems(pack));
+  const nothing = plan.added.length + plan.changed.length + plan.removed.length === 0;
+  if (!confirm || nothing) return { plan, saved: false };
+  if (plan.problems.length) throw new ConfigError(plan.problems.join("; "));
+  if (shopId === DEFAULT_SHOP) {
+    // The demo shop keeps its files, which are changed an item at a time: combos last when adding and first when removing, so each step is a valid catalog.
+    const isCombo = (i: Item) => i.attrs.includes !== undefined;
+    for (const r of plan.removed.filter(isCombo)) deleteCatalogItem(pack, r.id, by);
+    for (const r of plan.removed.filter((i) => !isCombo(i))) deleteCatalogItem(pack, r.id, by);
+    const todo = [...plan.added, ...plan.changed.map((c) => c.after)];
+    for (const i of todo.filter((i) => !isCombo(i))) saveCatalogItem(pack, i, by);
+    for (const i of todo.filter(isCombo)) saveCatalogItem(pack, i, by);
+  } else {
+    await write(shopId, { ...file, items: plan.result }, by, "catalog.imported", `+${plan.added.length} ~${plan.changed.length} -${plan.removed.length}`);
+  }
+  return { plan, saved: true };
 }
 
 /** Back to the template's catalog. */
