@@ -19,6 +19,7 @@ from livekit.plugins import silero
 
 import avatar as avatar_worker
 import chat
+import llm as model_layer  # not "llm": LiveKit's own llm module is imported under that name above
 import metro as metro_data
 import phrasing
 import role as role_mod
@@ -30,7 +31,7 @@ from voice import BRAIN_LANGUAGE, detect_language, sarvam_key, speaks, stt_for, 
 
 VERSION = "0.1.0"
 AGENT_NAME = os.environ.get("LIVEKIT_AGENT_NAME", "").strip() or "aiva"  # the name the token asks LiveKit to dispatch (apps/web/src/app/api/livekit-token); must match the app
-SLOW_MODEL_S = 6.0  # a first model attempt that took longer than this and gave nothing is not followed by a second one
+SLOW_MODEL_S = 6.0  # a first model attempt that took longer than this and gave nothing is not followed by a second one (2.5 s through OpenRouter: see llm.py)
 
 # Text-stream topics between the kiosk and the agent.
 TOPIC_TURN = "aiva.turn"  # agent -> kiosk: { result: TurnResult, spoken: bool }
@@ -202,7 +203,7 @@ class BrainAgent(Agent):
             started = time.monotonic()
             if said := await self.lead_screen(text, confidence):
                 return said
-            if time.monotonic() - started > SLOW_MODEL_S:
+            if time.monotonic() - started > (2.5 if model_layer.router() == "openrouter" else SLOW_MODEL_S):
                 # The model is slow or timing out: a second call would keep the customer waiting (and the kiosk, which gives up on the
                 # agent after a while, would ask the brain too and count one question as two misses). The rules answer now.
                 log.info("open conversation: skipped (the model is slow)")
@@ -277,14 +278,17 @@ class BrainAgent(Agent):
         text, confidence = last_user_message(chat_ctx)
         if not text:
             return
+        started = time.monotonic()
         said = await self.try_chat(text, confidence)
         if said:
+            log.info("timing: the assistant took %.2f s to decide and word the answer (spoken)", time.monotonic() - started)
             yield said
             return
         fields = {"source": "voice", "text": text}
         if confidence is not None:
             fields["sttConfidence"] = round(confidence, 3)
         result = await self.respond(**fields)
+        log.info("timing: the assistant took %.2f s to answer by the store's rules (spoken)", time.monotonic() - started)
         if result and result["reply"]["text"]:
             yield result["reply"]["text"]
 
@@ -308,8 +312,24 @@ async def entrypoint(ctx: JobContext) -> None:
     http = aiohttp.ClientSession()
     ctx.add_shutdown_callback(http.close)
 
+    # The agent is visible in the room as soon as it connects, about a second before it can answer. Anything the kiosk sends in between (a tap, a typed
+    # question) is read now and held until the agent is ready, never dropped.
+    ready = asyncio.Event()
+    inbox: dict = {"fn": None}
+
+    async def early_input(reader: rtc.TextStreamReader, participant_identity: str) -> None:
+        raw = await reader.read_all()
+        await ready.wait()
+        await inbox["fn"](raw)
+
+    ctx.room.register_text_stream_handler(TOPIC_INPUT, lambda r, who: asyncio.create_task(early_input(r, who)))
+    asyncio.create_task(model_layer.warm(http))  # the handshake with the model is paid now, not on the customer's first sentence
+
     brain = Brain(http, session_id, BRAIN_LANGUAGE.get(lang, lang), pack)
-    keyterms = await fetch_keyterms(http, pack)  # the store's own names, so the recogniser expects them
+    # the store's own names (so the recogniser expects them) and the assistant's role: fetched together, not one after the other
+    keyterms, early_role = await asyncio.gather(fetch_keyterms(http, pack), role_mod.fetch(http, pack))
+    if early_role is not None and early_role.kind == "guide":
+        asyncio.create_task(metro_data.get(http))  # the metro dataset is read before the first question, not during it
     log.info("keyterms for the recogniser: %d", len(keyterms))
 
     async def native_script(text):  # noqa: ANN001  (what is SPOKEN only: Latin-letter Hinglish/Thanglish become Hindi/Tamil script for Sarvam)
@@ -334,7 +354,8 @@ async def entrypoint(ctx: JobContext) -> None:
     agent = BrainAgent(ctx.room, brain, lang, mode, http)
     agent.voice_pref = voice_pref
     agent.here = meta.get("here", "central")
-    agent.role = await role_mod.fetch(http, pack)  # at the start of each customer: an edit in the admin reaches the next one
+    agent.role = early_role  # fetched at the start of each customer: an edit in the admin reaches the next one
+    log.info("language model: %s", model_layer.describe())
     log.info("role: %s", f"{agent.role.name} (tools: {', '.join(agent.role.tools) or 'none'}, web {'on' if agent.role.web_enabled else 'off'})" if agent.role else "built-in")
 
     heard_words = {"n": 0}
@@ -361,6 +382,15 @@ async def entrypoint(ctx: JobContext) -> None:
             heard_words["n"] += 1
         asyncio.get_event_loop().create_task(agent.publish(TOPIC_CAPTION, {"text": ev.transcript, "final": ev.is_final}))
 
+    @session.on("metrics_collected")
+    def _metrics(ev) -> None:  # noqa: ANN001  (the stages LiveKit measures for us: how long it waited for the end of the sentence, and the voice's first sound)
+        m = ev.metrics
+        kind = type(m).__name__
+        if kind == "EOUMetrics":
+            log.info("timing: waited %.2f s for the end of the sentence; its text came %.2f s after it", m.end_of_utterance_delay, m.transcription_delay)
+        elif kind == "TTSMetrics" and not getattr(m, "cancelled", False):
+            log.info("timing: the voice's first sound came %.2f s after the text (%.1f s of speech)", m.ttfb, m.audio_duration)
+
     @session.on("agent_state_changed")
     def _state(ev) -> None:  # noqa: ANN001
         asyncio.get_event_loop().create_task(agent.publish(TOPIC_STATUS, {"state": str(ev.new_state)}))
@@ -378,10 +408,10 @@ async def entrypoint(ctx: JobContext) -> None:
             shown = {**agent.last_result, "events": []}
             asyncio.get_event_loop().create_task(agent.publish(TOPIC_TURN, {"result": shown, "spoken": False}))
 
-    async def on_input(reader: rtc.TextStreamReader, participant_identity: str) -> None:
+    async def on_input(raw: str) -> None:
         """Typed text, taps and the kiosk's silence timers arrive here and take the same road as speech."""
         try:
-            data = json.loads(await reader.read_all())
+            data = json.loads(raw)
         except Exception:
             return
         fields = {k: v for k, v in data.items() if k in ("source", "text", "tap", "system", "partial", "sttConfidence")}
@@ -391,14 +421,17 @@ async def entrypoint(ctx: JobContext) -> None:
             elif not auto:
                 brain.lang = BRAIN_LANGUAGE.get(data["lang"], data["lang"])
         said = None
+        started = time.monotonic()
         if fields.get("source") == "typed" and fields.get("text"):
             said = await agent.try_chat(str(fields["text"]), None)  # typed questions get the same guarded treatment
         result = None if said else await agent.respond(**fields)
+        if not fields.get("partial"):
+            log.info("timing: the assistant took %.2f s to answer a %s", time.monotonic() - started, fields.get("source", "typed") + " input")
         reply = said or (result["reply"]["text"] if result else "")
         if reply and not fields.get("partial") and agent.spoken():
             session.say(reply)  # the agent speaks answers to typed and tapped input too
 
-    ctx.room.register_text_stream_handler(TOPIC_INPUT, lambda r, who: asyncio.create_task(on_input(r, who)))
+    inbox["fn"] = on_input
 
     await session.start(agent=agent, room=ctx.room)
     if want_avatar:
@@ -409,6 +442,7 @@ async def entrypoint(ctx: JobContext) -> None:
         # No voice for this language (Deepgram speaks English only, and Gemini's voice is off): the kiosk's browser voice reads
         # the reply, so the agent sends text and stays silent. Without this LiveKit raised "tts_node called but no TTS node is available" on every turn.
         session.output.set_audio_enabled(False)
+    ready.set()  # from here the agent can answer: whatever the kiosk sent while it was getting ready is handled now
 
 
 if __name__ == "__main__":

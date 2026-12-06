@@ -143,6 +143,13 @@ If the keys are missing or the room cannot be joined, the kiosk uses browser spe
 `gemini` and `gemini-3.5-flash-lite`), a model helps only when the rules are unsure. It never states a
 price. This works with or without live voice.
 
+**The model route: OpenRouter.** With `LLM_ROUTER=openrouter` and `OPENROUTER_API_KEY` the live assistant calls the language model through
+[OpenRouter](https://openrouter.ai) instead of Google directly (`services/agent/llm.py`). The lead model is `OPENROUTER_MODEL` (default
+`google/gemini-3.5-flash-lite`), with up to two fallbacks in `OPENROUTER_FALLBACKS`, only providers that keep no data (`OPENROUTER_DATA_COLLECTION`),
+a 3 s limit per call, and a circuit breaker: after three failures in 30 s the assistant stops waiting on the model for 20 s and the store's own lines
+answer. In our benchmark of 63 labelled sentences (`python scripts/bench_models.py`), the lead model chose the right tool 99% of the time, in about
+0.45 s. Web-search answers ("explain OLED") still need Google's own API. Without `LLM_ROUTER` nothing changes.
+
 **Open conversation (on with a Gemini key).** It makes the live conversation natural; the admin's **Settings** can switch **Open
 conversation (Gemini)** off. It needs live voice and a Gemini key in the `LLM_*` settings. The engine still
 answers everything it understands; Gemini answers only the rest (small talk, "what is a metro

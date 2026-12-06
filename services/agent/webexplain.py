@@ -15,6 +15,7 @@ import re
 
 import aiohttp
 
+import llm
 import llm_status
 
 import chat
@@ -67,6 +68,8 @@ def web_safe(text: str) -> tuple[bool, str]:
 
 async def explain(http: aiohttp.ClientSession, topic: str, lang: str, sources: list[str]) -> tuple[str | None, str]:
     """A short, sourced explanation of `topic`, or (None, reason). Never raises."""
+    if llm.router() != "gemini":
+        return None, "needs_google_api"  # web search grounding is a Google feature that OpenRouter does not carry
     key = os.environ.get("LLM_API_KEY", "").strip()
     model = os.environ.get("LLM_MODEL", "").strip()
     if not key or not model:

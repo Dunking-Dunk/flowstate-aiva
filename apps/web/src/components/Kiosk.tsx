@@ -86,6 +86,8 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
   /** Live voice (Tier 1): the customer's room with the voice agent. Idle until the microphone is tapped and the room connects. */
   const live = useMemo(() => new LiveVoice(), []);
   const [liveOn, setLiveOn] = useState(false);
+  /** Between the microphone tap and the agent being ready to listen: the screen says so instead of "Listening", and speech is not lost to it. */
+  const [connecting, setConnecting] = useState(false);
   useEffect(() => {
     liveOnRef.current = liveOn;
     wantMicRef.current = keepListening;
@@ -231,6 +233,20 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
     [lang, live, applyTurn],
   );
 
+  // The voice library (livekit-client) is large and only needed at the first tap: fetch it while the screen is idle, so that tap does not wait for it.
+  const liveKeys = !!health?.keys.livekit;
+  useEffect(() => {
+    if (!liveKeys) return;
+    const warm = () => void import("livekit-client").catch(() => {});
+    const idle = (window as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
+    if (typeof idle === "function") {
+      const id = idle.call(window, warm, { timeout: 3000 });
+      return () => (window as { cancelIdleCallback?: (id: number) => void }).cancelIdleCallback?.(id);
+    }
+    const id = window.setTimeout(warm, 1500);
+    return () => window.clearTimeout(id);
+  }, [liveKeys]);
+
   const autoAvailable = !!(health?.keys.livekit && health?.keys.sarvam);
   useEffect(() => {
     autoLangRef.current = autoLang;
@@ -254,6 +270,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
     stt.abort(); // discard words already heard so they can't reach the next session
     void live.disconnect(); // the next customer gets a new room
     setLiveOn(false);
+    setConnecting(false);
     setFaceStream(null);
     window.clearTimeout(liveWatchdog.current);
     setListening(false);
@@ -360,20 +377,21 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
   /** Try live voice; on any failure fall back to the browser's own speech recognition (Tier 0). */
   const startLive = useCallback(async () => {
     setMicNotice(null);
-    setListening(true);
+    setConnecting(true);
     const want = autoLang ? "auto" : lang;
     const r = await live.connect(sessionId.current, want, liveHandlers);
     if (r.ok) roomLang.current = want;
     if (!r.ok && r.reason === "cancelled") return; // the session was reset, or a newer connect took over: not a failure to recover from
+    setConnecting(false);
     if (r.ok) {
       setLiveOn(true);
+      setListening(true);
       setKeepListening(true);
       noSpeechRuns.current = 0;
       return;
     }
     setLiveOn(false);
     if (r.reason === "mic_denied") {
-      setListening(false);
       setMicBlocked(true);
       return;
     }
@@ -382,6 +400,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
   }, [live, lang, autoLang, liveHandlers, startListening]); // autoLang must be here: without it the connection kept asking for a fixed language
 
   const toggleMic = useCallback(() => {
+    if (connecting) return; // the room is still opening: a second tap must not start another
     if (liveOn) {
       // In a live room the microphone stays open between answers; the button mutes and unmutes it.
       const next = !listening;
@@ -403,7 +422,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
     }
     setKeepListening(true);
     startListening();
-  }, [liveOn, listening, live, health, startLive, startListening, stt, tts]);
+  }, [connecting, liveOn, listening, live, health, startLive, startListening, stt, tts]);
 
   // A fixed language needs its own room (the agent hears in one language per room). In auto mode the agent follows the customer inside
   // one room, so a language it detected does not restart anything.
@@ -534,7 +553,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
     <button
       onClick={toggleMic}
       disabled={micBlocked}
-      aria-label={listening ? t.listening : t.tapToSpeak}
+      aria-label={connecting ? t.connecting : listening ? t.listening : t.tapToSpeak}
       className={`flex shrink-0 items-center justify-center rounded-full bg-gradient-to-b from-blue-500 to-blue-700 shadow-[0_14px_30px_-10px_rgba(37,99,235,0.7)] transition disabled:bg-none disabled:bg-gray-300 disabled:shadow-none ${
         listening ? "ring-8 ring-blue-200" : ""
       } h-[76px] w-[76px] portrait:h-28 portrait:w-28`}
@@ -627,7 +646,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
                     </svg>
                   )}
                 </span>
-                {listening ? t.listening : t.tapToSpeak}
+                {connecting ? t.connecting : listening ? t.listening : t.tapToSpeak}
               </button>
             </div>
             <SuggestionCards samples={samplesFor(pack, lang)} label={t.trySaying} onSay={(s) => sayText(s, "typed")} />

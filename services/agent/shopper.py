@@ -24,7 +24,8 @@ from dataclasses import dataclass
 
 import aiohttp
 
-import llm_status
+import llm
+import llm_status  # noqa: F401
 
 import chat
 import phrasing
@@ -40,12 +41,14 @@ BUDGET_S = 14.0
 CALL_TIMEOUT_S = 8.0  # the lighter Gemini models can take 5 to 7 s under load
 MAX_CHARS = 380
 MAX_SENTENCES = 3
+# The metro guide is spoken at a counter and its details are on the route card: a reply of 11 seconds made the customer wait for all of it.
+METRO_LIMITS = (260, 2)
 
 RULES = """- If the customer asks to see something, call the matching tool instead of describing it: show it, then say a few words about it.
 - If they only chat, ask for a person or staff, or give a phone number, email or name, call no tool.
 - Never state a price, fare, stop count, size or feature from memory: only what the tools returned or the screen shows. Never invent a brand, station, offer, discount or warranty.
 - You never take payment and never say anything is booked, paid, confirmed or free. After a purchase tool the store asks the customer to confirm.
-- After the tool result, say at most two or three short sentences about what is now on screen and at most one question. No lists, no markdown, no emoji.{style}
+- After the tool result, say {length}. At most one question. No lists, no markdown, no emoji.{style}
 
 Tools return {{"ok", "store_says", "screen"}}. store_says is the store's own line; screen has the state, the cards (id, name, price, details), the comparison and the cart."""
 
@@ -227,6 +230,7 @@ class SalesTools:
     def system(self, role: Role, lang: str, style: str) -> str:
         extras = "\n".join(f"{i['id']} | {i['label']} | Rs {int(i['price'])}" for i in self.extras.values()) or "none"
         return SALES_SYSTEM.format(
+            length="at most two or three short sentences about what is now on screen",
             place=role.place or "a television showroom", language=chat.LANGUAGE_NAME.get(lang, "English"), style=style,
             catalog=self.shop.for_model(), extras=extras, details=describe_details(role.details),
         )
@@ -296,6 +300,7 @@ class MetroTools:
         m = self.metro
         stations = "\n".join(f"{sid} | {s['name']} | {', '.join(s['lines'])}" for sid, s in m.stations.items())
         return METRO_SYSTEM.format(
+            length="ONE or TWO short sentences, about 25 words in all: the headline only (where to go, how far, the fare). The screen shows the details, and a long answer keeps the customer waiting",
             place=role.place or "a Chennai Metro ticket counter", here_name=m.stations.get(self.here, {}).get("name", "Chennai Central"),
             language=chat.LANGUAGE_NAME.get(lang, "English"), style=style, stations=stations, places=m.catalog_for_model(),
         )
@@ -382,14 +387,15 @@ _CLAIMS = re.compile(
 )
 
 
-def reply_ok(text: str, facts: str, names: set[str], lang: str) -> tuple[bool, str]:
+def reply_ok(text: str, facts: str, names: set[str], lang: str, limits: tuple[int, int] | None = None) -> tuple[bool, str]:
     """May the model's words be spoken? Numbers only from `facts`, names only the store's, no claim the store did not make, short, one question."""
     x = (text or "").strip()
     if not x:
         return False, "empty"
-    if len(x) > MAX_CHARS:
+    max_chars, max_sentences = limits or (MAX_CHARS, MAX_SENTENCES)
+    if len(x) > max_chars:
         return False, "too_long"
-    if len([s for s in phrasing._SENTENCE_END.split(x) if s.strip()]) > MAX_SENTENCES:
+    if len([s for s in phrasing._SENTENCE_END.split(x) if s.strip()]) > max_sentences:
         return False, "too_many_sentences"
     if phrasing._MARKUP.search(x) or "\n" in x or re.search(r"https?://|www\.", x):
         return False, "markup"
@@ -428,20 +434,11 @@ class Led:
 
 
 async def _gemini(http: aiohttp.ClientSession, body: dict, timeout: float) -> dict | None:
-    key = os.environ.get("LLM_API_KEY", "").strip()
-    model = os.environ.get("LLM_MODEL", "").strip()
-    if not key or not model:
-        return None
-    try:
-        async with http.post(chat.GEMINI_URL.format(model=model), json=body, headers={"x-goog-api-key": key}, timeout=aiohttp.ClientTimeout(total=timeout)) as r:
-            if r.status != 200:
-                llm_status.note(r.status)
-                log.info("shopper: model answered %s", r.status)  # the body is never logged: it may echo the request
-                return None
-            return await r.json()
-    except Exception as e:  # noqa: BLE001 - timeout, network, a reply of the wrong shape
-        log.info("shopper: %s", type(e).__name__)
-        return None
+    """One model call (Gemini directly, or through OpenRouter: see llm.py). None on any failure, and the reason is logged without what was said."""
+    data, why = await llm.generate(http, body, timeout)
+    if data is None and why != "no_key":
+        log.info("shopper: %s", why)
+    return data
 
 
 async def run_tools(
@@ -478,7 +475,7 @@ async def run_tools(
     seen = [json.dumps(first["screen_now"], ensure_ascii=False), text, question]  # the facts the model may quote numbers from
     calls = 0
     while True:
-        left = BUDGET_S - (time.monotonic() - started)
+        left = llm.budget(BUDGET_S) - (time.monotonic() - started)
         if left < 1.5:
             break
         body = {
@@ -496,10 +493,11 @@ async def run_tools(
             return _finish(last, result, route, "model_failed")
         asked = [p["functionCall"] for p in parts if "functionCall" in p]
         if not asked:
-            said = _trim("".join(p.get("text", "") for p in parts).strip())
+            limits = METRO_LIMITS if isinstance(tools, MetroTools) else None
+            said = _trim("".join(p.get("text", "") for p in parts).strip(), limits)
             if last is None and last_result is None:
                 return None  # no tool and no screen yet: the rules greet and start the conversation
-            ok, why = reply_ok(said, " ".join(seen) + " " + tools.facts_for(said), tools.names(), base)
+            ok, why = reply_ok(said, " ".join(seen) + " " + tools.facts_for(said), tools.names(), base, limits)
             if last is None:
                 # nothing to change on screen: a plain answer to a question about it (advice, small talk), under the same guard
                 return Led(_with_reply(result, said), said, True, "ok", None) if ok else None
@@ -530,12 +528,13 @@ async def run_tools(
     return _finish(last, result, route, "out_of_time")
 
 
-def _trim(text: str) -> str:
+def _trim(text: str, limits: tuple[int, int] | None = None) -> str:
     """A model that runs on is cut after its third sentence, at a sentence end (never mid-sentence), so a good answer is not lost for being long."""
     parts = [s for s in phrasing._SENTENCE_END.split(text.strip()) if s.strip()]
     kept: list[str] = []
-    for s in parts[:MAX_SENTENCES]:
-        if len(" ".join([*kept, s])) > MAX_CHARS:
+    max_chars, max_sentences = limits or (MAX_CHARS, MAX_SENTENCES)
+    for s in parts[:max_sentences]:
+        if len(" ".join([*kept, s])) > max_chars:
             break
         kept.append(s)
     return " ".join(kept) if kept else text.strip()

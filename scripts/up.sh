@@ -21,22 +21,26 @@ for k in LIVEKIT_URL LIVEKIT_API_KEY LIVEKIT_API_SECRET; do has "$k" || livekit_
 sarvam=""; { has SARVAM_API_KEY || has SARVAM_KEY; } && sarvam=1
 deepgram=""; has DEEPGRAM_API_KEY && deepgram=1
 llm=""; has LLM_PROVIDER && has LLM_API_KEY && has LLM_MODEL && llm=$(value LLM_PROVIDER | tr 'A-Z' 'a-z')
+openrouter=""; [ "$(value LLM_ROUTER | tr 'A-Z' 'a-z')" = "openrouter" ] && has OPENROUTER_API_KEY && openrouter=1
 
 printf '\nKeys (from .env and the shell):\n'
 if [ -z "$livekit_missing" ]; then say LiveKit "set"; else say LiveKit "key not set:$livekit_missing"; fi
 if [ -n "$sarvam" ]; then say Sarvam "set"
 elif [ -n "$deepgram" ]; then say Sarvam "not set (Deepgram is used instead; no Hindi or Tamil voice)"
 else say Sarvam "key not set: SARVAM_API_KEY"; fi
-case "$llm" in
-  gemini | google) say Gemini "set" ;;
-  *) say Gemini "key not set: LLM_PROVIDER=gemini, LLM_API_KEY, LLM_MODEL" ;;
-esac
+if [ -n "$openrouter" ]; then say OpenRouter "set (the language model, with fallbacks)"
+else
+  case "$llm" in
+    gemini | google) say Gemini "set" ;;
+    *) say Gemini "key not set: LLM_PROVIDER=gemini, LLM_API_KEY, LLM_MODEL (or LLM_ROUTER=openrouter and OPENROUTER_API_KEY)" ;;
+  esac
+fi
 if [ -n "$deepgram" ]; then say Deepgram "set"
 elif [ -n "$sarvam" ]; then say Deepgram "not needed (Sarvam covers speech)"
 else say Deepgram "not set (an alternative to Sarvam)"; fi
 
 tier=0
-[ -z "$livekit_missing" ] && [ -n "$sarvam$deepgram" ] && { [ "$llm" = "gemini" ] || [ "$llm" = "google" ]; } && tier=1
+[ -z "$livekit_missing" ] && [ -n "$sarvam$deepgram" ] && { [ "$llm" = "gemini" ] || [ "$llm" = "google" ] || [ -n "$openrouter" ]; } && tier=1
 
 if [ "$tier" = 1 ]; then
   printf '\nTier 1: starting the app and the live voice agent.\n\n'

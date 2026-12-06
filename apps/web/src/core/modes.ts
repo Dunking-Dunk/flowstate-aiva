@@ -133,7 +133,10 @@ function status(mode: Toggle, complete: boolean, partial: boolean, runs: boolean
   return runs ? "ok" : "unavailable";
 }
 
-const isGemini = (env: Env) => hasAll(env, "llm") && ["gemini", "google"].includes((env.LLM_PROVIDER ?? "").trim().toLowerCase());
+/** The agent calls the language model through OpenRouter (services/agent/llm.py) when LLM_ROUTER=openrouter and its key is set. */
+const viaOpenRouter = (env: Env) => (env.LLM_ROUTER ?? "").trim().toLowerCase() === "openrouter" && isSet(env, "OPENROUTER_API_KEY");
+/** A language model for the live conversation: Gemini directly, or any model through OpenRouter. */
+const isGemini = (env: Env) => viaOpenRouter(env) || (hasAll(env, "llm") && ["gemini", "google"].includes((env.LLM_PROVIDER ?? "").trim().toLowerCase()));
 const unset = (env: Env, group: keyof typeof KEYS) => KEYS[group].filter((k) => !isSet(env, k)).join(", ");
 
 /** Everything Tier 1 needs: LiveKit, a speech provider and a Gemini key. */
@@ -158,14 +161,16 @@ export function keyReport(env: Env, speech: { hearing: string; voice: string } |
         ? key("sarvam", "Sarvam", "optional", "Deepgram is used instead: no Hindi or Tamil voice and no Auto language. Add SARVAM_API_KEY for those.")
         : key("sarvam", "Sarvam", "missing", "Needed for live voice. Add SARVAM_API_KEY (or SARVAM_KEY)."),
     gemini
-      ? key("gemini", "Gemini", "set", "Makes the live conversation natural, and helps understand sentences.")
+      ? viaOpenRouter(env)
+        ? key("gemini", "OpenRouter", "set", "The language model for the live conversation, with fallback models.")
+        : key("gemini", "Gemini", "set", "Makes the live conversation natural, and helps understand sentences.")
       : key(
           "gemini",
           "Gemini",
           "missing",
           hasAll(env, "llm")
-            ? "Another language model is set. Live voice needs LLM_PROVIDER=gemini."
-            : `Needed for live voice: without it the assistant answers by rules only, and the Chennai Metro guide depends on it. Not set: ${unset(env, "llm")} (provider gemini).`,
+            ? "Another language model is set. Live voice needs LLM_PROVIDER=gemini, or an OpenRouter key (LLM_ROUTER=openrouter and OPENROUTER_API_KEY)."
+            : `Needed for live voice: without it the assistant answers by rules only, and the Chennai Metro guide depends on it. Not set: ${unset(env, "llm")} (provider gemini), or use OpenRouter: LLM_ROUTER=openrouter and OPENROUTER_API_KEY.`,
         ),
     dg
       ? key("deepgram", "Deepgram", "set", sv ? "Backup for Sarvam, or your choice in Speech providers." : "Hears the customer; speaks English only.")
@@ -218,7 +223,7 @@ export function resolveModes(env: Env, config: AppConfig, runtime: Runtime = RUN
   // The talking face from the agent needs no key, only the live agent and the switch (off until someone turns it on).
   const video = toggle(config, "avatar.video") === true && live;
   const character = toggle(config, "avatar.character") !== false; // on unless someone switches it off: no key, no server, no GPU
-  const chat = status(toggle(config, "agent.gemini"), geminiKey, hasAny(env, "llm"), live && runtime.agentReachable);
+  const chat = status(toggle(config, "agent.gemini"), geminiKey, hasAny(env, "llm") || isSet(env, "OPENROUTER_API_KEY"), live && runtime.agentReachable);
   const nlu = status(toggle(config, "nlu.llm"), hasAll(env, "llm"), hasAny(env, "llm"), runtime.llmWired);
   // The vendor avatar rides on the live voice session, so it cannot run without it.
   const avatar = status(
