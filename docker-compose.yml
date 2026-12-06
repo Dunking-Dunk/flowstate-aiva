@@ -83,6 +83,28 @@ services:
       AVATAR_RENDERER_URL: ${AVATAR_RENDERER_URL:-}
     restart: unless-stopped
 
+  # A plain Postgres for the data plan (docs/PRODUCT-PLAN.md, part C). Nothing in the app uses it yet. Opt-in, so a normal `docker compose up` is unchanged:
+  #   docker compose --profile db up -d db        (or: make db)      then: make psql
+  # The data lives in the `pgdata` volume and survives a restart; `docker compose down -v` deletes it. Reachable from this computer only (127.0.0.1).
+  # From the other containers: postgres://aiva:<password>@db:5432/aiva. The default password is for local work only: set POSTGRES_PASSWORD in .env anywhere else.
+  db:
+    profiles: ["db"]
+    image: postgres:16-alpine
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-aiva}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-aiva_local_only}
+      POSTGRES_DB: ${POSTGRES_DB:-aiva}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
   # Part 4 step two (needs an NVIDIA GPU, about 12 GB of disk; see services/avatar/README.md): the photoreal face renderer.
   #   docker compose --profile avatar up --build avatar
   avatar:
@@ -106,3 +128,4 @@ services:
 
 volumes:
   avatar-cache:
+  pgdata:
