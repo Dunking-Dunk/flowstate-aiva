@@ -71,6 +71,21 @@ export default function KiosksConsole({ shopId, shopName, kiosks, kinds, vertica
     return <Badge tone="soft">{k.lastSeenAt ? `Seen ${when(new Date(k.lastSeenAt).getTime())}` : "Paired, not seen yet"}</Badge>;
   };
 
+  /** The buttons of one counter: ask for a code, remove it (each asks once more before it does anything). */
+  const actions = (k: KioskView) =>
+    asking?.id === k.id ? (
+      <span className="inline-flex flex-wrap items-center gap-2">
+        {asking.what === "code" ? "Sign the device out and make a new code?" : "Remove this counter?"}
+        <button type="button" disabled={busy} onClick={() => void (asking.what === "code" ? newCode(k) : remove(k))} className="rounded-lg bg-[#111111] px-3 py-1.5 font-semibold text-white">Yes</button>
+        <button type="button" onClick={() => setAsking(null)} className="font-semibold underline">No</button>
+      </span>
+    ) : (
+      <>
+        <button type="button" disabled={busy} onClick={() => (k.paired ? setAsking({ id: k.id, what: "code" }) : void newCode(k))} className="mr-3 font-semibold underline">{k.paired ? "New code" : "Show a code"}</button>
+        <button type="button" disabled={busy} onClick={() => setAsking({ id: k.id, what: "remove" })} className="font-semibold text-[#5B6270] underline">Remove</button>
+      </>
+    );
+
   return (
     <div className="flex flex-col gap-4">
       <form onSubmit={add} className="flex flex-wrap items-end gap-3 rounded-[18px] border-[1.5px] border-[#D5D8DE] bg-white p-5">
@@ -102,7 +117,25 @@ export default function KiosksConsole({ shopId, shopName, kiosks, kinds, vertica
 
       <Notice note={note} />
 
-      <div className="overflow-x-auto rounded-[18px] border-[1.5px] border-[#D5D8DE] bg-white">
+      {/* On a phone each counter is a card, so its state and buttons are never off to the side. */}
+      <ul className="flex flex-col gap-3 md:hidden">
+        {kiosks.length === 0 && <li className="rounded-[18px] border-[1.5px] border-[#D5D8DE] bg-white px-4 py-8 text-center text-[#5B6270]">No counters yet. Add one above and enter its code on the device.</li>}
+        {kiosks.map((k) => (
+          <li key={k.id} className="rounded-[18px] border-[1.5px] border-[#D5D8DE] bg-white p-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <span className="font-semibold">{k.name}</span>
+                <span className="block font-mono text-xs text-[#5B6270]">{k.id}</span>
+              </div>
+              {state(k)}
+            </div>
+            <p className="mt-2 text-sm text-[#5B6270]">Runs: {kindName(k.pack)}</p>
+            <div className="mt-3">{actions(k)}</div>
+          </li>
+        ))}
+      </ul>
+
+      <div className="hidden overflow-x-auto rounded-[18px] border-[1.5px] border-[#D5D8DE] bg-white md:block">
         <table className="w-full min-w-[640px] border-collapse text-left text-[15px]">
           <thead>
             <tr className="text-[#5B6270]">
@@ -118,20 +151,7 @@ export default function KiosksConsole({ shopId, shopName, kiosks, kinds, vertica
                 <td className="border-b border-[#E4E6EB] px-4 py-3"><span className="font-semibold">{k.name}</span><span className="block font-mono text-xs text-[#5B6270]">{k.id}</span></td>
                 <td className="border-b border-[#E4E6EB] px-4 py-3">{kindName(k.pack)}</td>
                 <td className="border-b border-[#E4E6EB] px-4 py-3">{state(k)}</td>
-                <td className="whitespace-nowrap border-b border-[#E4E6EB] px-4 py-3 text-right">
-                  {asking?.id === k.id ? (
-                    <span className="inline-flex items-center gap-2">
-                      {asking.what === "code" ? "Sign the device out and make a new code?" : "Remove this counter?"}
-                      <button type="button" disabled={busy} onClick={() => void (asking.what === "code" ? newCode(k) : remove(k))} className="rounded-lg bg-[#111111] px-3 py-1.5 font-semibold text-white">Yes</button>
-                      <button type="button" onClick={() => setAsking(null)} className="font-semibold underline">No</button>
-                    </span>
-                  ) : (
-                    <>
-                      <button type="button" disabled={busy} onClick={() => (k.paired ? setAsking({ id: k.id, what: "code" }) : void newCode(k))} className="mr-3 font-semibold underline">{k.paired ? "New code" : "Show a code"}</button>
-                      <button type="button" disabled={busy} onClick={() => setAsking({ id: k.id, what: "remove" })} className="font-semibold text-[#5B6270] underline">Remove</button>
-                    </>
-                  )}
-                </td>
+                <td className="whitespace-nowrap border-b border-[#E4E6EB] px-4 py-3 text-right">{actions(k)}</td>
               </tr>
             ))}
           </tbody>

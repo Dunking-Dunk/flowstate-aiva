@@ -91,7 +91,7 @@ export default async function SettingsPage() {
 
   return (
     <>
-      <PageHeader title="Settings" subtitle="How the kiosk listens, how long it waits, which languages it offers, and what is switched on. A change reaches the next customer; nobody mid-conversation is interrupted." />
+      <PageHeader scope="platform" title="Settings" subtitle="How the kiosk listens, how long it waits, which languages it offers, and what is switched on. A change reaches the next customer; nobody mid-conversation is interrupted." />
 
       {llmLimitedAt() !== undefined && (
         <p role="alert" className="mb-5 rounded-[14px] border border-[#111111] bg-[#F4F5F7] p-4 font-medium">

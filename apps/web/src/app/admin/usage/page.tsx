@@ -17,7 +17,7 @@ export default async function UsagePage() {
   const month = rows[2].usage!;
   return (
     <>
-      <PageHeader title="Usage and cost" subtitle="What this shop used, and an estimate of what that costs to run." />
+      <PageHeader scope="shop" title="Usage and cost" subtitle="What this shop used, and an estimate of what that costs to run." />
       <div className="mb-5 grid gap-3 sm:grid-cols-3">
         <Tile label="Chats, 30 days" value={String(month.conversations)} note={`${month.turns} turns`} />
         <Tile label="Orders paid, 30 days" value={String(month.orders)} note={`${inr(month.paidTotal)} taken`} />

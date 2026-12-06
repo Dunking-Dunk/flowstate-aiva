@@ -65,7 +65,30 @@ export default function ShopsConsole({ shops, kinds, tags }: { shops: FleetRow[]
       <Notice note={note} />
       {wizard && <NewShopWizard kinds={kinds} onDone={() => router.refresh()} onOpen={(id) => void openShop(id)} />}
 
-      <div className="overflow-x-auto rounded-[18px] border-[1.5px] border-[#D5D8DE] bg-white">
+      {/* On a phone each shop is a card, so Open and Switch off are never off to the side. */}
+      <ul className="flex flex-col gap-3 md:hidden">
+        {shown.length === 0 && <li className="rounded-[18px] border-[1.5px] border-[#D5D8DE] bg-white px-4 py-8 text-center text-[#5B6270]">No shops here yet.</li>}
+        {shown.map((s) => (
+          <li key={s.id} className={`rounded-[18px] border-[1.5px] border-[#D5D8DE] bg-white p-4 ${s.status === "suspended" ? "opacity-60" : ""}`}>
+            <span className="font-semibold">{s.name}</span>
+            <span className="block font-mono text-xs text-[#5B6270]">{s.id} · {kinds.find((k) => k.id === s.vertical)?.name ?? s.vertical}</span>
+            <span className="mt-1 flex flex-wrap gap-1">
+              {s.status === "suspended" && <Badge tone="dark">Switched off</Badge>}
+              {s.templateUpdate && <Badge tone="blue">Menu update waiting</Badge>}
+              {s.tags.map((t) => <Badge key={t} tone="soft">{t}</Badge>)}
+            </span>
+            <p className="mt-2 text-sm text-[#5B6270]">
+              {s.kiosks === 0 ? "No counters yet" : `${s.online} of ${s.kiosks} ${s.kiosks === 1 ? "counter" : "counters"} online`} · {s.conversations30d} {s.conversations30d === 1 ? "chat" : "chats"} in 30 days ({s.conversationsToday} today) · {inr(Math.round(s.cost30d))}
+            </p>
+            <div className="mt-3 flex gap-4">
+              <button type="button" disabled={busy === s.id} onClick={() => void openShop(s.id)} className={look.link}>Open</button>
+              <button type="button" disabled={busy === s.id} onClick={() => void setStatus(s, s.status === "active" ? "suspended" : "active")} className={`${look.link} text-[#5B6270]`}>{s.status === "active" ? "Switch off" : "Switch on"}</button>
+            </div>
+          </li>
+        ))}
+      </ul>
+
+      <div className="hidden overflow-x-auto rounded-[18px] border-[1.5px] border-[#D5D8DE] bg-white md:block">
         <table className="w-full min-w-[820px] border-collapse text-left text-[15px]">
           <thead>
             <tr className="text-[#5B6270]">

@@ -30,7 +30,7 @@ export default async function ShopsPage() {
   const tags = [...new Set(data.shops.flatMap((s) => s.tags))].sort();
   return (
     <>
-      <PageHeader title="All shops" subtitle="Every shop at a glance. Open one to see what its manager sees, or change many at once." />
+      <PageHeader scope="platform" title="All shops" subtitle="Every shop at a glance. Open one to see what its manager sees, or change many at once." />
       <div className="mb-5 grid gap-3 sm:grid-cols-3">
         <Card title="Shops">
           <p className="text-3xl font-bold">{data.totals.shops}</p>
@@ -42,7 +42,7 @@ export default async function ShopsPage() {
         </Card>
         <Card title="Estimated cost, 30 days">
           <p className="text-3xl font-bold">₹{Math.round(data.totals.cost30d).toLocaleString("en-IN")}</p>
-          <p className="mt-1 text-sm text-[#5B6270]">{data.totals.conversations30d} chats</p>
+          <p className="mt-1 text-sm text-[#5B6270]">{data.totals.conversations30d} {data.totals.conversations30d === 1 ? "chat" : "chats"}</p>
         </Card>
       </div>
       <ShopsConsole shops={data.shops} kinds={kinds} tags={tags} />

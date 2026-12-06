@@ -1,0 +1,51 @@
+{
+  "note": "One add-on, never repeated, chosen by what the customer picked. Each item must exist in the catalog: its label and price come from there, never from this file.",
+  "offers": [
+    {
+      "item": "addon_mount",
+      "perUnit": false,
+      "when": {
+        "chosen": [
+          "tv-aura-32",
+          "tv-aura-43",
+          "tv-kiran-50",
+          "tv-nova-55",
+          "tv-nova-65"
+        ]
+      }
+    },
+    {
+      "item": "addon_jar",
+      "perUnit": false,
+      "when": {
+        "chosen": [
+          "mixer-zest-500",
+          "mixer-zest-750",
+          "mixer-orbit-juicer",
+          "mixer-orbit-1000"
+        ]
+      }
+    },
+    {
+      "item": "addon_warranty",
+      "perUnit": false,
+      "when": {
+        "chosen": [
+          "fridge-zest-190",
+          "fridge-zest-260",
+          "fridge-orbit-300",
+          "fridge-hearth-340",
+          "fridge-orbit-450",
+          "wash-zest-65",
+          "wash-zest-80",
+          "wash-orbit-70",
+          "wash-orbit-90",
+          "ac-zest-1",
+          "ac-zest-15",
+          "ac-orbit-15",
+          "ac-orbit-2"
+        ]
+      }
+    }
+  ]
+}

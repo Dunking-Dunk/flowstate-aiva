@@ -1,0 +1,181 @@
+{
+  "pack": "home-appliances",
+  "slots": {
+    "category": {
+      "type": "choice",
+      "chip": {
+        "label": {
+          "en": "Kind",
+          "hi": "क्या",
+          "hinglish": "Kya",
+          "ta": "எது",
+          "thanglish": "Edhu"
+        }
+      },
+      "values": [
+        {
+          "id": "tv",
+          "label": "TV",
+          "names": {
+            "hi": "टीवी",
+            "hinglish": "TV",
+            "ta": "டிவி",
+            "thanglish": "TV"
+          },
+          "aliases": [
+            "tv",
+            "tvs",
+            "television",
+            "televisions",
+            "smart tv",
+            "led tv",
+            "टीवी",
+            "टेलीविज़न",
+            "टेलीविजन",
+            "டிவி",
+            "டீவி",
+            "தொலைக்காட்சி",
+            "ஸ்மார்ட் டிவி"
+          ]
+        },
+        {
+          "id": "mixer",
+          "label": "Mixer grinder",
+          "names": {
+            "hi": "मिक्सर ग्राइंडर",
+            "hinglish": "Mixer grinder",
+            "ta": "மிக்ஸி",
+            "thanglish": "Mixie"
+          },
+          "aliases": [
+            "mixer",
+            "mixers",
+            "mixie",
+            "mixi",
+            "mixy",
+            "grinder",
+            "grinders",
+            "mixer grinder",
+            "juicer",
+            "juicer mixer",
+            "wet grinder",
+            "मिक्सर",
+            "मिक्सी",
+            "ग्राइंडर",
+            "मिक्सर ग्राइंडर",
+            "மிக்ஸி",
+            "மிக்சி",
+            "கிரைண்டர்",
+            "ஜூசர்"
+          ]
+        },
+        {
+          "id": "fridge",
+          "label": "Refrigerator",
+          "names": {
+            "hi": "फ्रिज",
+            "hinglish": "Fridge",
+            "ta": "ஃப்ரிட்ஜ்",
+            "thanglish": "Fridge"
+          },
+          "aliases": [
+            "fridge",
+            "fridges",
+            "refrigerator",
+            "refrigerators",
+            "freezer",
+            "double door",
+            "single door",
+            "side by side",
+            "फ्रिज",
+            "रेफ्रिजरेटर",
+            "फ्रीज",
+            "ஃப்ரிட்ஜ்",
+            "பிரிட்ஜ்",
+            "ப்ரிட்ஜ்",
+            "குளிர்சாதனப் பெட்டி",
+            "ரெஃப்ரிஜிரேட்டர்"
+          ]
+        },
+        {
+          "id": "washing-machine",
+          "label": "Washing machine",
+          "names": {
+            "hi": "वॉशिंग मशीन",
+            "hinglish": "Washing machine",
+            "ta": "வாஷிங் மெஷின்",
+            "thanglish": "Washing machine"
+          },
+          "aliases": [
+            "washing machine",
+            "washing machines",
+            "washer",
+            "washers",
+            "top load",
+            "front load",
+            "laundry",
+            "वॉशिंग मशीन",
+            "वाशिंग मशीन",
+            "वॉशर",
+            "कपड़े धोने की मशीन",
+            "வாஷிங் மெஷின்",
+            "வாஷிங் மிஷின்",
+            "துணி துவைக்கும் இயந்திரம்"
+          ]
+        },
+        {
+          "id": "ac",
+          "label": "Air conditioner",
+          "names": {
+            "hi": "एसी",
+            "hinglish": "AC",
+            "ta": "ஏசி",
+            "thanglish": "AC"
+          },
+          "aliases": [
+            "ac",
+            "acs",
+            "a c",
+            "air conditioner",
+            "air conditioners",
+            "air conditioning",
+            "split ac",
+            "inverter ac",
+            "cooler",
+            "एसी",
+            "ए सी",
+            "एयर कंडीशनर",
+            "ஏசி",
+            "ஏ சி",
+            "ஏர் கண்டிஷனர்"
+          ]
+        }
+      ]
+    },
+    "budget": {
+      "type": "money",
+      "min": 1000,
+      "options": [
+        10000,
+        30000,
+        60000
+      ],
+      "chip": {
+        "label": {
+          "en": "Budget",
+          "hi": "बजट",
+          "hinglish": "Budget",
+          "ta": "பட்ஜெட்",
+          "thanglish": "Budget"
+        },
+        "format": {
+          "en": "up to ₹{value}",
+          "hi": "₹{value} तक",
+          "hinglish": "₹{value} tak",
+          "ta": "₹{value} வரை",
+          "thanglish": "₹{value} varai"
+        }
+      }
+    }
+  }
+}

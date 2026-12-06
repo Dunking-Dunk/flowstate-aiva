@@ -46,7 +46,7 @@ type Health = {
 };
 
 /** What the store has chosen in the admin (GET /api/config). Read at load and for every new customer. */
-type KioskConfig = SetupConfig & { activePack: string; shopName?: string; languages: LangCode[]; handsFree?: boolean; faceStill?: boolean; avatar?: "photoreal" | "character" | "drawn"; thresholds: { repromptMs: number; resetMs: number } };
+type KioskConfig = SetupConfig & { activePack: string; shopName?: string; demo?: boolean; languages: LangCode[]; handsFree?: boolean; faceStill?: boolean; avatar?: "photoreal" | "character" | "drawn"; thresholds: { repromptMs: number; resetMs: number } };
 const DEFAULT_LANGUAGES: LangCode[] = ["en", "hi", "hinglish"];
 
 const newSessionId = () => `s_${Math.random().toString(36).slice(2, 10)}`;
@@ -77,6 +77,8 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
   const [stubMode, setStubMode] = useState(false);
   const [micNotice, setMicNotice] = useState<"noSpeech" | "network" | null>(null);
   const [cfg, setCfg] = useState<KioskConfig | null>(null);
+  /** The first answer from /api/config has come (or failed): until then the screen shows nothing that belongs to one shop, so a paired counter never flashes the demo. */
+  const [configTried, setConfigTried] = useState(false);
   /** Hands-free: after the customer taps the microphone once, it listens again by itself after every answer. */
   const [keepListening, setKeepListening] = useState(false);
   const liveOnRef = useRef(false);
@@ -132,7 +134,8 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
         if (!engineMode().stub) setPack(c.activePack); // the brain sells the configured pack, so the screen must show it
         setLang((l) => (c.languages.includes(l) ? l : (c.languages[0] ?? "en")));
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => setConfigTried(true));
   }, []);
 
   useEffect(() => {
@@ -521,11 +524,13 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
         </span>
         <div className="flex flex-col leading-tight">
           <span className="text-[22px] font-bold tracking-wide portrait:text-[30px]">AIVA</span>
-          <span className="text-[15px] text-slate-500 portrait:text-xl">{cfg?.shopName ?? (pack === "chennai-metro" ? "Chennai Metro" : pack === "ticketing" ? "Demo City Metro" : pack === "tv-retail" ? "Demo Electronics" : pack.replace(/-/g, " ").replace(/^./, (c) => c.toUpperCase()))}</span>
+          <span className="text-[15px] text-slate-500 portrait:text-xl">{cfg?.shopName ?? (!configTried ? "" : pack === "chennai-metro" ? "Chennai Metro" : pack === "ticketing" ? "Demo City Metro" : pack === "tv-retail" ? "Demo Electronics" : pack.replace(/-/g, " ").replace(/^./, (c) => c.toUpperCase()))}</span>
         </div>
-        <span className="ml-1 rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-amber-800 portrait:text-sm">
-          {t.demoData}
-        </span>
+        {configTried && cfg?.demo !== false && (
+          <span className="ml-1 rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-amber-800 portrait:text-sm">
+            {t.demoData}
+          </span>
+        )}
         {stubMode && (
           <span className="rounded-md bg-neutral-900 px-2 py-1 text-xs font-semibold uppercase tracking-wider text-white portrait:text-sm">
             {t.stubBadge}
@@ -655,7 +660,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
                 {connecting ? t.connecting : listening ? t.listening : t.tapToSpeak}
               </button>
             </div>
-            <SuggestionCards samples={samplesFor(pack, lang)} label={t.trySaying} onSay={(s) => sayText(s, "typed")} />
+            <SuggestionCards samples={configTried ? samplesFor(pack, lang) : []} label={t.trySaying} onSay={(s) => sayText(s, "typed")} />
             {typeBox}
           </main>
         </div>
@@ -697,7 +702,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
       </div>
     );
   else if (v.cards.length === 0 && state === "DISCOVER")
-    screen = <PromptScreen view={v} t={t} text={result?.reply.text ?? ""} samples={samplesFor(pack, lang)} onTap={onTap} onSay={(s) => sayText(s, "typed")} />;
+    screen = <PromptScreen view={v} t={t} text={result?.reply.text ?? ""} samples={configTried ? samplesFor(pack, lang) : []} onTap={onTap} onSay={(s) => sayText(s, "typed")} />;
   else screen = <BrowseScreen view={v} t={t} onTap={onTap} />;
 
   return (

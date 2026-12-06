@@ -1,0 +1,381 @@
+{
+  "pack": "home-appliances",
+  "demo": true,
+  "note": "All brands, models, specifications and prices are invented as a starting point. The shop replaces them with its own range.",
+  "currency": "INR",
+  "items": [
+    {
+      "id": "tv-aura-32",
+      "label": "Aura 32 LED TV",
+      "price": 13990,
+      "attrs": {
+        "kind": "appliance",
+        "category": "tv",
+        "brand": "Aura",
+        "summary": "32 inch LED · Google TV",
+        "warranty_years": 1,
+        "stock": true,
+        "size": 32,
+        "panel": "LED",
+        "hz": 60,
+        "os": "Google TV"
+      }
+    },
+    {
+      "id": "tv-aura-43",
+      "label": "Aura 43 LED TV",
+      "price": 28000,
+      "attrs": {
+        "kind": "appliance",
+        "category": "tv",
+        "brand": "Aura",
+        "summary": "43 inch LED · Google TV",
+        "warranty_years": 1,
+        "stock": true,
+        "size": 43,
+        "panel": "LED",
+        "hz": 60,
+        "os": "Google TV"
+      }
+    },
+    {
+      "id": "tv-kiran-50",
+      "label": "Kiran 50 LED TV",
+      "price": 36990,
+      "attrs": {
+        "kind": "appliance",
+        "category": "tv",
+        "brand": "Kiran",
+        "summary": "50 inch LED · 4K",
+        "warranty_years": 2,
+        "stock": true,
+        "size": 50,
+        "panel": "LED",
+        "hz": 60,
+        "os": "Google TV"
+      }
+    },
+    {
+      "id": "tv-nova-55",
+      "label": "Nova 55 QLED TV",
+      "price": 49500,
+      "attrs": {
+        "kind": "appliance",
+        "category": "tv",
+        "brand": "Nova",
+        "summary": "55 inch QLED · 120 Hz",
+        "warranty_years": 2,
+        "stock": true,
+        "size": 55,
+        "panel": "QLED",
+        "hz": 120,
+        "os": "Google TV"
+      }
+    },
+    {
+      "id": "tv-nova-65",
+      "label": "Nova 65 OLED TV",
+      "price": 98000,
+      "attrs": {
+        "kind": "appliance",
+        "category": "tv",
+        "brand": "Nova",
+        "summary": "65 inch OLED · 120 Hz",
+        "warranty_years": 2,
+        "stock": true,
+        "size": 65,
+        "panel": "OLED",
+        "hz": 120,
+        "os": "Google TV"
+      }
+    },
+    {
+      "id": "mixer-zest-500",
+      "label": "Zest 500 W mixer grinder",
+      "price": 3490,
+      "attrs": {
+        "kind": "appliance",
+        "category": "mixer",
+        "brand": "Zest",
+        "summary": "500 W · 3 jars",
+        "warranty_years": 1,
+        "stock": true,
+        "watts": 500,
+        "jars": 3
+      }
+    },
+    {
+      "id": "mixer-zest-750",
+      "label": "Zest 750 W mixer grinder",
+      "price": 4990,
+      "attrs": {
+        "kind": "appliance",
+        "category": "mixer",
+        "brand": "Zest",
+        "summary": "750 W · 3 jars",
+        "warranty_years": 2,
+        "stock": true,
+        "watts": 750,
+        "jars": 3
+      }
+    },
+    {
+      "id": "mixer-orbit-juicer",
+      "label": "Orbit juicer mixer grinder",
+      "price": 5990,
+      "attrs": {
+        "kind": "appliance",
+        "category": "mixer",
+        "brand": "Orbit",
+        "summary": "750 W · 4 jars with juicer",
+        "warranty_years": 2,
+        "stock": true,
+        "watts": 750,
+        "jars": 4
+      }
+    },
+    {
+      "id": "mixer-orbit-1000",
+      "label": "Orbit 1000 W mixer grinder",
+      "price": 6990,
+      "attrs": {
+        "kind": "appliance",
+        "category": "mixer",
+        "brand": "Orbit",
+        "summary": "1000 W · 4 jars",
+        "warranty_years": 2,
+        "stock": true,
+        "watts": 1000,
+        "jars": 4
+      }
+    },
+    {
+      "id": "fridge-zest-190",
+      "label": "Zest 190 L single door fridge",
+      "price": 14990,
+      "attrs": {
+        "kind": "appliance",
+        "category": "fridge",
+        "brand": "Zest",
+        "summary": "190 L · single door · 3 star",
+        "warranty_years": 1,
+        "stock": true,
+        "litres": 190,
+        "doors": 1,
+        "star": 3
+      }
+    },
+    {
+      "id": "fridge-zest-260",
+      "label": "Zest 260 L double door fridge",
+      "price": 26990,
+      "attrs": {
+        "kind": "appliance",
+        "category": "fridge",
+        "brand": "Zest",
+        "summary": "260 L · double door · 3 star",
+        "warranty_years": 1,
+        "stock": true,
+        "litres": 260,
+        "doors": 2,
+        "star": 3
+      }
+    },
+    {
+      "id": "fridge-orbit-300",
+      "label": "Orbit 300 L double door fridge",
+      "price": 32990,
+      "attrs": {
+        "kind": "appliance",
+        "category": "fridge",
+        "brand": "Orbit",
+        "summary": "300 L · double door · 4 star",
+        "warranty_years": 1,
+        "stock": true,
+        "litres": 300,
+        "doors": 2,
+        "star": 4
+      }
+    },
+    {
+      "id": "fridge-hearth-340",
+      "label": "Hearth 340 L double door fridge",
+      "price": 39990,
+      "attrs": {
+        "kind": "appliance",
+        "category": "fridge",
+        "brand": "Hearth",
+        "summary": "340 L · double door · 5 star",
+        "warranty_years": 2,
+        "stock": true,
+        "litres": 340,
+        "doors": 2,
+        "star": 5
+      }
+    },
+    {
+      "id": "fridge-orbit-450",
+      "label": "Orbit 450 L side by side fridge",
+      "price": 58990,
+      "attrs": {
+        "kind": "appliance",
+        "category": "fridge",
+        "brand": "Orbit",
+        "summary": "450 L · side by side · 3 star",
+        "warranty_years": 2,
+        "stock": true,
+        "litres": 450,
+        "doors": 2,
+        "star": 3
+      }
+    },
+    {
+      "id": "wash-zest-65",
+      "label": "Zest 6.5 kg top load washer",
+      "price": 13990,
+      "attrs": {
+        "kind": "appliance",
+        "category": "washing-machine",
+        "brand": "Zest",
+        "summary": "6.5 kg · top load · 3 star",
+        "warranty_years": 2,
+        "stock": true,
+        "kg": 6.5,
+        "type": "top load",
+        "star": 3
+      }
+    },
+    {
+      "id": "wash-zest-80",
+      "label": "Zest 8 kg top load washer",
+      "price": 19990,
+      "attrs": {
+        "kind": "appliance",
+        "category": "washing-machine",
+        "brand": "Zest",
+        "summary": "8 kg · top load · 5 star",
+        "warranty_years": 2,
+        "stock": true,
+        "kg": 8,
+        "type": "top load",
+        "star": 5
+      }
+    },
+    {
+      "id": "wash-orbit-70",
+      "label": "Orbit 7 kg front load washer",
+      "price": 27990,
+      "attrs": {
+        "kind": "appliance",
+        "category": "washing-machine",
+        "brand": "Orbit",
+        "summary": "7 kg · front load · 5 star",
+        "warranty_years": 2,
+        "stock": true,
+        "kg": 7,
+        "type": "front load",
+        "star": 5
+      }
+    },
+    {
+      "id": "wash-orbit-90",
+      "label": "Orbit 9 kg front load washer",
+      "price": 38990,
+      "attrs": {
+        "kind": "appliance",
+        "category": "washing-machine",
+        "brand": "Orbit",
+        "summary": "9 kg · front load · 5 star",
+        "warranty_years": 3,
+        "stock": true,
+        "kg": 9,
+        "type": "front load",
+        "star": 5
+      }
+    },
+    {
+      "id": "ac-zest-1",
+      "label": "Zest 1 ton inverter AC",
+      "price": 30990,
+      "attrs": {
+        "kind": "appliance",
+        "category": "ac",
+        "brand": "Zest",
+        "summary": "1 ton · inverter · 3 star",
+        "warranty_years": 1,
+        "stock": true,
+        "ton": 1,
+        "star": 3
+      }
+    },
+    {
+      "id": "ac-zest-15",
+      "label": "Zest 1.5 ton inverter AC",
+      "price": 36990,
+      "attrs": {
+        "kind": "appliance",
+        "category": "ac",
+        "brand": "Zest",
+        "summary": "1.5 ton · inverter · 3 star",
+        "warranty_years": 1,
+        "stock": true,
+        "ton": 1.5,
+        "star": 3
+      }
+    },
+    {
+      "id": "ac-orbit-15",
+      "label": "Orbit 1.5 ton inverter AC",
+      "price": 46990,
+      "attrs": {
+        "kind": "appliance",
+        "category": "ac",
+        "brand": "Orbit",
+        "summary": "1.5 ton · inverter · 5 star",
+        "warranty_years": 1,
+        "stock": true,
+        "ton": 1.5,
+        "star": 5
+      }
+    },
+    {
+      "id": "ac-orbit-2",
+      "label": "Orbit 2 ton inverter AC",
+      "price": 52990,
+      "attrs": {
+        "kind": "appliance",
+        "category": "ac",
+        "brand": "Orbit",
+        "summary": "2 ton · inverter · 3 star",
+        "warranty_years": 1,
+        "stock": true,
+        "ton": 2,
+        "star": 3
+      }
+    },
+    {
+      "id": "addon_mount",
+      "label": "Wall mount",
+      "price": 1499,
+      "attrs": {
+        "kind": "addon"
+      }
+    },
+    {
+      "id": "addon_jar",
+      "label": "Extra chutney jar",
+      "price": 599,
+      "attrs": {
+        "kind": "addon"
+      }
+    },
+    {
+      "id": "addon_warranty",
+      "label": "Extra 1-year warranty",
+      "price": 1999,
+      "attrs": {
+        "kind": "addon"
+      }
+    }
+  ]
+}

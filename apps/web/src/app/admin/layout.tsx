@@ -9,6 +9,7 @@ import { resolveModes, type Setup } from "@/core/modes";
 import { liveRuntime } from "@/core/runtime";
 import LoginForm from "@/modules/admin/LoginForm";
 import Sidebar from "@/modules/admin/Sidebar";
+import { packName } from "@/modules/admin/ui";
 import { getShop, listShops } from "@/modules/postgres/data.mjs";
 import { dbEnabled, getPool, readOrNull } from "@/modules/postgres/pool";
 
@@ -47,11 +48,15 @@ export default async function AdminLayout({ children }: { children: ReactNode })
   const opened = jar.get(VIEW_SHOP_COOKIE)?.value;
   let shopId = actor.role === "shop_manager" ? actor.shopId! : opened || "demo";
   let shopName = "Demo shop";
+  let kind = packName(currentConfig().config.activePack); // the kind of shop that is open, for the heading of what every shop of that kind shares
   let shops: { id: string; name: string }[] = [];
   if (pool) {
     if (shopId !== "demo") {
       const found = await readOrNull(() => getShop(pool, shopId), "read shop");
-      if (found) shopName = found.name;
+      if (found) {
+        shopName = found.name;
+        kind = packName(found.vertical);
+      }
       else if (found === null && actor.role === "platform_admin") shopId = "demo"; // the shop that was open is gone: the demo shop, as the pages do
       else shopName = shopId;
     }
@@ -60,7 +65,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
 
   return (
     <div className="min-h-screen bg-[#FAFAFB] text-[#111111] md:flex">
-      <Sidebar signedIn={protectedAdmin} role={actor.role} email={actor.email} shopId={shopId} shopName={shopName} shops={shops} database={!!pool} />
+      <Sidebar signedIn={protectedAdmin} role={actor.role} email={actor.email} shopId={shopId} shopName={shopName} shops={shops} database={!!pool} kind={kind} />
       <div className="min-w-0 flex-1">
         {!protectedAdmin && (
           <p role="alert" className="border-b border-[#111111] bg-[#F4F5F7] px-6 py-3 text-[15px] font-medium md:px-10">

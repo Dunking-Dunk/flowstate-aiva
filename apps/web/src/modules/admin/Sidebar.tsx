@@ -3,27 +3,31 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
+/** Where a page's changes land: this shop only, every shop of its kind, or the whole install. The menu is grouped by it, so a manager never wonders what a change reaches. */
+type Group = "shop" | "shared" | "platform";
+
 interface Item {
   href: string;
   label: string;
   hint: string;
+  group: Group;
   /** Who sees it: everyone, only the platform admin, or only when a real shop (not the single-shop demo) is open. */
   show: (c: { platform: boolean; ownShop: boolean; database: boolean }) => boolean;
 }
 
 /** The admin's navigation. A client component, because it highlights the current page, switches shop and signs out. */
 const ITEMS: Item[] = [
-  { href: "/admin", label: "Overview", hint: "How the shop is doing", show: () => true },
-  { href: "/admin/conversations", label: "Conversations", hint: "Every chat, in detail", show: () => true },
-  { href: "/admin/orders", label: "Orders", hint: "What was ordered and paid", show: (c) => c.database },
-  { href: "/admin/catalog", label: "What you sell", hint: "Items, prices, what is sold out", show: () => true },
-  { href: "/admin/kiosks", label: "Counters", hint: "Pair a screen, see who is online", show: (c) => c.ownShop && c.database },
-  { href: "/admin/shop", label: "Shop settings", hint: "Languages, timers, how it sounds", show: (c) => c.ownShop && c.database },
-  { href: "/admin/team", label: "Team", hint: "Who can sign in", show: (c) => c.ownShop && c.database },
-  { href: "/admin/usage", label: "Usage and cost", hint: "Chats, orders, what it costs", show: (c) => c.database },
-  { href: "/admin/places", label: "Places and choices", hint: "Where to go, what it is for", show: (c) => c.platform },
-  { href: "/admin/shops", label: "All shops", hint: "Create, open, switch off, change many", show: (c) => c.platform && c.database },
-  { href: "/admin/settings", label: "Platform settings", hint: "Voice, model, keys, status", show: (c) => c.platform },
+  { href: "/admin", label: "Overview", hint: "How the shop is doing", group: "shop", show: () => true },
+  { href: "/admin/conversations", label: "Conversations", hint: "Every chat, in detail", group: "shop", show: () => true },
+  { href: "/admin/orders", label: "Orders", hint: "What was ordered and paid", group: "shop", show: (c) => c.database },
+  { href: "/admin/catalog", label: "What you sell", hint: "Items, prices, what is sold out", group: "shop", show: () => true },
+  { href: "/admin/kiosks", label: "Counters", hint: "Pair a screen, see who is online", group: "shop", show: (c) => c.ownShop && c.database },
+  { href: "/admin/shop", label: "Shop settings", hint: "Languages, timers, how it sounds", group: "shop", show: (c) => c.ownShop && c.database },
+  { href: "/admin/team", label: "Team", hint: "Who can sign in", group: "shop", show: (c) => c.ownShop && c.database },
+  { href: "/admin/usage", label: "Usage and cost", hint: "Chats, orders, what it costs", group: "shop", show: (c) => c.database },
+  { href: "/admin/places", label: "What the assistant understands", hint: "Places, sizes, uses: every shop of this kind", group: "shared", show: (c) => c.platform },
+  { href: "/admin/shops", label: "All shops", hint: "Create, open, switch off, change many", group: "platform", show: (c) => c.platform && c.database },
+  { href: "/admin/settings", label: "Platform settings", hint: "Voice, model, keys, status", group: "platform", show: (c) => c.platform },
 ];
 
 export default function Sidebar({
@@ -34,6 +38,7 @@ export default function Sidebar({
   shopName,
   shops,
   database,
+  kind,
 }: {
   signedIn: boolean;
   role: "platform_admin" | "shop_manager";
@@ -42,11 +47,19 @@ export default function Sidebar({
   shopName: string;
   shops: { id: string; name: string }[];
   database: boolean;
+  /** The kind of shop that is open ("Cafe"), for the heading of the pages every shop of that kind shares. */
+  kind: string;
 }) {
   const path = usePathname() ?? "/admin";
   const current = (href: string) => (href === "/admin" ? path === "/admin" : path.startsWith(href));
   const platform = role === "platform_admin";
   const ctx = { platform, ownShop: shopId !== "demo", database };
+
+  const visible = ITEMS.filter((item) => item.show(ctx));
+  const TITLES: Record<Group, string> = { shop: platform ? "This shop" : "Your shop", shared: `Shared by every ${kind} shop`, platform: "Whole platform" };
+  const SHORT: Record<Group, string> = { shop: "Shop", shared: "Shared", platform: "Platform" }; // the heading on a phone, where the menu is one row
+  const groups = (["shop", "shared", "platform"] as Group[]).map((group) => ({ group, title: TITLES[group], short: SHORT[group], items: visible.filter((i) => i.group === group) })).filter((g) => g.items.length > 0);
+  const showHeadings = groups.length > 1;
 
   async function signOut() {
     await fetch("/api/admin/logout", { method: "POST" });
@@ -89,16 +102,26 @@ export default function Sidebar({
         )}
       </div>
       <nav aria-label="Admin" className="flex gap-1 overflow-x-auto px-3 pb-3 md:flex-1 md:flex-col md:overflow-y-auto md:overflow-x-visible">
-        {ITEMS.filter((item) => item.show(ctx)).map((item) => (
-          <Link
-            key={item.href}
-            href={item.href}
-            aria-current={current(item.href) ? "page" : undefined}
-            className={`shrink-0 rounded-xl px-3.5 py-2.5 ${current(item.href) ? "bg-[#111111] text-white" : "text-[#111111] hover:bg-[#F4F5F7]"}`}
-          >
-            <span className="block text-[15px] font-semibold">{item.label}</span>
-            <span className={`hidden text-[13px] md:block ${current(item.href) ? "text-white/70" : "text-[#5B6270]"}`}>{item.hint}</span>
-          </Link>
+        {groups.map((g) => (
+          <div key={g.group} className="flex shrink-0 gap-1 md:flex-col" role="group" aria-label={g.title}>
+            {showHeadings && (
+              <span className={`shrink-0 self-center whitespace-nowrap px-2 text-[11px] font-semibold uppercase tracking-[0.14em] md:self-auto md:whitespace-normal md:px-3.5 md:pb-1 md:pt-3 ${g.group === "shop" ? "text-[#111111]" : g.group === "shared" ? "text-[#8A6A00]" : "text-[#1B3A8A]"}`}>
+                <span className="md:hidden">{g.short}</span>
+                <span className="hidden md:inline">{g.title}</span>
+              </span>
+            )}
+            {g.items.map((item) => (
+              <Link
+                key={item.href}
+                href={item.href}
+                aria-current={current(item.href) ? "page" : undefined}
+                className={`shrink-0 rounded-xl px-3.5 py-2.5 ${g.group !== "shop" ? "border-l-4 " + (g.group === "shared" ? "border-l-[#FFD45E]" : "border-l-[#9DB8FF]") : ""} ${current(item.href) ? "bg-[#111111] text-white" : "text-[#111111] hover:bg-[#F4F5F7]"}`}
+              >
+                <span className="block text-[15px] font-semibold">{item.label}</span>
+                <span className={`hidden text-[13px] md:block ${current(item.href) ? "text-white/70" : "text-[#5B6270]"}`}>{item.hint}</span>
+              </Link>
+            ))}
+          </div>
         ))}
       </nav>
       <div className="hidden flex-col gap-2 border-t border-[#E4E6EB] p-4 md:flex">

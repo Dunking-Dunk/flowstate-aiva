@@ -14,8 +14,12 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
   const pack = isPack(asked) && (!own || own.includes(asked)) ? asked : (own?.[0] ?? currentConfig().config.activePack); // the store that is running
 
   let content;
+  let hasChoices = false; // sizes, milks, hours or combos: only then does the note about them apply
+  let hasKinds = false; // items grouped by a kind (TV, mixer...)
   try {
     const { file, edited } = await readShopCatalog(ctx.shop, pack);
+    hasChoices = file.items.some((i) => Object.keys(i.attrs).some((k) => k.startsWith("mod_") || k.startsWith("menu_") || k === "includes"));
+    hasKinds = file.items.some((i) => typeof i.attrs.category === "string");
     const kinds = [...new Set(file.items.map((i) => String(i.attrs.kind ?? "")).filter((k) => k && k !== "addon"))];
     content = <CatalogEditor pack={pack} items={file.items} edited={edited} kinds={kinds.length ? kinds : ["fare"]} />;
   } catch (err) {
@@ -25,7 +29,7 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
 
   return (
     <>
-      <PageHeader
+      <PageHeader scope="shop"
         title="What you sell"
         subtitle={`${PACKS.find((p) => p.id === pack)?.does ?? packName(pack)}. These are the only prices the kiosk will ever say. A change reaches the next customer straight away.`}
         actions={own && own.length < 2 ? undefined : <PackTabs base="/admin/catalog" current={pack} packs={own} />}
@@ -42,9 +46,10 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
             </li>
           ) : pack === "ticketing" ? (
             <li>Ticket fares are the same for every station.</li>
-          ) : (
+          ) : hasChoices ? (
             <li>A size, a milk or a combo changes the price by what you set on the item; the kiosk adds it up and says the total.</li>
-          )}
+          ) : null}
+          {hasKinds && <li>Each item belongs to a kind (its category). The customer says the kind first, and is shown only items of that kind within their budget, cheapest first.</li>}
         </ul>
       </Card>
       <div className="mb-5">

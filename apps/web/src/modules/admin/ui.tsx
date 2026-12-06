@@ -18,6 +18,7 @@ export const PACKS = [
   { id: "chennai-metro", label: "Chennai Metro", does: "Chennai Metro tickets: every station, at the official fare" },
   { id: "cafe", label: "Cafe", does: "Coffee, tea, cold drinks and snacks, with size and milk" },
   { id: "cinema-snacks", label: "Cinema snacks", does: "Popcorn, drinks and combos at a cinema counter" },
+  { id: "home-appliances", label: "Home appliances", does: "TVs, mixers, fridges, washing machines and ACs in a showroom" },
 ] as const;
 export const packName = (id: string) => PACKS.find((p) => p.id === id)?.label ?? id;
 
@@ -33,10 +34,29 @@ export const when = (ts: number) => timeFmt.format(ts);
 export const clock = (ts: number) => clockFmt.format(ts);
 export const span = (ms: number) => (ms < 60_000 ? `${Math.max(1, Math.round(ms / 1000))} s` : `${Math.round(ms / 60_000)} min`);
 
-export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: string; actions?: ReactNode }) {
+/** What a page changes: only the shop that is open, every shop of its kind (the template), or the whole install. Shown above the title so it is never a guess. */
+export type Scope = "shop" | "shared" | "platform";
+const SCOPES: Record<Scope, { label: string; look: string }> = {
+  shop: { label: "This shop only", look: "bg-[#111111] text-white" },
+  shared: { label: "Shared by every shop of this kind", look: "bg-[#FFE9A8] text-[#5A4300]" },
+  platform: { label: "Whole platform", look: "bg-[#DCE6FF] text-[#1B3A8A]" },
+};
+
+export function ScopeBadge({ scope, detail }: { scope: Scope; detail?: string }) {
+  const s = SCOPES[scope];
+  return (
+    <span className="mb-2 flex flex-wrap items-center gap-2">
+      <span className={`rounded-full px-2.5 py-1 text-[12px] font-semibold uppercase tracking-wider ${s.look}`}>{s.label}</span>
+      {detail && <span className={`text-[13px] ${quiet}`}>{detail}</span>}
+    </span>
+  );
+}
+
+export function PageHeader({ title, subtitle, actions, scope, scopeDetail }: { title: string; subtitle?: string; actions?: ReactNode; scope?: Scope; scopeDetail?: string }) {
   return (
     <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
       <div>
+        {scope && <ScopeBadge scope={scope} detail={scopeDetail} />}
         <h1 className="text-[28px] font-bold leading-tight">{title}</h1>
         {subtitle && <p className={`mt-1 max-w-[720px] ${quiet}`}>{subtitle}</p>}
       </div>

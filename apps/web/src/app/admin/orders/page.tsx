@@ -12,7 +12,7 @@ export default async function OrdersPage() {
   if (!orders) return <Empty>The database is not answering. Try again in a moment.</Empty>;
   return (
     <>
-      <PageHeader title="Orders" subtitle="The newest 100 orders this shop's counters took, with what was in each and whether it was paid." />
+      <PageHeader scope="shop" title="Orders" subtitle="The newest 100 orders this shop's counters took, with what was in each and whether it was paid." />
       {orders.length === 0 ? (
         <Empty>No orders yet.</Empty>
       ) : (

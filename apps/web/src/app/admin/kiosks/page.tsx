@@ -16,7 +16,7 @@ export default async function KiosksPage() {
   const kinds = readManifests().map((m) => ({ id: m.id, name: m.name }));
   return (
     <>
-      <PageHeader title="Counters" subtitle="The screens your customers talk to. Add one, then type the code it shows on the device. A counter shows as online while it is being used." />
+      <PageHeader scope="shop" title="Counters" subtitle="The screens your customers talk to. Add one, then type the code it shows on the device. A counter shows as online while it is being used." />
       <KiosksConsole
         shopId={shop.id}
         shopName={shop.name}

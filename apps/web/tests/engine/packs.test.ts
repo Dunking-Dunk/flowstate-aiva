@@ -3,7 +3,7 @@ import { loadPack } from "@/engine";
 import { limitSentences } from "@/engine/replies";
 import { loadCatalog } from "@/modules/catalog/catalog";
 
-const PACKS = ["ticketing", "tv-retail", "cafe", "cinema-snacks"] as const;
+const PACKS = ["ticketing", "tv-retail", "cafe", "cinema-snacks", "home-appliances"] as const;
 const LANGS = ["en", "hi", "hinglish", "ta", "thanglish"] as const;
 const TAMIL = /[஀-௿]/;
 const ALWAYS = [
@@ -61,7 +61,7 @@ describe.each(PACKS)("pack data: %s", (id) => {
     for (const name of Object.keys(pack.flow.slots)) expect(pack.slots.slots[name], `slot ${name}`).toBeDefined();
     const known = new Set([
       "n", "count", "item", "price", "offer", "total", "last2", "phone", "phoneSpoken", "label", "smoother", "hzmax", "cheaper", "save",
-      "unit", "size", "panel", "hz", "value", "items", ...Object.keys(pack.slots.slots),
+      "unit", "size", "panel", "hz", "value", "items", "summary", "warranty_years", ...Object.keys(pack.slots.slots),
     ]);
     for (const [key, byLang] of Object.entries(pack.replies)) {
       for (const text of Object.values(byLang)) {

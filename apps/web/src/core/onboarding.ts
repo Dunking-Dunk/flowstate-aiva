@@ -1,4 +1,5 @@
 import { ConfigError } from "./config";
+import { forgetShop } from "./shops";
 import { readShopTurns } from "@/modules/analytics/conversations";
 import { getShop, onboardingFacts, setOnboardingFlag } from "@/modules/postgres/data.mjs";
 import { getPool } from "@/modules/postgres/pool";
@@ -49,4 +50,5 @@ export async function setFlag(shopId: string, flag: string, value: boolean): Pro
   const pool = getPool();
   if (!pool) throw new ConfigError("The checklist needs the database: set DATABASE_URL.");
   await setOnboardingFlag(pool, shopId, flag, value);
+  forgetShop(shopId); // the counters read it ("Demo data" on the screen), so the next customer sees the change
 }

@@ -28,7 +28,7 @@ export default async function ShopSettingsPage() {
   });
   return (
     <>
-      <PageHeader title="Shop settings" subtitle={`${shop.name}. Each setting is checked against what is safe before it is saved, and reaches the next customer.`} />
+      <PageHeader scope="shop" title="Shop settings" subtitle={`${shop.name}. Each setting is checked against what is safe before it is saved, and reaches the next customer.`} />
       <ShopSettingsForm
         shop={{ id: shop.id, name: shop.name, languages: shop.languages }}
         effective={{

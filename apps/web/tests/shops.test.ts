@@ -193,6 +193,19 @@ describe.skipIf(!URL)("shops on the request path", () => {
       expect(gone.status).toBe(401);
       expect(await gone.json()).toEqual({ error: "kiosk_unpaired" });
     });
+
+    it("the screen says \"Demo data\" until the shop's manager has looked the starter menu over, and always on the demo install", async () => {
+      const { cookie } = await shopWithKiosk("who-d");
+      const { GET } = await import("@/app/api/config/route");
+      expect((await (await GET(req("/api/config", { cookie }))).json()).demo).toBe(true); // the starter prices are invented
+      expect((await (await GET(req("/api/config"))).json()).demo).toBe(true);
+      const { setFlag } = await import("@/core/onboarding");
+      const { forgetShop } = await import("@/core/shops");
+      await setFlag("who-d", "menuReviewed", true);
+      forgetShop("who-d");
+      expect((await (await GET(req("/api/config", { cookie }))).json()).demo).toBe(false);
+      expect((await (await GET(req("/api/config"))).json()).demo).toBe(true);
+    });
   });
 
   describe("settings", () => {

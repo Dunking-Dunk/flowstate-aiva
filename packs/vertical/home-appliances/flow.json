@@ -1,0 +1,86 @@
+{
+  "id": "home-appliances",
+  "initial": "IDLE",
+  "maxQuestions": 3,
+  "slots": {
+    "category": {
+      "required": true
+    },
+    "budget": {
+      "required": true,
+      "critical": true
+    }
+  },
+  "catalog": {
+    "kind": "appliance",
+    "filters": {
+      "category": "$category",
+      "maxPrice": "$budget"
+    },
+    "compare": {
+      "attr": "warranty_years",
+      "reply": "compare",
+      "sameReply": "compare_same"
+    }
+  },
+  "states": {
+    "IDLE": {
+      "on": {
+        "START": "DISCOVER"
+      }
+    },
+    "DISCOVER": {
+      "on": {
+        "SLOTS_FULL": "BROWSE"
+      }
+    },
+    "BROWSE": {
+      "on": {
+        "COMPARE": "COMPARE",
+        "CHOSEN": "UPSELL",
+        "NEED_SLOTS": "DISCOVER"
+      }
+    },
+    "COMPARE": {
+      "on": {
+        "CHOSEN": "UPSELL",
+        "BACK": "BROWSE",
+        "NEED_SLOTS": "DISCOVER",
+        "REBROWSE": "BROWSE"
+      }
+    },
+    "UPSELL": {
+      "on": {
+        "DECIDED": "CONFIRM",
+        "NEED_SLOTS": "DISCOVER",
+        "REBROWSE": "BROWSE"
+      }
+    },
+    "CONFIRM": {
+      "on": {
+        "AFFIRM": "PAY",
+        "DENY": "BROWSE",
+        "NEED_SLOTS": "DISCOVER",
+        "REBROWSE": "BROWSE"
+      }
+    },
+    "PAY": {
+      "on": {
+        "PAID": "BILL",
+        "BACK": "CONFIRM"
+      }
+    },
+    "BILL": {
+      "on": {
+        "DONE": "END"
+      }
+    },
+    "END": {
+      "type": "final"
+    }
+  },
+  "global": {
+    "RESTART": "IDLE",
+    "TIMEOUT_30S": "END"
+  }
+}

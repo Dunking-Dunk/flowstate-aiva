@@ -50,7 +50,7 @@ export default async function ConversationsPage({ searchParams }: { searchParams
 
   return (
     <>
-      <PageHeader
+      <PageHeader scope="shop"
         title="Conversations"
         subtitle="What shoppers said and what the kiosk answered, turn by turn. Phone numbers and emails are hidden before saving."
         actions={

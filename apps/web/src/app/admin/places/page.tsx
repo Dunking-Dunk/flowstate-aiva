@@ -2,13 +2,20 @@ import { currentConfig } from "@/core/configStore";
 import { adminContext } from "@/core/adminPage";
 import { isPack, readPlaces } from "@/core/packData";
 import PlacesEditor from "@/modules/admin/PlacesEditor";
-import { Card, Empty, PackTabs, PageHeader } from "@/modules/admin/ui";
+import { Card, Empty, PackTabs, PageHeader, packName } from "@/modules/admin/ui";
+import { listShops } from "@/modules/postgres/data.mjs";
+import { getPool, readOrNull } from "@/modules/postgres/pool";
 
 export default async function PlacesPage({ searchParams }: { searchParams: Promise<{ pack?: string | string[] }> }) {
   const ctx = await adminContext("lists.edit");
   if (!ctx) return <Empty>The lists are shared by every shop of a kind, so only the platform admin changes them.</Empty>;
   const asked = (await searchParams).pack;
   const pack = isPack(asked) ? asked : currentConfig().config.activePack; // the store that is running
+
+  // These lists belong to the kind of shop, not to one shop: say how many shops a change here reaches.
+  const pool = getPool();
+  const shops = pool ? ((await readOrNull(() => listShops(pool), "list shops")) ?? []).filter((x) => x.vertical === pack && x.id !== "demo").length : 0;
+  const reach = shops === 0 ? `No ${packName(pack)} shop uses these yet` : `Used by ${shops} ${packName(pack)} shop${shops === 1 ? "" : "s"}: a change reaches all of them`;
 
   let content;
   try {
@@ -22,8 +29,10 @@ export default async function PlacesPage({ searchParams }: { searchParams: Promi
   return (
     <>
       <PageHeader
-        title="Places and choices"
-        subtitle="Where customers can go and what they can pick. This is the list the kiosk listens for, in every language it speaks."
+        title="What the assistant understands"
+        scope="shared"
+        scopeDetail={reach}
+        subtitle="The places, sizes and choices the kiosk listens for, in every language it speaks. One list for the whole kind of shop: a shop cannot have its own yet."
         actions={<PackTabs base="/admin/places" current={pack} />}
       />
       <Card className="mb-5" title="How it works">
