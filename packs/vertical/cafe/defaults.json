@@ -1,0 +1,6 @@
+{
+  "thresholds": {
+    "repromptMs": 10000,
+    "resetMs": 45000
+  }
+}

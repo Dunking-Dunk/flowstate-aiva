@@ -1,0 +1,230 @@
+{
+  "pack": "cinema-snacks",
+  "slots": {
+    "category": {
+      "type": "choice",
+      "chip": {
+        "label": {
+          "en": "Kind",
+          "hi": "क्या",
+          "hinglish": "Kya",
+          "ta": "எது",
+          "thanglish": "Edhu"
+        }
+      },
+      "values": [
+        {
+          "id": "popcorn",
+          "label": "Popcorn",
+          "names": {
+            "hi": "पॉपकॉर्न",
+            "hinglish": "Popcorn",
+            "ta": "பாப்கார்ன்",
+            "thanglish": "Popcorn"
+          },
+          "aliases": [
+            "popcorn",
+            "pop corn",
+            "salted",
+            "caramel",
+            "cheese popcorn",
+            "popcorns",
+            "पॉपकॉर्न",
+            "पॉप कॉर्न",
+            "பாப்கார்ன்",
+            "பாப் கார்ன்"
+          ]
+        },
+        {
+          "id": "drinks",
+          "label": "Drinks",
+          "names": {
+            "hi": "पेय",
+            "hinglish": "Drinks",
+            "ta": "பானங்கள்",
+            "thanglish": "Drinks"
+          },
+          "aliases": [
+            "drink",
+            "drinks",
+            "coke",
+            "pepsi",
+            "cola",
+            "soda",
+            "cold drink",
+            "water",
+            "juice",
+            "colas",
+            "cokes",
+            "sodas",
+            "waters",
+            "पेय",
+            "कोल्ड ड्रिंक",
+            "कोक",
+            "पानी",
+            "பானம்",
+            "பானங்கள்",
+            "கோக்",
+            "தண்ணீர்",
+            "கூல்டிரிங்க்ஸ்"
+          ]
+        },
+        {
+          "id": "bites",
+          "label": "Snacks",
+          "names": {
+            "hi": "नाश्ता",
+            "hinglish": "Snacks",
+            "ta": "சிற்றுண்டி",
+            "thanglish": "Snacks"
+          },
+          "aliases": [
+            "snack",
+            "snacks",
+            "nachos",
+            "samosa",
+            "samosas",
+            "hot dog",
+            "hot dogs",
+            "hotdog",
+            "fries",
+            "खाना",
+            "नाश्ता",
+            "नाचोस",
+            "समोसा",
+            "ஸ்நாக்ஸ்",
+            "நாச்சோஸ்",
+            "சமோசா"
+          ]
+        },
+        {
+          "id": "combos",
+          "label": "Combos",
+          "names": {
+            "hi": "कॉम्बो",
+            "hinglish": "Combo",
+            "ta": "காம்போ",
+            "thanglish": "Combo"
+          },
+          "aliases": [
+            "combo",
+            "combos",
+            "deal",
+            "deals",
+            "offer",
+            "meal",
+            "interval",
+            "कॉम्बो",
+            "ऑफर",
+            "காம்போ",
+            "ஆஃபர்"
+          ]
+        }
+      ]
+    },
+    "size": {
+      "type": "choice",
+      "chip": {
+        "label": {
+          "en": "Size",
+          "hi": "साइज़",
+          "hinglish": "Size",
+          "ta": "அளவு",
+          "thanglish": "Size"
+        }
+      },
+      "values": [
+        {
+          "id": "small",
+          "label": "Small",
+          "names": {
+            "hi": "छोटा",
+            "hinglish": "Chhota",
+            "ta": "சிறியது",
+            "thanglish": "Chinna"
+          },
+          "aliases": [
+            "small",
+            "chhota",
+            "chota",
+            "mini",
+            "छोटा",
+            "छोटी",
+            "சிறிய",
+            "சின்ன",
+            "சிறியது"
+          ]
+        },
+        {
+          "id": "medium",
+          "label": "Medium",
+          "names": {
+            "hi": "मीडियम",
+            "hinglish": "Medium",
+            "ta": "நடுத்தர",
+            "thanglish": "Medium"
+          },
+          "aliases": [
+            "medium",
+            "regular",
+            "normal",
+            "मीडियम",
+            "नॉर्मल",
+            "நடுத்தர",
+            "மீடியம்",
+            "சாதாரண"
+          ]
+        },
+        {
+          "id": "large",
+          "label": "Large",
+          "names": {
+            "hi": "बड़ा",
+            "hinglish": "Bada",
+            "ta": "பெரிய",
+            "thanglish": "Periya"
+          },
+          "aliases": [
+            "large",
+            "big",
+            "bada",
+            "tub",
+            "बड़ा",
+            "बड़ी",
+            "लार्ज",
+            "பெரிய",
+            "லார்ஜ்"
+          ]
+        }
+      ]
+    },
+    "quantity": {
+      "type": "count",
+      "min": 1,
+      "max": 10,
+      "options": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "anyNoun": true,
+      "chip": {
+        "label": {
+          "en": "How many",
+          "hi": "कितने",
+          "hinglish": "Kitne",
+          "ta": "எத்தனை",
+          "thanglish": "Ethanai"
+        },
+        "format": {
+          "en": "× {value}",
+          "hi": "× {value}",
+          "hinglish": "× {value}",
+          "ta": "× {value}",
+          "thanglish": "× {value}"
+        }
+      }
+    }
+  }
+}

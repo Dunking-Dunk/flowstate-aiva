@@ -123,6 +123,7 @@ export function runTurn(input: TurnInput, resolved?: Identity): Promise<TurnResu
     const engine = createEngine({
       ports: { catalog: await catalogFor(pack, shop.shopId), payment, notify, sessions },
       defaultPack: pack,
+      timezone: identity.shop?.timezone, // the hours an item is served are the shop's own
       confidenceThreshold: config.thresholds.sttConfidence,
       maxQuestions: config.thresholds.maxQuestions,
       // A pack may price a fare per pair of stations (attrs.fare = "od"): the OFFICIAL fare from this kiosk's station to the destination.

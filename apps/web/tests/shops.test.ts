@@ -326,6 +326,30 @@ describe.skipIf(!URL)("shops on the request path", () => {
       expect((await data.loadCatalogFile(db, "tv-retail", "iso-a"))!.items.length).toBeGreaterThan(3);
     });
 
+    it("a cafe shop made from the template: its own menu, and 'sold out' in its admin reaches its next customer and no other shop's", async () => {
+      const a = await shopWithKiosk("iso-g", "cafe");
+      const b = await shopWithKiosk("iso-h", "cafe");
+      const catalog = await import("@/app/api/admin/catalog/route");
+      const read = await (await catalog.GET(req("/api/admin/catalog?pack=cafe&shop=iso-g"))).json();
+      const latte = read.file.items.find((i: { id: string }) => i.id === "latte");
+      expect(latte.attrs).toMatchObject({ mod_size_large: 30, mod_milk_oat: 40 }); // the modifiers came with the template
+      const saved = await catalog.POST(req("/api/admin/catalog?shop=iso-g", { body: { pack: "cafe", item: { ...latte, attrs: { ...latte.attrs, stock: false } } } }));
+      expect(saved.status, await saved.clone().text()).toBe(200);
+      const ask = (cookie: string, sessionId: string) => turn(cookie, sessionId, { source: "typed", text: "a large oat coffee", ui: undefined });
+      const ra = await ask(a.cookie, "s_cafe_g");
+      const rb = await ask(b.cookie, "s_cafe_h");
+      const ids = (r: { body: TurnResult }) => r.body.view.cards.map((c) => c.id);
+      expect(ids(ra)).not.toContain("latte"); // sold out in shop G
+      expect(ids(ra)).toContain("cappuccino");
+      expect(ids(rb)).toContain("latte"); // shop H still has it
+      expect(rb.body.view.cards.find((c) => c.id === "latte")?.price).toBe(170 + 30 + 40);
+      // a price the manager sets is the price the next customer is told
+      const cappuccino = read.file.items.find((i: { id: string }) => i.id === "cappuccino");
+      await catalog.POST(req("/api/admin/catalog?shop=iso-g", { body: { pack: "cafe", item: { ...cappuccino, price: 200 } } }));
+      expect((await ask(a.cookie, "s_cafe_g2")).body.view.cards.find((c) => c.id === "cappuccino")?.price).toBe(200 + 30 + 40);
+      expect((await ask(b.cookie, "s_cafe_h2")).body.view.cards.find((c) => c.id === "cappuccino")?.price).toBe(160 + 30 + 40);
+    });
+
     it("a second counter in a shop can run a different pack, and gets that pack's starting catalog once", async () => {
       await shopWithKiosk("iso-f", "tv-retail");
       const kiosks = await import("@/app/api/admin/kiosks/route");

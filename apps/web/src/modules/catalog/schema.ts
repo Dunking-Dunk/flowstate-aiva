@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ruleProblems } from "./rules";
 
 /** Shape of packs/vertical/<id>/catalog.json: the only source of prices, fares and specs. */
 export const CatalogItemSchema = z.strictObject({
@@ -29,6 +30,10 @@ export const CatalogFileSchema = z
       }
       if (item.attrs.stock !== undefined && typeof item.attrs.stock !== "boolean") {
         ctx.addIssue({ code: "custom", message: `"${item.id}": stock must be true or false`, path: ["items", i, "attrs"] });
+      }
+      // Modifiers, hours and combos (modules/catalog/rules.ts): a wrong time or a combo of something that is not here is refused with the reason.
+      for (const message of ruleProblems(item.id, item.attrs, (id) => file.items.find((x) => x.id === id)?.attrs)) {
+        ctx.addIssue({ code: "custom", message, path: ["items", i, "attrs"] });
       }
     });
   });
