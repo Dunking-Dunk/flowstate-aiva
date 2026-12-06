@@ -6,6 +6,7 @@ import { CatalogFileSchema, CatalogItemSchema, type CatalogFile } from "@/module
 import { ConfigError } from "./config";
 import { mirrorAudit, mirrorCatalog } from "@/modules/postgres/mirror";
 import { DATA_DIR, PACKS_DIR, packOverridePath } from "./paths";
+import { isVertical } from "./verticals";
 
 /**
  * What the store sells and where it goes, edited from the admin. The shipped files in `packs/` are never
@@ -13,9 +14,9 @@ import { DATA_DIR, PACKS_DIR, packOverridePath } from "./paths";
  * used instead. Every save checks the WHOLE file with the same rules the app loads it with, so a bad
  * edit is refused with a reason and the running app keeps what it had. Server-side only.
  */
-export const PACK_IDS = ["ticketing", "tv-retail", "chennai-metro"] as const;
-export type PackId = (typeof PACK_IDS)[number];
-export const isPack = (v: unknown): v is PackId => typeof v === "string" && (PACK_IDS as readonly string[]).includes(v);
+/** A pack is a vertical (a folder of packs/vertical, see verticals.ts): the list is read from the disk, not typed here. */
+export type PackId = string;
+export const isPack = (v: unknown): v is PackId => isVertical(v);
 
 const shipped = (pack: string, file: string) => path.join(PACKS_DIR, "vertical", pack, file);
 const readJson = (file: string): unknown => JSON.parse(fs.readFileSync(file, "utf8").replace(/^﻿/, ""));

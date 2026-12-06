@@ -6,7 +6,7 @@ import type { TurnInput, TurnResult } from "@/core/types";
  * scripted stub engine, so every screen works with no engine. &pack=tv-retail picks TVs.
  * The stub is imported only in stub mode, so it is not part of the main bundle.
  */
-export function engineMode(): { stub: boolean; pack: "ticketing" | "tv-retail" | "chennai-metro" } {
+export function engineMode(): { stub: boolean; pack: string } {
   if (typeof window === "undefined") return { stub: false, pack: "ticketing" };
   const q = new URLSearchParams(window.location.search);
   const stub = q.get("stub") === "1" || process.env.NEXT_PUBLIC_ENGINE_MODE === "stub";

@@ -62,9 +62,9 @@ export function getPlatform(): Platform {
  * The catalog a turn uses. From the files by default. With CATALOG_SOURCE=postgres and a database that has this pack's catalog: from the database (read into
  * memory, so the turn makes no query). If the database has none, or is down, the files answer: a store never loses its catalog to a database problem.
  */
-async function catalogFor(pack: string) {
+async function catalogFor(pack: string, shopId?: string) {
   if (process.env.CATALOG_SOURCE?.trim().toLowerCase() === "postgres") {
-    const fromDb = await postgresCatalog(pack);
+    const fromDb = await postgresCatalog(pack, shopId);
     if (fromDb) return fromDb;
   }
   return loadCatalog(pack);
@@ -105,10 +105,13 @@ export function runTurn(input: TurnInput): Promise<TurnResult> {
   return inOrder(input.sessionId, async () => {
     const config = checkConfig();
     const { sessions, payment, notify, llm } = getPlatform();
-    // A running session keeps its pack; a new config applies from the next customer.
-    const pack = (await sessions.get(input.sessionId))?.pack ?? config.activePack;
+    // A running session keeps its pack and its shop; a new config applies from the next customer. A new session starts in the shop the server named (if any).
+    const known = await sessions.get(input.sessionId);
+    const running = known && known.state !== "END" ? known : null;
+    const pack = known?.pack ?? config.activePack;
+    const shop = { shopId: running?.shopId ?? input.shopId, kioskId: running?.kioskId ?? input.kioskId };
     const engine = createEngine({
-      ports: { catalog: await catalogFor(pack), payment, notify, sessions },
+      ports: { catalog: await catalogFor(pack, shop.shopId), payment, notify, sessions },
       defaultPack: pack,
       confidenceThreshold: config.thresholds.sttConfidence,
       maxQuestions: config.thresholds.maxQuestions,
@@ -140,27 +143,27 @@ export function runTurn(input: TurnInput): Promise<TurnResult> {
         sessions.hold(input.sessionId, STAFF_WAIT_MS);
       }
     }
-    recordTurn(input, result, config, pack);
+    recordTurn(input, result, config, pack, shop);
     if (config.saveConversations) {
-      const line = turnRecord(input, result, pack);
+      const line = turnRecord(input, result, pack, Date.now(), shop);
       if (line) {
         appendTurn(line);
         mirrorTurn(line);
       }
     }
     const created = result.events.find((e) => e.type === "order.created");
-    if (created?.type === "order.created") mirrorOrder({ orderId: created.orderId, sessionId: result.sessionId, pack, total: created.total, cart: result.view.cart });
+    if (created?.type === "order.created") mirrorOrder({ orderId: created.orderId, sessionId: result.sessionId, pack, total: created.total, cart: result.view.cart, ...shop });
     return result;
   });
 }
 
 /** Publishes a turn's events and records any new flow state for the funnel. */
-function recordTurn(input: TurnInput, result: TurnResult, config: AppConfig, pack: string): void {
+function recordTurn(input: TurnInput, result: TurnResult, config: AppConfig, pack: string, shop: { shopId?: string; kioskId?: string }): void {
   const platform = getPlatform();
   const { lastState } = platform;
   const logging = config.modules["analytics.jsonl"]?.enabled !== false;
   platform.logging = logging;
-  const ctx = { sessionId: result.sessionId, pack, lang: input.lang };
+  const ctx = { sessionId: result.sessionId, pack, lang: input.lang, ...(shop.shopId ? { shopId: shop.shopId } : {}), ...(shop.kioskId ? { kioskId: shop.kioskId } : {}) };
   const close = result.events.find((e) => e.type === "session.closed");
   const abandoned = close?.type === "session.closed" && (close.reason === "timeout" || close.reason === "restart");
 

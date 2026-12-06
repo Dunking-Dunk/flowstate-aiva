@@ -53,11 +53,11 @@ describe.skipIf(!URL)("postgres data layer", () => {
 
   it("applies the migrations once, in order, and again does nothing", async () => {
     const first = await data.migrate(db, MIGRATIONS);
-    expect(first[0]).toBe("0001_init.sql");
+    expect(first).toEqual(["0001_init.sql", "0002_shops.sql"]);
     expect(await data.migrate(db, MIGRATIONS)).toEqual([]);
     expect((await data.migrationStatus(db, MIGRATIONS)).every((m) => m.applied)).toBe(true);
     const tables = (await db.query("select table_name from information_schema.tables where table_schema = $1", [schema])).rows.map((r) => r.table_name);
-    for (const t of ["catalog_items", "catalog_history", "sessions", "turns", "events", "orders", "order_lines", "handoffs", "settings_versions", "audit_log"]) expect(tables).toContain(t);
+    for (const t of ["catalog_items", "catalog_history", "sessions", "turns", "events", "orders", "order_lines", "handoffs", "settings_versions", "audit_log", "shops", "kiosks", "users"]) expect(tables).toContain(t);
   });
 
   it("two copies of the app starting together do not both migrate", async () => {
@@ -66,7 +66,7 @@ describe.skipIf(!URL)("postgres data layer", () => {
     const pool = new pg.Pool({ connectionString: urlFor(other), max: 4 });
     try {
       const [a, b] = await Promise.all([data.migrate(pool, MIGRATIONS), data.migrate(pool, MIGRATIONS)]);
-      expect([...a, ...b]).toEqual(["0001_init.sql"]); // applied by exactly one of them
+      expect([...a, ...b]).toEqual(["0001_init.sql", "0002_shops.sql"]); // each applied by exactly one of them, once
     } finally {
       await pool.end();
       await admin.query(`drop schema ${other} cascade`);
@@ -271,6 +271,150 @@ describe.skipIf(!URL)("postgres data layer", () => {
       settings.saveConfigPatch({ thresholds: { maxQuestions: 2 } });
       expect(await until(async () => (await db.query("select 1 from settings_versions where what = 'changed' and override @> '{\"thresholds\": {\"maxQuestions\": 2}}'")).rowCount === 1)).toBe(true);
       expect(await until(async () => ((await db.query("select 1 from audit_log where source = 'config' and what = 'changed'")).rowCount ?? 0) >= 1)).toBe(true); // written in parallel with the settings row
+    }, 30_000);
+  });
+
+  describe("shops", () => {
+    const cafe = (id: string) => ({ id, name: `Cafe ${id}`, vertical: "ticketing" });
+
+    it("an install from before shops keeps every row, in the demo shop, and still reads its catalog", async () => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aiva-mig-old-"));
+      fs.copyFileSync(path.join(MIGRATIONS, "0001_init.sql"), path.join(dir, "0001_init.sql"));
+      const other = `${schema}_old`;
+      await admin.query(`create schema ${other}`);
+      const pool = new pg.Pool({ connectionString: urlFor(other), max: 2 });
+      try {
+        expect(await data.migrate(pool, dir)).toEqual(["0001_init.sql"]);
+        await pool.query("insert into catalog_packs (pack) values ('tv-retail')");
+        await pool.query("insert into catalog_items (pack, id, label, price) values ('tv-retail', 'old-tv', 'Old TV', 100)");
+        await pool.query("insert into turns (ts, session_id, pack, lang, kind, state) values (now(), 's-old', 'tv-retail', 'en', 'typed', 'IDLE')");
+        await pool.query("insert into orders (order_id, session_id, pack, total) values ('o-old', 's-old', 'tv-retail', 100)");
+        expect(await data.migrate(pool, MIGRATIONS)).toEqual(["0002_shops.sql"]);
+        for (const table of ["catalog_packs", "catalog_items", "turns", "orders"]) {
+          expect((await pool.query(`select distinct shop_id from ${table}`)).rows, table).toEqual([{ shop_id: "demo" }]);
+        }
+        expect((await data.loadCatalogFile(pool, "tv-retail"))!.items.map((i) => i.id)).toEqual(["old-tv"]);
+        expect((await data.listShops(pool)).map((x) => x.id)).toEqual(["demo"]);
+      } finally {
+        await pool.end();
+        await admin.query(`drop schema ${other} cascade`);
+      }
+    });
+
+    it("creates shops, refuses a bad or taken id, and suspends instead of deleting", async () => {
+      expect((await data.getShop(db, "demo"))!.status).toBe("active");
+      const made = await data.createShop(db, { ...cafe("cafe-marina"), languages: ["en", "ta"] });
+      expect(made).toMatchObject({ id: "cafe-marina", status: "active", languages: ["en", "ta"], currency: "INR", timezone: "Asia/Kolkata" });
+      await expect(data.createShop(db, cafe("cafe-marina"))).rejects.toThrow(/already a shop/);
+      for (const id of ["Cafe", "has space", "-x", "x-", "a--b", ""]) await expect(data.createShop(db, cafe(id))).rejects.toThrow(/not a shop id/);
+      await expect(data.createShop(db, { id: "no-name", name: "  ", vertical: "ticketing" })).rejects.toThrow(/name/);
+      await data.setShopStatus(db, "cafe-marina", "suspended");
+      expect((await data.getShop(db, "cafe-marina"))!.status).toBe("suspended");
+      await expect(data.setShopStatus(db, "nope", "active")).rejects.toThrow(/no shop/);
+      await expect(data.setShopStatus(db, "cafe-marina", "deleted" as never)).rejects.toThrow(/Unknown status/);
+    });
+
+    it("two shops have their own catalog for the same pack: a change in one never shows in the other", async () => {
+      await data.createShop(db, cafe("shop-a"));
+      await data.createShop(db, cafe("shop-b"));
+      const file = shipped("tv-retail");
+      await data.syncCatalog(db, file, { shop: "shop-a" });
+      await data.syncCatalog(db, file, { shop: "shop-b" });
+      const changed = structuredClone(file);
+      changed.items.find((i: { id: string }) => i.id === "aura55").price = 4242;
+      changed.items = changed.items.filter((i: { id: string }) => i.id !== "kiran32");
+      expect(await data.syncCatalog(db, changed, { shop: "shop-a", by: "manager-a" })).toMatchObject({ changed: 1, deleted: 1 });
+      const price = async (shop: string, id: string) => (await data.loadCatalogFile(db, "tv-retail", shop))!.items.find((i) => i.id === id)?.price;
+      expect(await price("shop-a", "aura55")).toBe(4242);
+      expect(await price("shop-b", "aura55")).toBe(file.items.find((i: { id: string }) => i.id === "aura55").price);
+      expect(await price("shop-a", "kiran32")).toBeUndefined();
+      expect(await price("shop-b", "kiran32")).toBeDefined();
+      expect(await data.catalogVersion(db, "tv-retail", "shop-a")).not.toBe(await data.catalogVersion(db, "tv-retail", "shop-b"));
+      // the history is the shop's own, and syncing one shop twice writes nothing more
+      const history = async (shop: string) => (await db.query("select item_id from catalog_history where shop_id = $1 and changed_by = 'manager-a'", [shop])).rows.map((r) => r.item_id).sort();
+      expect(await history("shop-a")).toEqual(["aura55", "kiran32"]);
+      expect(await history("shop-b")).toEqual([]);
+      expect(await data.syncCatalog(db, changed, { shop: "shop-a" })).toMatchObject({ added: 0, changed: 0, deleted: 0 });
+      // the default shop is neither of them
+      expect(await price(undefined as never, "aura55")).not.toBe(4242);
+    });
+
+    it("every record carries the shop it happened in, and a record with none belongs to the demo shop", async () => {
+      await data.createShop(db, cafe("shop-r"));
+      const ts = Date.now();
+      const base = { sessionId: "s-shop-r", pack: "ticketing", lang: "en", ts };
+      await data.insertTurn(db, { ...base, kind: "typed", state: "IDLE", reply: "hi", shopId: "shop-r", kioskId: "kiosk-1" });
+      await data.insertTurn(db, { ...base, sessionId: "s-shop-none", kind: "typed", state: "IDLE", reply: "hi" });
+      await data.insertEvent(db, { ...base, type: "session.started", shopId: "shop-r", kioskId: "kiosk-1" });
+      await data.insertAudit(db, "config", "changed", null, { keys: ["x"] }, ts, { shop: "shop-r" });
+      await data.insertSettings(db, "changed", ["x"], { x: 1 }, ts, { shop: "shop-r" });
+      await data.recordOrder(db, { orderId: "o-shop-r", sessionId: "s-shop-r", pack: "ticketing", total: 80, shopId: "shop-r", kioskId: "kiosk-1", lines: [] });
+      await data.recordHandoff(db, { ...base, shopId: "shop-r" });
+      await data.saveSession(db, { id: "s-shop-r", pack: "ticketing", shopId: "shop-r", kioskId: "kiosk-1" }, 60_000);
+      const one = async (sql: string) => (await db.query(sql)).rows;
+      expect(await one("select shop_id, kiosk_id from turns where session_id = 's-shop-r'")).toEqual([{ shop_id: "shop-r", kiosk_id: "kiosk-1" }]);
+      expect(await one("select shop_id, kiosk_id from turns where session_id = 's-shop-none'")).toEqual([{ shop_id: "demo", kiosk_id: null }]);
+      expect(await one("select shop_id, kiosk_id, payload from events where session_id = 's-shop-r'")).toEqual([{ shop_id: "shop-r", kiosk_id: "kiosk-1", payload: {} }]); // not left inside the payload
+      expect(await one("select shop_id from audit_log where shop_id = 'shop-r'")).toHaveLength(1);
+      expect(await one("select shop_id from settings_versions where shop_id = 'shop-r'")).toHaveLength(1);
+      expect(await one("select shop_id, kiosk_id from orders where order_id = 'o-shop-r'")).toEqual([{ shop_id: "shop-r", kiosk_id: "kiosk-1" }]);
+      expect(await one("select shop_id from handoffs where session_id = 's-shop-r'")).toEqual([{ shop_id: "shop-r" }]);
+      expect(await one("select shop_id, kiosk_id from sessions where id = 's-shop-r'")).toEqual([{ shop_id: "shop-r", kiosk_id: "kiosk-1" }]);
+      await expect(data.insertTurn(db, { ...base, kind: "typed", state: "IDLE", shopId: "no-such-shop" })).rejects.toThrow(); // a record cannot name a shop that does not exist
+    });
+
+    it("a platform admin has no shop, a manager has exactly one, and an email is stored once, in lower case", async () => {
+      const add = (email: string, role: string, shop: string | null) => db.query("insert into users (email, password_hash, role, shop_id) values ($1, 'x', $2, $3)", [email, role, shop]);
+      await add("root@example.com", "platform_admin", null);
+      await add("manager@example.com", "shop_manager", "shop-a");
+      await expect(add("root2@example.com", "platform_admin", "shop-a")).rejects.toThrow();
+      await expect(add("m2@example.com", "shop_manager", null)).rejects.toThrow();
+      await expect(add("m3@example.com", "owner", "shop-a")).rejects.toThrow();
+      await expect(add("root@example.com", "platform_admin", null)).rejects.toThrow();
+      await expect(add("Manager@Example.com", "shop_manager", "shop-b")).rejects.toThrow(); // not lower case
+      await expect(add("no-at-sign", "platform_admin", null)).rejects.toThrow();
+    });
+
+    it("a request cannot choose its shop, and a conversation started for a shop reads that shop's catalog and is recorded in it", async () => {
+      await data.createShop(db, cafe("shop-live"));
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aiva-pg-shop-"));
+      const repoConfig = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../../../tenant.config.json"), "utf8"));
+      const configFile = path.join(dir, "tenant.config.json");
+      fs.writeFileSync(configFile, JSON.stringify({ ...repoConfig, activePack: "tv-retail" }));
+      process.env.DATA_DIR = dir;
+      process.env.TENANT_CONFIG = configFile;
+      process.env.CATALOG_SOURCE = "postgres";
+      vi.resetModules();
+      const file = shipped("tv-retail");
+      await data.syncCatalog(db, file, { by: "import" }); // the demo shop: the shipped prices
+      const cheaper = structuredClone(file);
+      cheaper.items.find((i: { id: string }) => i.id === "aura55").price = 1111;
+      await data.syncCatalog(db, cheaper, { shop: "shop-live" });
+      const { POST } = await import("@/app/api/turn/route");
+      const { runTurn } = await import("@/core/platform");
+      const priceSeen = async (sessionId: string, shopId?: string, viaRoute = false): Promise<number | undefined> => {
+        const input = { sessionId, lang: "en", source: "tap", ui: { action: "focus", id: "aura55" }, ...(shopId ? { shopId, kioskId: "k1" } : {}) };
+        const result: TurnResult = viaRoute
+          ? await (await POST(new Request("http://x/api/turn", { method: "POST", body: JSON.stringify(input) }))).json()
+          : await runTurn(input as TurnInput);
+        return result.view.cards.find((c) => c.id === "aura55")?.price;
+      };
+      const shipped55 = file.items.find((i: { id: string }) => i.id === "aura55").price;
+      expect(await priceSeen("s-shop-demo")).toBe(shipped55);
+      expect(await priceSeen("s-shop-own", "shop-live")).toBe(1111); // started by the server for that shop
+      expect(await priceSeen("s-shop-own", "shop-live")).toBe(1111); // and it stays there on the next turn
+      expect(await priceSeen("s-shop-spoof", "shop-live", true)).toBe(shipped55); // the same body through the route: the field is dropped, the demo shop answers
+      const rows = (await db.query("select session_id, shop_id, kiosk_id from turns where session_id in ('s-shop-demo', 's-shop-own', 's-shop-spoof') order by session_id")).rows;
+      await until(async () => ((await db.query("select count(*)::int n from turns where session_id like 's-shop-%'")).rows[0].n ?? 0) >= 4);
+      const seen = (await db.query("select distinct session_id, shop_id from turns where session_id in ('s-shop-demo', 's-shop-own', 's-shop-spoof') order by session_id")).rows;
+      expect(rows).toBeDefined();
+      expect(seen).toEqual([
+        { session_id: "s-shop-demo", shop_id: "demo" },
+        { session_id: "s-shop-own", shop_id: "shop-live" },
+        { session_id: "s-shop-spoof", shop_id: "demo" },
+      ]);
+      expect(await until(async () => (await db.query("select 1 from sessions where id = 's-shop-own' and shop_id = 'shop-live' and kiosk_id = 'k1'")).rowCount === 1)).toBe(true);
+      delete process.env.CATALOG_SOURCE;
     }, 30_000);
   });
 

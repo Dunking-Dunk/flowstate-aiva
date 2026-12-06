@@ -17,6 +17,9 @@ export interface TurnRecord {
   ts: number;
   sessionId: string;
   pack: string;
+  /** The shop and counter, when the conversation belongs to one other than the default. */
+  shopId?: string;
+  kioskId?: string;
   lang: LangCode;
   kind: "voice" | "typed" | "tap" | "system";
   /** What the customer said or typed (masked). */
@@ -44,13 +47,21 @@ const describeTap = (tap: NonNullable<TurnInput["tap"]>): string =>
   tap.kind === "button" && tap.value.startsWith("phone:") ? "button: [receipt number]" : `${tap.kind}: ${tap.value}`;
 
 /** Builds the line for one turn. Live partial transcripts are not conversations and return null. */
-export function turnRecord(input: TurnInput, result: TurnResult, pack: string, ts: number = Date.now()): TurnRecord | null {
+export function turnRecord(
+  input: TurnInput,
+  result: TurnResult,
+  pack: string,
+  ts: number = Date.now(),
+  shop: { shopId?: string; kioskId?: string } = {},
+): TurnRecord | null {
   if (input.partial) return null;
   const v = result.view;
   return {
     ts,
     sessionId: result.sessionId,
     pack,
+    ...(shop.shopId ? { shopId: shop.shopId } : {}),
+    ...(shop.kioskId ? { kioskId: shop.kioskId } : {}),
     lang: input.lang,
     kind: input.system ? "system" : input.source === "tap" ? "tap" : input.source,
     ...(input.text ? { said: maskText(input.text) } : {}),

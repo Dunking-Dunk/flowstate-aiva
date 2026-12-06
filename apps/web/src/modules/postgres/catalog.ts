@@ -3,7 +3,7 @@ import type { CatalogPort } from "@/core/ports";
 import { FileCatalog } from "@/modules/catalog/catalog";
 import { CatalogFileSchema } from "@/modules/catalog/schema";
 import { z } from "zod";
-import { catalogVersion, loadCatalogFile } from "./data.mjs";
+import { DEFAULT_SHOP, catalogVersion, loadCatalogFile } from "./data.mjs";
 import { getPool, guarded, readOrNull } from "./pool";
 
 /**
@@ -22,34 +22,38 @@ interface Cached {
 
 const cache = () => sharedMap<string, Cached>("pgCatalog");
 
-async function load(pack: string): Promise<Cached | null> {
+/** One catalog per shop and pack. The default shop's key is the pack alone, so the name of an existing cache entry does not change. */
+const keyOf = (pack: string, shop?: string): string => (shop && shop !== DEFAULT_SHOP ? `${shop}/${pack}` : pack);
+
+async function load(pack: string, shop?: string): Promise<Cached | null> {
   const pool = getPool();
   if (!pool) return null;
-  const file = await readOrNull(() => loadCatalogFile(pool, pack), "read catalog");
+  const file = await readOrNull(() => loadCatalogFile(pool, pack, shop), "read catalog");
   if (!file) return null;
   const parsed = CatalogFileSchema.safeParse(file);
   if (!parsed.success) {
-    console.error(`Postgres catalog for "${pack}" is not valid, the file is used instead:\n${z.prettifyError(parsed.error)}`);
+    console.error(`Postgres catalog for "${keyOf(pack, shop)}" is not valid, the file is used instead:\n${z.prettifyError(parsed.error)}`);
     return null;
   }
-  const version = (await readOrNull(() => catalogVersion(pool, pack), "read catalog version")) ?? "";
+  const version = (await readOrNull(() => catalogVersion(pool, pack, shop), "read catalog version")) ?? "";
   return { catalog: new FileCatalog(parsed.data), version, checkedAt: Date.now(), checking: false };
 }
 
-/** The pack's catalog from the database, or null (no database, none stored, down, invalid): then use the file. */
-export async function postgresCatalog(pack: string): Promise<CatalogPort | null> {
-  const hot = cache().get(pack);
+/** The shop's catalog for a pack from the database, or null (no database, none stored, down, invalid): then use the file. */
+export async function postgresCatalog(pack: string, shop?: string): Promise<CatalogPort | null> {
+  const key = keyOf(pack, shop);
+  const hot = cache().get(key);
   if (hot) {
     if (!hot.checking && Date.now() - hot.checkedAt > CHECK_EVERY_MS) {
       hot.checking = true;
       void guarded(async () => {
         const pool = getPool();
         if (!pool) return;
-        const version = await catalogVersion(pool, pack);
+        const version = await catalogVersion(pool, pack, shop);
         if (version !== hot.version) {
-          const fresh = await load(pack);
-          if (fresh) cache().set(pack, fresh);
-          else cache().delete(pack);
+          const fresh = await load(pack, shop);
+          if (fresh) cache().set(key, fresh);
+          else cache().delete(key);
         } else {
           hot.checkedAt = Date.now();
         }
@@ -60,12 +64,12 @@ export async function postgresCatalog(pack: string): Promise<CatalogPort | null>
     }
     return hot.catalog;
   }
-  const first = await load(pack);
-  if (first) cache().set(pack, first);
+  const first = await load(pack, shop);
+  if (first) cache().set(key, first);
   return first?.catalog ?? null;
 }
 
 /** After this copy changed the catalog: the next turn reads it again. */
-export function forgetCatalog(pack: string): void {
-  cache().delete(pack);
+export function forgetCatalog(pack: string, shop?: string): void {
+  cache().delete(keyOf(pack, shop));
 }

@@ -29,6 +29,9 @@ What then happens (step 3 of the migration in `docs/PRODUCT-PLAN.md`, "write to 
 | Orders, payments, staff calls | `orders`, `order_lines`, `handoffs` | from the `order.created`, `payment.success` and `handoff.requested` events |
 | Catalog and its changes | `catalog_packs`, `catalog_items`, `catalog_history` | every admin save; one history row per item added, changed or removed |
 | Settings and the admin's change log | `settings_versions`, `audit_log` | every save |
+| Shops, counters, people | `shops`, `kiosks`, `users` | migration `0002` (see `docs/PLATFORM-PLAN.md`); the tables exist and the data layer reads and writes them, the admin and sign-in do not use them yet |
+
+**Shops.** Every row the app records (sessions, turns, events, orders, staff calls, settings, the change log) has a `shop_id`, and a catalog belongs to a `(shop_id, pack)`. Anything that does not name a shop belongs to the shop `demo`, which migration `0002` creates and to which all older rows were assigned, so a single-shop install behaves as before. The shop of a conversation is set by the server, never taken from a request. A shop is never deleted, only suspended (`setShopStatus`).
 
 The files are still written and still read: the database is a second copy until you switch. **A database that is down, slow or full never reaches a customer**: every call has a short limit, a failure is logged once in a while, and for 15 seconds after it the app does not try the database at all.
 
@@ -45,11 +48,11 @@ make db-check    # compares the catalogs and the number of turns and events with
 
 ## Changing the tables
 
-Add a new file `db/migrations/0002_<what>.sql` (plain SQL). Never edit one that has been applied anywhere: it will not run again. Each file runs in its own transaction, so a failing one leaves nothing half done.
+Add a new file `db/migrations/<next number>_<what>.sql` (plain SQL). Never edit one that has been applied anywhere: it will not run again. Each file runs in its own transaction, so a failing one leaves nothing half done.
 
 ## Not here yet
 
-Accounts (orgs, stores, kiosks, users), the knowledge base, and the station and place lists still live in files. They get their own migrations with the work in `docs/PRODUCT-PLAN.md` (C, D, E).
+Signing in with users instead of the one PIN, pairing a kiosk, per-shop settings and per-shop catalog files (`docs/PLATFORM-PLAN.md`, workstreams C and D); the knowledge base, and the station and place lists still live in files (`docs/PRODUCT-PLAN.md`, D and E).
 
 ## Tests
 

@@ -2,6 +2,7 @@ import type { CatalogFile } from "@/modules/catalog/schema";
 import type { TurnRecord } from "@/modules/analytics/conversations";
 import { maskRecord, type LogRecord } from "@/modules/analytics/records";
 import type { CartLine } from "@/core/types";
+import { sharedMap } from "@/core/shared";
 import { forgetCatalog } from "./catalog";
 import { insertAudit, insertEvent, insertSettings, insertTurn, markPaid, recordHandoff, recordOrder, syncCatalog } from "./data.mjs";
 import { getPool, guarded, inBackground } from "./pool";
@@ -16,9 +17,10 @@ import { getPool, guarded, inBackground } from "./pool";
  * Writes about one session's order must happen in the order they were made: "paid" must not run before the order row exists (taps can arrive within
  * the same millisecond). One chain per session; each link never throws (guarded), and the chain forgets the session when it is empty.
  */
-const chains = new Map<string, Promise<void>>();
 function inOrder(sessionId: string, work: () => Promise<unknown>, what: string): void {
   if (!getPool()) return;
+  // One chain per session for the whole process: the order is written by one route's copy of this module and the payment event by another's (Next.js bundles each route separately).
+  const chains = sharedMap<string, Promise<void>>("pgOrderChains");
   const next = (chains.get(sessionId) ?? Promise.resolve()).then(() => guarded(work, what));
   chains.set(sessionId, next);
   void next.then(() => {
@@ -32,7 +34,9 @@ export function mirrorEvent(record: LogRecord): void {
   const masked = maskRecord(record) as unknown as Record<string, unknown>;
   inBackground(() => insertEvent(pool, masked), "write event");
   if (record.type === "payment.success") inOrder(record.sessionId, () => markPaid(pool, record.orderId, record.ts), "mark paid");
-  if (record.type === "handoff.requested") inOrder(record.sessionId, () => recordHandoff(pool, { sessionId: record.sessionId, pack: record.pack, lang: record.lang, ts: record.ts }), "write handoff");
+  if (record.type === "handoff.requested") {
+    inOrder(record.sessionId, () => recordHandoff(pool, { sessionId: record.sessionId, pack: record.pack, lang: record.lang, ts: record.ts, shopId: record.shopId, kioskId: record.kioskId }), "write handoff");
+  }
 }
 
 export function mirrorTurn(record: TurnRecord): void {
@@ -41,7 +45,7 @@ export function mirrorTurn(record: TurnRecord): void {
 }
 
 /** An order was created this turn: its lines are what the cart showed. */
-export function mirrorOrder(order: { orderId: string; sessionId: string; pack: string; total: number; cart: CartLine[] }): void {
+export function mirrorOrder(order: { orderId: string; sessionId: string; pack: string; total: number; cart: CartLine[]; shopId?: string; kioskId?: string }): void {
   const pool = getPool();
   if (!pool) return;
   const lines = order.cart.map((l) => ({ label: l.label, qty: l.qty, unitPrice: l.unitPrice }));
@@ -49,21 +53,21 @@ export function mirrorOrder(order: { orderId: string; sessionId: string; pack: s
 }
 
 /** The admin changed the catalog: the database's copy is made equal to the file's, with a history row for each item that changed. */
-export function mirrorCatalog(file: CatalogFile): void {
+export function mirrorCatalog(file: CatalogFile, shop?: string): void {
   const pool = getPool();
   if (!pool) return;
   inBackground(async () => {
-    await syncCatalog(pool, file, { by: "admin" });
-    forgetCatalog(file.pack); // the next turn reads the new catalog
+    await syncCatalog(pool, file, { by: "admin", shop });
+    forgetCatalog(file.pack, shop); // the next turn reads the new catalog
   }, "write catalog");
 }
 
-export function mirrorAudit(source: "config" | "pack", what: string, pack: string | null, detail: unknown): void {
+export function mirrorAudit(source: "config" | "pack", what: string, pack: string | null, detail: unknown, shop?: string): void {
   const pool = getPool();
-  if (pool) inBackground(() => insertAudit(pool, source, what, pack, detail, Date.now()), "write audit");
+  if (pool) inBackground(() => insertAudit(pool, source, what, pack, detail, Date.now(), { shop }), "write audit");
 }
 
-export function mirrorSettings(what: string, keys: string[], override: unknown): void {
+export function mirrorSettings(what: string, keys: string[], override: unknown, shop?: string): void {
   const pool = getPool();
-  if (pool) inBackground(() => insertSettings(pool, what, keys, override, Date.now()), "write settings");
+  if (pool) inBackground(() => insertSettings(pool, what, keys, override, Date.now(), { shop }), "write settings");
 }

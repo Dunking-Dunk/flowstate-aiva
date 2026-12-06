@@ -5,6 +5,7 @@ import { mirrorAudit, mirrorSettings } from "@/modules/postgres/mirror";
 import { createRegistry } from "./builtins";
 import { ConfigError, LangSchema, deepMerge, loadConfig, parseConfig, withLivePack, type AppConfig } from "./config";
 import { DATA_DIR, TENANT_CONFIG } from "./paths";
+import { VerticalSchema } from "./verticals";
 
 /**
  * Editing the settings from the admin (PLAN 8, T1.10). Only these keys can be changed here; an edit
@@ -13,7 +14,7 @@ import { DATA_DIR, TENANT_CONFIG } from "./paths";
  * `data/config.override.json` (never committed) and apply from the next customer. Server-side only.
  */
 export const ConfigPatchSchema = z.strictObject({
-  activePack: z.enum(["ticketing", "tv-retail", "chennai-metro"]).optional(),
+  activePack: VerticalSchema.optional(),
   languages: z.array(LangSchema).min(1).optional(),
   turnMode: z.enum(["manual", "stt"]).optional(),
   handsFree: z.boolean().optional(),
@@ -23,10 +24,7 @@ export const ConfigPatchSchema = z.strictObject({
     .partial()
     .optional(),
   roles: z
-    .partialRecord(
-      z.enum(["ticketing", "tv-retail", "chennai-metro"]),
-      z.strictObject({ prompt: z.string().trim().max(800).optional(), web: z.boolean().optional() }),
-    )
+    .record(VerticalSchema, z.strictObject({ prompt: z.string().trim().max(800).optional(), web: z.boolean().optional() }))
     .optional(),
   saveConversations: z.boolean().optional(),
   thresholds: z

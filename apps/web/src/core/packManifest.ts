@@ -2,7 +2,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 import type { AppConfig } from "./config";
-import { PACK_IDS, type PackId } from "./packData";
+import type { PackId } from "./packData";
+import { listVerticals } from "./verticals";
 import { PACKS_DIR } from "./paths";
 
 /**
@@ -15,7 +16,7 @@ export const TOOLS = ["guide", "nearest", "screen", "advise", "explain"] as cons
 export type Tool = (typeof TOOLS)[number];
 
 const ManifestSchema = z.strictObject({
-  id: z.enum(PACK_IDS),
+  id: z.string().min(1),
   name: z.string().min(1),
   role: z.enum(["guide", "sales"]),
   place: z.string().min(1),
@@ -32,7 +33,7 @@ export function readManifest(pack: PackId): PackManifest {
   return ManifestSchema.parse(raw);
 }
 
-export const readManifests = (): PackManifest[] => PACK_IDS.map(readManifest);
+export const readManifests = (): PackManifest[] => listVerticals().map(readManifest);
 
 /** What the assistant is like for this store right now: the manifest, with the admin's prompt and web switch applied. */
 export interface EffectiveRole {

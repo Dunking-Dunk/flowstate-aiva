@@ -145,6 +145,7 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
   const newSession = (): Session => ({
     id: input.sessionId, pack: pack.id, lang, state: flow.initial as FlowState, slots: {}, cart: [],
     questionsAsked: 0, misses: 0, upsellShown: false, startedAt: now(), lastActivity: now(),
+    ...(input.shopId ? { shopId: input.shopId } : {}), ...(input.kioskId ? { kioskId: input.kioskId } : {}),
   });
 
   let s = await ports.sessions.get(input.sessionId);

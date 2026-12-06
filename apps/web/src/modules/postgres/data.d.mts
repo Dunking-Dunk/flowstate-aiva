@@ -18,19 +18,38 @@ export function canonical(value: unknown): string;
 export function sameItem(a: { label: string; price: number; attrs?: object }, b: { label: string; price: number; attrs?: object }): boolean;
 export function migrate(db: Db, dir: string, log?: (line: string) => void): Promise<string[]>;
 export function migrationStatus(db: Db, dir: string): Promise<{ name: string; applied: boolean }[]>;
-export function syncCatalog(db: Db, file: PlainCatalogFile, opts?: { by?: string }): Promise<{ added: number; changed: number; deleted: number; same: number }>;
-export function loadCatalogFile(db: Db, pack: string): Promise<PlainCatalogFile | null>;
-export function catalogVersion(db: Db, pack: string): Promise<string>;
-export function saveSession(db: Db, session: { id: string; pack?: string }, ttlMs: number): Promise<void>;
+/** The shop everything belongs to when none is named. */
+export const DEFAULT_SHOP: string;
+export function syncCatalog(db: Db, file: PlainCatalogFile, opts?: { by?: string; shop?: string }): Promise<{ added: number; changed: number; deleted: number; same: number }>;
+export function loadCatalogFile(db: Db, pack: string, shop?: string): Promise<PlainCatalogFile | null>;
+export function catalogVersion(db: Db, pack: string, shop?: string): Promise<string>;
+export function saveSession(db: Db, session: { id: string; pack?: string; shopId?: string; kioskId?: string }, ttlMs: number): Promise<void>;
 export function loadSession<T = unknown>(db: Db, id: string): Promise<T | null>;
 export function deleteSession(db: Db, id: string): Promise<void>;
 export function extendSession(db: Db, id: string, ttlMs: number): Promise<void>;
 export function sweepSessions(db: Db): Promise<number>;
 export function insertTurn(db: Db, record: Record<string, unknown>, opts?: { onlyNew?: boolean }): Promise<void>;
 export function insertEvent(db: Db, event: Record<string, unknown>, opts?: { onlyNew?: boolean }): Promise<void>;
-export function insertAudit(db: Db, source: "config" | "pack", what: string, pack: string | null | undefined, detail: unknown, ts?: number, opts?: { onlyNew?: boolean }): Promise<void>;
-export function insertSettings(db: Db, what: string, keys: string[], override: unknown, ts?: number, opts?: { onlyNew?: boolean }): Promise<void>;
-export function recordOrder(db: Db, order: { orderId: string; sessionId: string; pack: string; total: number; ts?: number; lines?: { label: string; qty: number; unitPrice: number }[] }): Promise<void>;
+export function insertAudit(db: Db, source: "config" | "pack", what: string, pack: string | null | undefined, detail: unknown, ts?: number, opts?: { onlyNew?: boolean; shop?: string }): Promise<void>;
+export function insertSettings(db: Db, what: string, keys: string[], override: unknown, ts?: number, opts?: { onlyNew?: boolean; shop?: string }): Promise<void>;
+export function recordOrder(db: Db, order: { orderId: string; sessionId: string; pack: string; total: number; ts?: number; shopId?: string; kioskId?: string; lines?: { label: string; qty: number; unitPrice: number }[] }): Promise<void>;
 export function markPaid(db: Db, orderId: string, ts?: number): Promise<void>;
-export function recordHandoff(db: Db, handoff: { sessionId: string; pack: string; lang: string; ts?: number }, opts?: { onlyNew?: boolean }): Promise<void>;
+export function recordHandoff(db: Db, handoff: { sessionId: string; pack: string; lang: string; ts?: number; shopId?: string; kioskId?: string }, opts?: { onlyNew?: boolean }): Promise<void>;
+
+export interface ShopRow {
+  id: string;
+  name: string;
+  vertical: string;
+  status: "active" | "suspended";
+  languages: string[];
+  timezone: string;
+  currency: string;
+  settings: Record<string, unknown>;
+  templateVersion: number;
+  createdAt: Date;
+}
+export function createShop(db: Db, shop: { id: string; name: string; vertical: string; languages?: string[]; timezone?: string; currency?: string }): Promise<ShopRow>;
+export function getShop(db: Db, id: string): Promise<ShopRow | null>;
+export function listShops(db: Db): Promise<ShopRow[]>;
+export function setShopStatus(db: Db, id: string, status: "active" | "suspended"): Promise<void>;
 export type { CatalogItem };

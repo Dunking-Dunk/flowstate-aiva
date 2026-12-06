@@ -20,7 +20,7 @@ const secondary = "rounded-2xl border-[1.5px] border-neutral-900 bg-white font-s
 const quiet = "rounded-2xl bg-gray-100 font-semibold text-neutral-900 hover:bg-gray-200";
 const eyebrow = "text-sm font-semibold uppercase tracking-wider text-gray-500";
 
-const SAMPLES: Record<"ticketing" | "tv-retail" | "chennai-metro", Record<"en" | "hi" | "hinglish", string[]>> = {
+const SAMPLES: Record<string, Record<"en" | "hi" | "hinglish", string[]>> = {
   "chennai-metro": {
     en: ["Two tickets to Egmore", "One ticket to the Airport"],
     hi: ["एग्मोर के लिए दो टिकट", "एयरपोर्ट का एक टिकट"],
@@ -38,9 +38,10 @@ const SAMPLES: Record<"ticketing" | "tv-retail" | "chennai-metro", Record<"en" |
   },
 };
 
-export function samplesFor(pack: "ticketing" | "tv-retail" | "chennai-metro", lang: LangCode): string[] {
+/** Example sentences for the greeting. A vertical with none of its own (a new kind of shop) shows no examples rather than another shop's. */
+export function samplesFor(pack: string, lang: LangCode): string[] {
   const l = lang === "hi" || lang === "hinglish" ? lang : "en";
-  return SAMPLES[pack][l];
+  return SAMPLES[pack]?.[l] ?? [];
 }
 
 const ALL_LANGUAGES: { code: LangCode; label: string }[] = [

@@ -8,6 +8,10 @@ const isPool = (db) => typeof db.totalCount === "number" && typeof db.connect ==
 
 const LOCK = 727274; // one number for "somebody is migrating", so two app copies starting together do not both do it
 
+/** The shop everything belongs to when none is named: a single-shop install, and every row from before shops existed. */
+export const DEFAULT_SHOP = "demo";
+const shopOf = (v) => (typeof v === "string" && v ? v : DEFAULT_SHOP);
+
 /** Applies the .sql files of `dir` that have not run yet, in name order, each in its own transaction. Returns the names it applied. */
 export async function migrate(db, dir, log = () => {}) {
   const client = isPool(db) ? await db.connect() : db;
@@ -61,18 +65,19 @@ export const sameItem = (a, b) => same({ l: a.label, p: a.price, a: a.attrs ?? {
  * Makes the database's catalog of `file.pack` equal to `file` ({ pack, demo, note, currency, items }), and writes a catalog_history row for every item that
  * was added, changed or removed. Safe to run again: nothing changed means no rows written. Returns the counts.
  */
-export async function syncCatalog(db, file, { by = "admin" } = {}) {
+export async function syncCatalog(db, file, { by = "admin", shop: shopId } = {}) {
+  const shop = shopOf(shopId);
   const client = isPool(db) ? await db.connect() : db;
   const release = client !== db;
   const counts = { added: 0, changed: 0, deleted: 0, same: 0 };
   try {
     await client.query("begin");
     await client.query(
-      `insert into catalog_packs (pack, demo, note, currency) values ($1, $2, $3, $4)
-       on conflict (pack) do update set demo = excluded.demo, note = excluded.note, currency = excluded.currency`,
-      [file.pack, file.demo !== false, file.note ?? "", file.currency ?? "INR"],
+      `insert into catalog_packs (shop_id, pack, demo, note, currency) values ($1, $2, $3, $4, $5)
+       on conflict (shop_id, pack) do update set demo = excluded.demo, note = excluded.note, currency = excluded.currency`,
+      [shop, file.pack, file.demo !== false, file.note ?? "", file.currency ?? "INR"],
     );
-    const old = new Map((await client.query("select id, label, price, attrs from catalog_items where pack = $1 for update", [file.pack])).rows.map((r) => [r.id, r]));
+    const old = new Map((await client.query("select id, label, price, attrs from catalog_items where shop_id = $1 and pack = $2 for update", [shop, file.pack])).rows.map((r) => [r.id, r]));
     let position = 0;
     for (const item of file.items) {
       const before = old.get(item.id);
@@ -80,10 +85,10 @@ export async function syncCatalog(db, file, { by = "admin" } = {}) {
       const after = { id: item.id, label: item.label, price: item.price, attrs: item.attrs ?? {} };
       const kind = !before ? "added" : sameItem(before, after) ? null : "changed";
       await client.query(
-        `insert into catalog_items (pack, id, label, price, attrs, position) values ($1, $2, $3, $4, $5, $6)
-         on conflict (pack, id) do update set label = excluded.label, price = excluded.price, attrs = excluded.attrs, position = excluded.position,
+        `insert into catalog_items (shop_id, pack, id, label, price, attrs, position) values ($1, $2, $3, $4, $5, $6, $7)
+         on conflict (shop_id, pack, id) do update set label = excluded.label, price = excluded.price, attrs = excluded.attrs, position = excluded.position,
            updated_at = case when catalog_items.label is distinct from excluded.label or catalog_items.price is distinct from excluded.price or catalog_items.attrs is distinct from excluded.attrs then now() else catalog_items.updated_at end`,
-        [file.pack, item.id, item.label, item.price, JSON.stringify(after.attrs), position++],
+        [shop, file.pack, item.id, item.label, item.price, JSON.stringify(after.attrs), position++],
       );
       if (!kind) {
         counts.same++;
@@ -91,16 +96,16 @@ export async function syncCatalog(db, file, { by = "admin" } = {}) {
       }
       counts[kind]++;
       await client.query(
-        "insert into catalog_history (pack, item_id, change, old_price, new_price, before, after, changed_by) values ($1, $2, $3, $4, $5, $6, $7, $8)",
-        [file.pack, item.id, kind, before?.price ?? null, after.price, before ? JSON.stringify(before) : null, JSON.stringify(after), by],
+        "insert into catalog_history (shop_id, pack, item_id, change, old_price, new_price, before, after, changed_by) values ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+        [shop, file.pack, item.id, kind, before?.price ?? null, after.price, before ? JSON.stringify(before) : null, JSON.stringify(after), by],
       );
     }
     for (const [id, before] of old) {
       counts.deleted++;
-      await client.query("delete from catalog_items where pack = $1 and id = $2", [file.pack, id]);
+      await client.query("delete from catalog_items where shop_id = $1 and pack = $2 and id = $3", [shop, file.pack, id]);
       await client.query(
-        "insert into catalog_history (pack, item_id, change, old_price, new_price, before, after, changed_by) values ($1, $2, 'deleted', $3, null, $4, null, $5)",
-        [file.pack, id, before.price, JSON.stringify(before), by],
+        "insert into catalog_history (shop_id, pack, item_id, change, old_price, new_price, before, after, changed_by) values ($1, $2, $3, 'deleted', $4, null, $5, null, $6)",
+        [shop, file.pack, id, before.price, JSON.stringify(before), by],
       );
     }
     await client.query("commit");
@@ -114,17 +119,17 @@ export async function syncCatalog(db, file, { by = "admin" } = {}) {
 }
 
 /** The catalog of a pack as the same object the catalog.json file parses to, or null when the database has none. */
-export async function loadCatalogFile(db, pack) {
-  const meta = (await db.query("select demo, note, currency from catalog_packs where pack = $1", [pack])).rows[0];
+export async function loadCatalogFile(db, pack, shop) {
+  const meta = (await db.query("select demo, note, currency from catalog_packs where shop_id = $1 and pack = $2", [shopOf(shop), pack])).rows[0];
   if (!meta) return null;
-  const items = (await db.query("select id, label, price, attrs from catalog_items where pack = $1 order by position, id", [pack])).rows;
+  const items = (await db.query("select id, label, price, attrs from catalog_items where shop_id = $1 and pack = $2 order by position, id", [shopOf(shop), pack])).rows;
   if (!items.length) return null;
   return { pack, demo: meta.demo, note: meta.note, currency: meta.currency, items: items.map((r) => ({ id: r.id, label: r.label, price: r.price, attrs: r.attrs })) };
 }
 
 /** A cheap fingerprint of a pack's catalog: changes when any item is added, changed or removed. Lets a cache check for news without reading every row. */
-export async function catalogVersion(db, pack) {
-  const r = (await db.query("select count(*)::int as n, coalesce(max(extract(epoch from updated_at)), 0)::float8 as t, coalesce(sum(price), 0)::bigint as p from catalog_items where pack = $1", [pack])).rows[0];
+export async function catalogVersion(db, pack, shop) {
+  const r = (await db.query("select count(*)::int as n, coalesce(max(extract(epoch from updated_at)), 0)::float8 as t, coalesce(sum(price), 0)::bigint as p from catalog_items where shop_id = $1 and pack = $2", [shopOf(shop), pack])).rows[0];
   return `${r.n}:${r.t}:${r.p}`;
 }
 
@@ -132,9 +137,9 @@ export async function catalogVersion(db, pack) {
 
 export async function saveSession(db, session, ttlMs) {
   await db.query(
-    `insert into sessions (id, pack, data, saved_at, expires_at) values ($1, $2, $3, now(), now() + ($4 || ' milliseconds')::interval)
+    `insert into sessions (id, pack, shop_id, kiosk_id, data, saved_at, expires_at) values ($1, $2, $5, $6, $3, now(), now() + ($4 || ' milliseconds')::interval)
      on conflict (id) do update set pack = excluded.pack, data = excluded.data, saved_at = now(), expires_at = excluded.expires_at`,
-    [session.id, session.pack ?? "", JSON.stringify(session), String(Math.round(ttlMs))],
+    [session.id, session.pack ?? "", JSON.stringify(session), String(Math.round(ttlMs)), shopOf(session.shopId), session.kioskId ?? null],
   );
 }
 
@@ -162,40 +167,40 @@ const when = (ts) => new Date(typeof ts === "number" ? ts : Date.now());
 /** `onlyNew` (the import): a row that is already there (same session, time, kind, words and reply) is not written again, so the import can run any time. */
 export async function insertTurn(db, r, { onlyNew = false } = {}) {
   await db.query(
-    `insert into turns (ts, session_id, pack, lang, kind, said, confidence, tap, reply, state, chips, cards, options, cart, total, events, banner)
-     select $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17
+    `insert into turns (ts, session_id, pack, lang, kind, said, confidence, tap, reply, state, chips, cards, options, cart, total, events, banner, shop_id, kiosk_id)
+     select $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $19, $20
      where not ($18 and exists (select 1 from turns t where t.session_id = $2 and t.ts = $1 and t.kind = $5 and t.said is not distinct from $6 and t.reply = $9))`,
     [
       when(r.ts), r.sessionId, r.pack, r.lang, r.kind, r.said ?? null, r.confidence ?? null, r.tap ?? null, r.reply ?? "", r.state,
       JSON.stringify(r.chips ?? []), JSON.stringify(r.cards ?? []), JSON.stringify(r.options ?? []), JSON.stringify(r.cart ?? []),
-      Math.round(r.total ?? 0), JSON.stringify(r.events ?? []), r.banner ?? null, onlyNew,
+      Math.round(r.total ?? 0), JSON.stringify(r.events ?? []), r.banner ?? null, onlyNew, shopOf(r.shopId), r.kioskId ?? null,
     ],
   );
 }
 
 /** One bus event or funnel record (what a line of events.jsonl holds). */
 export async function insertEvent(db, e, { onlyNew = false } = {}) {
-  const { sessionId, ts, pack, lang, type, ...payload } = e;
+  const { sessionId, ts, pack, lang, type, shopId, kioskId, ...payload } = e;
   await db.query(
-    `insert into events (ts, session_id, pack, lang, type, payload) select $1, $2, $3, $4, $5, $6::jsonb
+    `insert into events (ts, session_id, pack, lang, type, payload, shop_id, kiosk_id) select $1, $2, $3, $4, $5, $6::jsonb, $8, $9
      where not ($7 and exists (select 1 from events x where x.session_id = $2 and x.ts = $1 and x.type = $5 and x.payload = $6::jsonb))`,
-    [when(ts), sessionId ?? "", pack ?? "", lang ?? "", type, JSON.stringify(payload), onlyNew],
+    [when(ts), sessionId ?? "", pack ?? "", lang ?? "", type, JSON.stringify(payload), onlyNew, shopOf(shopId), kioskId ?? null],
   );
 }
 
-export async function insertAudit(db, source, what, pack, detail, ts, { onlyNew = false } = {}) {
+export async function insertAudit(db, source, what, pack, detail, ts, { onlyNew = false, shop } = {}) {
   await db.query(
-    `insert into audit_log (ts, source, what, pack, detail) select $1, $2, $3, $4, $5::jsonb
-     where not ($6 and exists (select 1 from audit_log a where a.ts = $1 and a.source = $2 and a.what = $3 and a.pack is not distinct from $4 and a.detail = $5::jsonb))`,
-    [when(ts), source, what, pack ?? null, JSON.stringify(detail ?? {}), onlyNew],
+    `insert into audit_log (ts, source, what, pack, detail, shop_id) select $1, $2, $3, $4, $5::jsonb, $7
+     where not ($6 and exists (select 1 from audit_log a where a.ts = $1 and a.source = $2 and a.what = $3 and a.pack is not distinct from $4 and a.detail = $5::jsonb and a.shop_id = $7))`,
+    [when(ts), source, what, pack ?? null, JSON.stringify(detail ?? {}), onlyNew, shopOf(shop)],
   );
 }
 
-export async function insertSettings(db, what, keys, override, ts, { onlyNew = false } = {}) {
+export async function insertSettings(db, what, keys, override, ts, { onlyNew = false, shop } = {}) {
   await db.query(
-    `insert into settings_versions (created_at, what, changed_keys, override) select $1, $2, $3, $4::jsonb
-     where not ($5 and exists (select 1 from settings_versions v where v.what = $2 and v.override = $4::jsonb))`,
-    [when(ts), what, keys ?? [], JSON.stringify(override ?? {}), onlyNew],
+    `insert into settings_versions (created_at, what, changed_keys, override, shop_id) select $1, $2, $3, $4::jsonb, $6
+     where not ($5 and exists (select 1 from settings_versions v where v.what = $2 and v.override = $4::jsonb and v.shop_id = $6))`,
+    [when(ts), what, keys ?? [], JSON.stringify(override ?? {}), onlyNew, shopOf(shop)],
   );
 }
 
@@ -205,8 +210,8 @@ export async function recordOrder(db, o) {
   try {
     await client.query("begin");
     await client.query(
-      "insert into orders (order_id, session_id, pack, total, created_at) values ($1, $2, $3, $4, $5) on conflict (order_id) do nothing",
-      [o.orderId, o.sessionId, o.pack, Math.round(o.total), when(o.ts)],
+      "insert into orders (order_id, session_id, pack, total, created_at, shop_id, kiosk_id) values ($1, $2, $3, $4, $5, $6, $7) on conflict (order_id) do nothing",
+      [o.orderId, o.sessionId, o.pack, Math.round(o.total), when(o.ts), shopOf(o.shopId), o.kioskId ?? null],
     );
     let i = 0;
     for (const l of o.lines ?? []) {
@@ -230,8 +235,49 @@ export async function markPaid(db, orderId, ts) {
 
 export async function recordHandoff(db, h, { onlyNew = false } = {}) {
   await db.query(
-    `insert into handoffs (session_id, pack, lang, requested_at) select $1, $2, $3, $4
+    `insert into handoffs (session_id, pack, lang, requested_at, shop_id, kiosk_id) select $1, $2, $3, $4, $6, $7
      where not ($5 and exists (select 1 from handoffs x where x.session_id = $1 and x.requested_at = $4))`,
-    [h.sessionId, h.pack, h.lang, when(h.ts), onlyNew],
+    [h.sessionId, h.pack, h.lang, when(h.ts), onlyNew, shopOf(h.shopId), h.kioskId ?? null],
   );
+}
+
+// --- shops -----------------------------------------------------------------------------------------------------------------------------------
+
+const SHOP_ID = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+const shopRow = (r) => ({
+  id: r.id, name: r.name, vertical: r.vertical, status: r.status, languages: r.languages, timezone: r.timezone, currency: r.currency,
+  settings: r.settings, templateVersion: r.template_version, createdAt: r.created_at,
+});
+
+/** A new shop. The id is lowercase words joined by '-'. Throws when it is not, or when it is taken. */
+export async function createShop(db, { id, name, vertical, languages, timezone, currency }) {
+  if (!SHOP_ID.test(id ?? "")) throw new Error(`"${id}" is not a shop id: use lowercase words joined by '-'.`);
+  if (!name?.trim()) throw new Error("A shop needs a name.");
+  if (!vertical) throw new Error("A shop needs a vertical.");
+  try {
+    const r = await db.query(
+      `insert into shops (id, name, vertical, languages, timezone, currency) values ($1, $2, $3, $4, coalesce($5, 'Asia/Kolkata'), coalesce($6, 'INR')) returning *`,
+      [id, name.trim(), vertical, languages?.length ? languages : ["en"], timezone ?? null, currency ?? null],
+    );
+    return shopRow(r.rows[0]);
+  } catch (err) {
+    if (err.code === "23505") throw new Error(`There is already a shop "${id}".`);
+    throw err;
+  }
+}
+
+export async function getShop(db, id) {
+  const r = (await db.query("select * from shops where id = $1", [id])).rows[0];
+  return r ? shopRow(r) : null;
+}
+
+export async function listShops(db) {
+  return (await db.query("select * from shops order by created_at, id")).rows.map(shopRow);
+}
+
+/** A shop with history is never deleted: it is suspended (its kiosks stop being served) and can be switched back on. */
+export async function setShopStatus(db, id, status) {
+  if (status !== "active" && status !== "suspended") throw new Error(`Unknown status "${status}".`);
+  const r = await db.query("update shops set status = $2 where id = $1", [id, status]);
+  if (!r.rowCount) throw new Error(`There is no shop "${id}".`);
 }

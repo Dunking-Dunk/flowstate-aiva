@@ -10,6 +10,8 @@ export interface TurnStateRecord {
   ts: number;
   pack: string;
   lang: LangCode;
+  shopId?: string;
+  kioskId?: string;
   state: FlowState;
 }
 
