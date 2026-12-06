@@ -9,11 +9,31 @@ All stations, TVs, brands, fares and prices are **invented demo data**. No money
 
 ## Start
 
-You need Docker. There are two ways to run it:
+You need Docker. On macOS or Linux the short way is `make` (run `make` alone to list every command):
+
+```bash
+make up         # starts Tier 1 (live voice) if the keys are set, otherwise Tier 0
+make keys       # shows which keys are set and which tier `make up` would start
+make down       # stops everything
+```
+
+| Command | What it does |
+|---|---|
+| `make up` | Picks the tier for you from the keys in `.env` |
+| `make up-basic` | Tier 0 only (browser voice), even when keys are set |
+| `make up-voice` | Tier 1: the app and the LiveKit voice agent |
+| `make up-all` | Tier 1 plus the avatar video service (needs an NVIDIA GPU and `services/avatar/LiveTalking`) |
+| `make down` / `make restart` | Stop everything / stop and start again |
+| `make logs` / `make ps` | Follow the logs / show which containers are running |
+| `make health` | Show what the running app has on (live voice, language model, face) |
+
+No `make` (for example on Windows)? Use the `docker compose` commands below; they do the same thing.
+
+There are two ways to run it:
 
 | | Tier 0: no keys | Tier 1: live voice |
 |---|---|---|
-| Command | `docker compose up --build` | `docker compose --profile voice up --build` |
+| Command | `make up-basic` or `docker compose up --build` | `make up-voice` or `docker compose --profile voice up --build` |
 | What starts | the app only (`app`) | the app **and the LiveKit voice agent** (`app` + `agent`) |
 | Needs | nothing, not even `.env` | LiveKit, Sarvam and Gemini keys in `.env` |
 | Hearing and speaking | the browser's own | Sarvam, through a LiveKit room |
@@ -26,7 +46,8 @@ LiveKit server: the agent and the kiosk connect to the one in `LIVEKIT_URL` (for
 ### Tier 0: no keys
 
 ```bash
-docker compose up --build
+make up-basic
+# or: docker compose up --build
 ```
 
 | Page | Address |
@@ -53,7 +74,8 @@ That is the whole kiosk, with no keys. Speech is the browser's own; understandin
 2. Start the app **and** the voice agent:
 
    ```bash
-   docker compose --profile voice up --build
+   make up-voice
+   # or: docker compose --profile voice up --build
    ```
 
 3. Open http://localhost:3000, close the setup pop-up, tap the microphone and allow it. The bottom of the screen says **Live voice**.
@@ -66,6 +88,8 @@ also name any key that is missing.
 remove or empty the LiveKit keys for a true no-key run:
 
 ```bash
+make down && make up-basic
+# or:
 docker compose --profile voice down
 docker compose up --build
 ```
@@ -275,7 +299,8 @@ file is kept once as `events.jsonl.1`). Emails and phone numbers are hidden befo
 To fill the dashboard without using the kiosk (needs Node 22, run from the repo root):
 
 ```bash
-node scripts/seed-events.mjs --force
+make seed
+# or: node scripts/seed-events.mjs --force
 ```
 
 This **replaces** `data/events.jsonl`. The dashboard labels the data as invented samples.
@@ -301,6 +326,14 @@ Set `ADMIN_PIN` before putting the app on a public address.
 ## Develop
 
 Needs Node 22.
+
+```bash
+make setup         # npm ci in apps/web, and .env from .env.example if missing
+make dev           # http://localhost:3000
+make check         # typecheck, then the tests (run before a pull request)
+```
+
+Or by hand:
 
 ```bash
 cd apps/web
