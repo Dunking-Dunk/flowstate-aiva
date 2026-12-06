@@ -27,7 +27,7 @@ import sales
 import shopper
 import webexplain
 from brain import Brain, fetch_keyterms, heartbeat_loop, log_chat, understood
-from voice import BRAIN_LANGUAGE, detect_language, sarvam_key, speaks, stt_for, to_native_script, tts_for
+from voice import BRAIN_LANGUAGE, detect_language, sarvam_key, speaks, stalled_turn, stt_for, to_native_script, tts_for
 
 VERSION = "0.1.0"
 AGENT_NAME = os.environ.get("LIVEKIT_AGENT_NAME", "").strip() or "aiva"  # the name the token asks LiveKit to dispatch (apps/web/src/app/api/livekit-token); must match the app
@@ -154,16 +154,18 @@ class BrainAgent(Agent):
         if view.get("state") == "UPSELL" and len(text.split()) < 4:
             return None  # "yes", "no thanks": the add-on offer is answered by the rules
         question = self.flow_question or (chat.last_sentence(self.last_result["reply"]["text"]) if self.last_result else "")
+        began = time.monotonic()
         led = await shopper.run_tools(self.http, self.brain, role, tools, text, self.lang, self.last_result, question, self.history)
         if led is None:
+            log.info("timing: the model-led screen passed after %.2f s (no tool, so the rules answer)", time.monotonic() - began)
             return None
         result = led.result
         reply = led.reply
-        if not led.own_words:
+        if not led.own_words and not led.fast:
             result = await self.say_in_own_words(result, {"text": text})  # the model's words were refused: the store's line, worded under the usual guard
             reply = result["reply"]["text"]
         else:
-            self.memory.remember(reply)
+            self.memory.remember(reply)  # the model's own words, or the store's line spoken at once
         log.info("screen led by the model: %s (%s)", result.get("view", {}).get("state"), "its own words" if led.own_words else f"the store's line, {led.why}")
         shown = {**result, "reply": {**result["reply"], "text": reply}}
         if led.route:
@@ -359,6 +361,7 @@ async def entrypoint(ctx: JobContext) -> None:
     log.info("role: %s", f"{agent.role.name} (tools: {', '.join(agent.role.tools) or 'none'}, web {'on' if agent.role.web_enabled else 'off'})" if agent.role else "built-in")
 
     heard_words = {"n": 0}
+    turn = {"user": "listening", "interim": "", "text_at": 0.0, "since": 0.0}  # what the customer's turn looks like right now (see voice.stalled_turn)
 
     def apply_language(new: str) -> None:
         """The customer speaks another language: the brain answers in it, the right voice speaks it, and the kiosk follows."""
@@ -380,7 +383,41 @@ async def entrypoint(ctx: JobContext) -> None:
             if new and new != agent.lang and (heard_words["n"] == 0 or words >= 2):
                 apply_language(new)
             heard_words["n"] += 1
+        turn["interim"] = "" if ev.is_final else ev.transcript
+        turn["text_at"] = time.monotonic()
         asyncio.get_event_loop().create_task(agent.publish(TOPIC_CAPTION, {"text": ev.transcript, "final": ev.is_final}))
+
+    @session.on("user_state_changed")
+    def _user_state(ev) -> None:  # noqa: ANN001
+        now = time.monotonic()
+        if str(ev.new_state) == "speaking":
+            turn["since"] = now
+        elif turn["since"] and str(ev.old_state) == "speaking":
+            log.info("timing: the customer spoke for %.1f s", now - turn["since"])
+        turn["user"] = str(ev.new_state)
+
+    async def close_stalled_turns() -> None:
+        """The VAD can stay on "speaking" for as long as there is noise. Close the turn on the text we have once it has stopped changing."""
+        while True:
+            await asyncio.sleep(0.4)
+            now = time.monotonic()
+            if stalled_turn(turn["user"], turn["interim"], turn["text_at"], now):
+                log.info("turn closed on the text: the voice detector still heard sound %.1f s after the last word (%d characters)", now - turn["text_at"], len(turn["interim"]))
+                turn["interim"] = ""
+                try:
+                    await session.commit_user_turn()
+                except Exception as e:  # noqa: BLE001 - never let the safety net end the conversation
+                    log.warning("could not close the turn: %s", type(e).__name__)
+            elif turn["user"] == "speaking" and now - turn["since"] > 20 and not turn["interim"]:
+                turn["since"] = now
+                log.warning("the voice detector has heard sound for over 20 s with no words: a noisy microphone or room")
+
+    closer = asyncio.create_task(close_stalled_turns())
+
+    async def stop_closer() -> None:
+        closer.cancel()
+
+    ctx.add_shutdown_callback(stop_closer)
 
     @session.on("metrics_collected")
     def _metrics(ev) -> None:  # noqa: ANN001  (the stages LiveKit measures for us: how long it waited for the end of the sentence, and the voice's first sound)

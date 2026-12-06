@@ -3,7 +3,7 @@ import os
 
 os.environ.setdefault("DEEPGRAM_API_KEY", "test-deepgram")  # the agent always runs with it; tests assume English is spoken
 
-from voice import BRAIN_LANGUAGE, KEYTERM_TOKEN_BUDGET, STT_LANGUAGE, SPEAKS, _cost, fit_keyterms, speaks
+from voice import BRAIN_LANGUAGE, KEYTERM_TOKEN_BUDGET, STT_LANGUAGE, SPEAKS, _cost, fit_keyterms, sarvam_settings, speaks, stalled_turn
 
 # the list that made Deepgram answer HTTP 400: Devanagari and Tamil names mixed in with Latin ones
 MIXED = ["Central", "Airport", "सेंट्रल", "சென்ட்ரல்", "central station", "sentral", "विमान", "பழைய கோட்டை"] * 8
@@ -22,6 +22,54 @@ def test_stays_inside_the_budget_and_keeps_the_most_useful_first():
         out = fit_keyterms(MIXED * 3, code)
         assert sum(_cost(t) for t in out) <= KEYTERM_TOKEN_BUDGET
     assert fit_keyterms(["Central", "Airport", "Old Fort"], "en-IN") == ["Central", "Airport", "Old Fort"]  # order kept
+
+
+def test_sarvam_voice_settings_default_per_language_override_and_ignore_nonsense():
+    import importlib
+    import voice
+    names = [k for k in os.environ if k.startswith("SARVAM_") and k not in ("SARVAM_KEY", "SARVAM_API_KEY")]
+    saved = {k: os.environ.pop(k) for k in names}
+    try:
+        importlib.reload(voice)
+        # nothing set in .env: the voices chosen by ear. English and Hindi on bulbul:v4-flash, Tamil (no woman's v4 voice) on v3
+        assert voice.sarvam_settings("en") == {"model": "bulbul:v4-flash", "speaker": "simran_en_customer"}
+        assert voice.sarvam_settings("hi") == voice.sarvam_settings("hinglish") == {"model": "bulbul:v4-flash", "speaker": "ritu_hi_customer_warm"}
+        assert voice.sarvam_settings("ta") == voice.sarvam_settings("thanglish") == {"model": "bulbul:v3", "speaker": "ritu"}
+        # what docker compose passes for variables left empty means "not set"
+        os.environ.update({"SARVAM_TTS_MODEL": "", "SARVAM_SPEAKER": "", "SARVAM_PACE": "", "SARVAM_TTS_MODEL_HI": ""})
+        importlib.reload(voice)
+        assert voice.sarvam_settings("hi") == {"model": "bulbul:v4-flash", "speaker": "ritu_hi_customer_warm"}
+        for k in ("SARVAM_TTS_MODEL", "SARVAM_SPEAKER", "SARVAM_PACE", "SARVAM_TTS_MODEL_HI"):
+            del os.environ[k]
+        # delivery settings: used when valid, ignored when out of range or not a number
+        os.environ.update({"SARVAM_PACE": "1.1", "SARVAM_TEMPERATURE": "0.45", "SARVAM_PITCH": "9", "SARVAM_LOUDNESS": "abc", "SARVAM_PREPROCESS": "true"})
+        s = voice.sarvam_settings("hi")
+        assert s["pace"] == 1.1 and s["temperature"] == 0.45 and s["enable_preprocessing"] is True
+        assert "pitch" not in s and "loudness" not in s
+        # one language can be overridden; another model without a named speaker uses that model's own default, never a speaker of another model
+        os.environ.update({"SARVAM_TTS_MODEL_HI": "bulbul:v3", "SARVAM_SPEAKER_HI": "priya"})
+        assert voice.sarvam_settings("hinglish")["model"] == "bulbul:v3" and voice.sarvam_settings("hinglish")["speaker"] == "priya"
+        del os.environ["SARVAM_SPEAKER_HI"]
+        assert "speaker" not in voice.sarvam_settings("hi")
+        # asking for one model for everything in .env wins over the built-in choice
+        for k in ("SARVAM_TTS_MODEL_HI", "SARVAM_SPEAKER_HI"):
+            os.environ.pop(k, None)
+        os.environ.update({"SARVAM_TTS_MODEL": "bulbul:v3", "SARVAM_SPEAKER": "kavya"})
+        importlib.reload(voice)
+        assert voice.sarvam_settings("en")["model"] == "bulbul:v3" and voice.sarvam_settings("en")["speaker"] == "kavya"
+    finally:
+        for k in [k for k in os.environ if k.startswith("SARVAM_") and k not in ("SARVAM_KEY", "SARVAM_API_KEY")]:
+            del os.environ[k]
+        os.environ.update(saved)
+        importlib.reload(voice)
+
+
+def test_a_turn_is_closed_on_the_text_only_when_the_vad_stays_on_and_the_words_stopped():
+    assert stalled_turn("speaking", "ஏர்போர்ட் போக ரெண்டு டிக்கெட்", last_text_at=10.0, now=12.0, stall_s=1.8)
+    assert not stalled_turn("speaking", "ஏர்போர்ட்", last_text_at=10.0, now=11.0, stall_s=1.8)  # words were still arriving a moment ago
+    assert not stalled_turn("listening", "two tickets", last_text_at=10.0, now=20.0, stall_s=1.8)  # the VAD already closed it: nothing to do
+    assert not stalled_turn("speaking", "  ", last_text_at=10.0, now=20.0, stall_s=1.8)  # noise only: no words to answer
+    assert not stalled_turn("speaking", "two tickets", last_text_at=0.0, now=20.0, stall_s=1.8)  # no text yet
 
 
 def test_languages():

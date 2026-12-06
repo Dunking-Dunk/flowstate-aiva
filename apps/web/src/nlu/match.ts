@@ -1,3 +1,4 @@
+import { sharedMap } from "@/core/shared";
 import { normaliseText } from "./text";
 
 /**
@@ -36,7 +37,7 @@ export function normalisePhrase(phrase: string): string {
     .trim();
 }
 
-const regexCache = new Map<string, RegExp>();
+const regexCache = sharedMap<string, RegExp>("nlu_regex");
 
 /** Regex for a whole phrase: its words in order, separated by anything that is not a letter or digit. */
 export function phraseRegex(phrase: string): RegExp {

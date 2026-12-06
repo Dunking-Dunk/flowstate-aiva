@@ -26,6 +26,8 @@ export function createHarness(handle: HandleTurn, opts: { lang?: LangCode; sessi
   return {
     sessionId,
     log,
+    /** Any turn input, for the fields the other helpers do not set (for example `noLlm`). */
+    handle: (input: Omit<TurnInput, "sessionId" | "lang">) => run(input),
     setLang(next: LangCode) {
       lang = next;
     },

@@ -1,3 +1,4 @@
+import { sharedMap } from "@/core/shared";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { z } from "zod";
@@ -119,7 +120,7 @@ export function buildLexicon(packs: LangPack[]): NumberLexicon {
   return { atoms, kSuffix };
 }
 
-const cache = new Map<string, NumberLexicon>();
+const cache = sharedMap<string, NumberLexicon>("nlu_lexicon");
 
 export function loadLexicon(lang: LangCode, dir: string = PACKS_DIR): NumberLexicon {
   const key = `${dir}|${lang}`;

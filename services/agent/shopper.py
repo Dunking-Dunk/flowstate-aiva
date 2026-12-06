@@ -41,6 +41,13 @@ BUDGET_S = 14.0
 CALL_TIMEOUT_S = 8.0  # the lighter Gemini models can take 5 to 7 s under load
 MAX_CHARS = 380
 MAX_SENTENCES = 3
+
+
+def store_line_first() -> bool:
+    """After the tools ran, say the store's own line at once (one model call per turn) instead of asking the model to word it (a second call, about half a second
+    more before the first sound). AIVA_REPLY_WORDING=model brings the model's own wording back."""
+    return os.environ.get("AIVA_REPLY_WORDING", "store").strip().lower() != "model"
+
 # The metro guide is spoken at a counter and its details are on the route card: a reply of 11 seconds made the customer wait for all of it.
 METRO_LIMITS = (260, 2)
 
@@ -79,10 +86,10 @@ METRO_SYSTEM = """You are AIVA, the assistant at {place}, talking with a custome
 Language: {language}. Use the customer's language and script.
 
 How to work:
-- When the customer says where they are going (a station), call set_trip with that station's id from the list below, and the number of passengers if they said it. A station that is not in the list is not open yet: say so, do not invent it.
-- To show stations (all, one line, or a name) call show_stations. To explain how to get to a station, call route_info. For "which station is nearest to <a place that is not a station>", call nearest_station with the id of the nearest station from the list, distance near, far or none (be honest: far if an auto or bus is needed), and the place in their words; if you do not know where the place is, say so and call no tool.
+- When the customer says where they are going (a station), call set_trip with that station's id from the list below. When they say how many are travelling, or describe who comes with them ("me and my wife" is 2, "with my kid make it 3"), call set_trip with passengers, even if no station is named in that sentence. If they have not said how many, leave passengers out and the screen asks; do not assume one. A station that is not in the list is not open yet: say so, do not invent it.
+- To show stations (all, one line, or a name) call show_stations. To explain how to get to a station, call route_info. If the customer names where they start ("Koyambedu to Guindy", "from Egmore to the airport"), call route_info with from_station set to the start and station to the end, and do not call set_trip: a ticket bought here always starts at this kiosk's station, so say so if they ask to buy it. For "which station is nearest to <a place that is not a station>", call nearest_station with the id of the nearest station from the list, distance near, far or none (be honest: far if an auto or bus is needed), and the place in their words; if you do not know where the place is, say so and call no tool.
 - For "where can I go / what should I see", call suggest_places with one or two place ids from the places list. It also shows the way on screen.
-- Call buy_ticket (single or return) only when the customer clearly wants to buy and the destination is already set; if not, ask where they are going.
+- Call buy_ticket (single or return) only when the customer clearly wants to buy and the destination is already set; if not, ask where they are going. When one sentence gives the destination, the count and the kind ("two return tickets to Egmore for tomorrow"), call set_trip (with passengers and when) and then buy_ticket in the same turn, so the screen goes straight to the confirmation. If they give no kind ("two tickets to Egmore"), call only set_trip: the screen shows single and return to choose from.
 """ + RULES + """
 
 Stations that are open (id | name | lines):
@@ -126,15 +133,22 @@ SALES_DECLS = [
 METRO_DECLS = [
     _decl(
         "set_trip",
-        "Record where the customer is going and how many are travelling. Only include what they said.",
-        {"destination": {"type": "STRING", "description": "a station id from the list"}, "passengers": {"type": "INTEGER"}},
+        "Record where the customer is going and how many are travelling. Only include what they said now: a customer who names only a station gets no passengers.",
+        {
+            "destination": {"type": "STRING", "description": "a station id from the list"},
+            "passengers": {
+                "type": "INTEGER",
+                "description": "the TOTAL number of people travelling, counting the customer, when they say it (a number) or describe it (\"me and my wife\" = 2, \"me, my wife and our child\" = 3, \"family of four\" = 4, \"just me\" = 1). Leave it out when they have not said; never guess 1.",
+            },
+            "when": {"type": "STRING", "enum": ["today", "tomorrow"], "description": "the travel day, only when they say it (\"tomorrow\", \"kal\", \"naalai\"). Leave it out otherwise: the screen assumes today."},
+        },
     ),
     _decl(
         "show_stations",
         "Show metro stations on the screen to pick from: all of them, one line, or those matching a name.",
         {"line": {"type": "STRING", "description": "blue, green or yellow"}, "search": {"type": "STRING", "description": "part of a station name"}},
     ),
-    _decl("route_info", "Show how to get from this kiosk's station to another station: the line, direction, stops, any change, and the fare.", {"station": {"type": "STRING", "description": "a station id from the list"}}, ["station"]),
+    _decl("route_info", "Show how to get to a station: the line, direction, stops, any change, and the fare. It starts at this kiosk's station unless the customer names another starting station.", {"station": {"type": "STRING", "description": "the station they are going to, an id from the list"}, "from_station": {"type": "STRING", "description": "only when the customer names where they start (\"from Koyambedu to Guindy\"): that station's id from the list. Leave out to start at this kiosk."}}, ["station"]),
     _decl(
         "nearest_station",
         "Answer 'which metro station is nearest to <place>': you choose the nearest station from the list. Shows the way there.",
@@ -331,6 +345,8 @@ class MetroTools:
                 slots["destination"] = sid
             if isinstance(args.get("passengers"), (int, float)) and not isinstance(args.get("passengers"), bool):
                 slots["passengers"] = int(args["passengers"])
+            if args.get("when") in ("today", "tomorrow"):
+                slots["date_time"] = args["when"]
             result = await _engine(ctx, {"action": "set", "slots": slots} if slots else None)
             return Outcome(screen_facts(result), result=result, say=result.get("reply", {}).get("text", "")) if result else _refused("nothing was set")
         if name == "show_stations":
@@ -352,10 +368,21 @@ class MetroTools:
             sid, closed = self._station(args.get("station"))
             if closed:
                 return Outcome({"ok": False, "not_open_yet": closed, "store_says": f"{closed} is not open yet."}, say=f"{closed} is not open yet.", local=True)
-            text, card = (m.route_text(self.here, sid, lang), m.route_card(self.here, sid, lang)) if sid else (None, None)
+            start, named = self.here, False
+            if args.get("from_station") not in (None, ""):  # "Koyambedu to Guindy": the way starts where the customer said, not at this kiosk
+                start, closed = self._station(args["from_station"])
+                if closed:
+                    return Outcome({"ok": False, "not_open_yet": closed, "store_says": f"{closed} is not open yet."}, say=f"{closed} is not open yet.", local=True)
+                if start is None:
+                    return _refused("the starting station is not on the list")
+                named = start != self.here
+            text, card = (m.route_text(start, sid, lang, named), m.route_card(start, sid, lang, named)) if sid else (None, None)
             if not text:
                 return _refused("no route")
-            return Outcome({"ok": True, "store_says": text, "route_card_shown": True}, route=card, say=text, local=True)
+            facts = {"ok": True, "store_says": text, "route_card_shown": True}
+            if named:
+                facts["tickets_bought_here_start_at"] = m.stations[self.here]["name"]
+            return Outcome(facts, route=card, say=text, local=True)
         if name == "nearest_station":
             sid, closed = self._station(args.get("station"))
             place = sales.clean_need(args.get("place", ""))
@@ -429,8 +456,9 @@ def reply_ok(text: str, facts: str, names: set[str], lang: str, limits: tuple[in
 class Led:
     """What happened: the engine's result (what the screen shows now), the words to say, and where they came from."""
 
-    def __init__(self, result: dict, reply: str, own_words: bool, why: str, route: dict | None = None) -> None:
+    def __init__(self, result: dict, reply: str, own_words: bool, why: str, route: dict | None = None, fast: bool = False) -> None:
         self.result, self.reply, self.own_words, self.why, self.route = result, reply, own_words, why, route
+        self.fast = fast  # the store's line was chosen on purpose, to speak sooner: it is not reworded by another model call
 
 
 async def _gemini(http: aiohttp.ClientSession, body: dict, timeout: float) -> dict | None:
@@ -474,6 +502,7 @@ async def run_tools(
     route: dict | None = None
     seen = [json.dumps(first["screen_now"], ensure_ascii=False), text, question]  # the facts the model may quote numbers from
     calls = 0
+    model_calls = 0
     while True:
         left = llm.budget(BUDGET_S) - (time.monotonic() - started)
         if left < 1.5:
@@ -491,7 +520,9 @@ async def run_tools(
             parts = content.get("parts", [])
         except Exception:  # noqa: BLE001
             return _finish(last, result, route, "model_failed")
+        model_calls += 1
         asked = [p["functionCall"] for p in parts if "functionCall" in p]
+        done = True  # every tool of this round worked (a refused one lets the model recover with a second call)
         if not asked:
             limits = METRO_LIMITS if isinstance(tools, MetroTools) else None
             said = _trim("".join(p.get("text", "") for p in parts).strip(), limits)
@@ -520,10 +551,16 @@ async def run_tools(
             seen.append(json.dumps(out.facts, ensure_ascii=False))
             log.info("shopper tool: %s -> %s", name, (out.result or {}).get("view", {}).get("state") or ("explained" if out.local else "refused"))
             responses.append({"functionResponse": {"name": name, "response": out.facts}})
+            done = done and (out.result is not None or out.local)
         if result is None and route is not None:
             # the first thing in a conversation was an explanation: the screen needs something under the route card
             result = await brain.turn(source="typed", ui={"action": "back"})
             ctx.last_result = result
+        if done and last is not None and store_line_first():
+            line = last.say or (result or {}).get("reply", {}).get("text", "")
+            if line:
+                log.info("shopper: the store's line is spoken at once (%.2f s, %d model call%s)", time.monotonic() - started, model_calls, "" if model_calls == 1 else "s")
+                return Led(_with_reply(result, line), line, False, "store_line", route, fast=True)
         contents.append({"role": "user", "parts": responses})
     return _finish(last, result, route, "out_of_time")
 

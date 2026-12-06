@@ -10,6 +10,8 @@
     {"id": "en-trip-7", "lang": "en", "text": "Then we can go to Guindy for 3 tickets.", "real": true, "expect": {"tool": "set_trip", "args": {"destination": "guindy", "passengers": 3}}},
     {"id": "en-trip-8", "lang": "en", "text": "I need two Ticket to egg more", "real": true, "expect": {"tool": "set_trip", "args": {"destination": "egmore", "passengers": 2}}},
     {"id": "en-trip-9", "lang": "en", "text": "Vadapalani for four people", "expect": {"tool": "set_trip", "args": {"destination": "vadapalani", "passengers": 4}}},
+    {"id": "en-trip-10", "lang": "en", "text": "Guindy for me and my friend", "expect": {"tool": "set_trip", "args": {"destination": "guindy", "passengers": 2}}},
+    {"id": "en-trip-11", "lang": "en", "text": "Two adults and a child to Egmore", "expect": {"tool": "set_trip", "args": {"destination": "egmore", "passengers": 3}}},
     {"id": "en-route-1", "lang": "en", "text": "How do I get to Guindy?", "real": true, "expect": {"tool": "route_info", "args": {"station": "guindy"}}},
     {"id": "en-route-2", "lang": "en", "text": "How can I reach the airport from here?", "expect": {"tool": "route_info", "args": {"station": "airport"}}},
     {"id": "en-route-3", "lang": "en", "text": "What is the fare to Egmore and how many stops is it?", "expect": {"tool": "route_info", "args": {"station": "egmore"}}},

@@ -1,3 +1,4 @@
+import { sharedMap } from "@/core/shared";
 import { PACKS_DIR } from "@/core/paths";
 import type { LangCode } from "@/core/types";
 import { applyAliases, buildAliases, type AliasEntry } from "./aliases";
@@ -38,7 +39,7 @@ function union(into: Record<string, string[]>, from: Record<string, string[]> | 
   }
 }
 
-const cache = new Map<string, LangData>();
+const cache = sharedMap<string, LangData>("nlu_langdata");
 
 export function loadLangData(lang: LangCode, dir: string = PACKS_DIR): LangData {
   const key = `${dir}|${lang}`;

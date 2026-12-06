@@ -51,6 +51,12 @@ describe("the model is a fallback for when the rules understood nothing", () => 
     expect(client.calls).toHaveLength(0);
   });
 
+  it("is not asked when the live agent says it has already asked its own model", async () => {
+    const { client, h } = setup(() => reply({ destination: "airport" }));
+    await h.handle({ source: "typed", text: "vo bade wale station pe jaana hai jahan plane aate hain", noLlm: true });
+    expect(client.calls).toHaveLength(0);
+  });
+
   it("is not asked while a yes/no question is open or during a staff handoff", async () => {
     const { client, h } = setup(() => reply({}));
     await h.speak("Airport", 0.5); // opens "Did you mean Airport?"

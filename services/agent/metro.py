@@ -25,7 +25,7 @@ TERMINI = {
 LINE_NAME = {
     "en": {"blue": "Blue Line", "green": "Green Line", "yellow": "Yellow Line"},
     "hi": {"blue": "ब्लू लाइन", "green": "ग्रीन लाइन", "yellow": "येलो लाइन"},
-    "ta": {"blue": "நீல வழித்தடம்", "green": "பச்சை வழித்தடம்", "yellow": "மஞ்சள் வழித்தடம்"},
+    "ta": {"blue": "ப்ளூ லைன்", "green": "கிரீன் லைன்", "yellow": "எல்லோ லைன்"},  # what people say at the station, not the official Tamil words
 }
 TRANSFER_COST = 4  # a change of line is worth about four stops when choosing a route
 
@@ -132,8 +132,9 @@ class Metro:
             return None
         return f"{T[lang]['intro'].format(place=place, station=st, walk=walk)} {route}"
 
-    def route_text(self, here: str, there: str, lang: str) -> str | None:
-        """How to get from here to there by metro (line, direction, stops, change) and the official fare. None if no route."""
+    def route_text(self, here: str, there: str, lang: str, named: bool = False) -> str | None:
+        """How to get from here to there by metro (line, direction, stops, change) and the official fare. None if no route.
+        named=True: here is a station the customer named, not the kiosk's own, so the first step says "From <station>" instead of "From here"."""
         lang = {"hinglish": "hi", "thanglish": "ta"}.get(lang, lang)
         if lang not in ("en", "hi", "ta"):
             lang = "en"
@@ -150,7 +151,7 @@ class Metro:
 
         def cnt(n: int) -> str:  # "1 stop", "3 stops" (Hindi and Tamil keep the number and a fixed word)
             return (f"{n} stop" if n == 1 else f"{n} stops") if lang == "en" else str(n)
-        first = T[lang]["leg1"].format(line=ln[legs[0]["line"]], towards=self.name(TERMINI_ID(legs[0]["towards"]), lang), stops=cnt(legs[0]["stops"]), station=self.name(legs[0]["to"], lang) if len(legs) > 1 else st)
+        first = T[lang]["leg1_from" if named else "leg1"].format(origin=self.name(here, lang), line=ln[legs[0]["line"]], towards=self.name(TERMINI_ID(legs[0]["towards"]), lang), stops=cnt(legs[0]["stops"]), station=self.name(legs[0]["to"], lang) if len(legs) > 1 else st)
         if len(legs) > 1:
             second = T[lang]["leg2"].format(line=ln[legs[1]["line"]], towards=self.name(TERMINI_ID(legs[1]["towards"]), lang), stops=cnt(legs[1]["stops"]), station=st)
             route = f"{first} {second}"
@@ -158,7 +159,7 @@ class Metro:
             route = first
         return f"{route} {T[lang]['fare'].format(fare=fare)}"
 
-    def route_card(self, here: str, there: str, lang: str) -> dict | None:
+    def route_card(self, here: str, there: str, lang: str, named: bool = False) -> dict | None:
         """The same route as route_text, as steps for a card on the kiosk screen: {from, to, fare, steps: [{line, text}]}. None if no route."""
         lang = {"hinglish": "hi", "thanglish": "ta"}.get(lang, lang)
         lang = lang if lang in ("en", "hi", "ta") else "en"
@@ -173,7 +174,7 @@ class Metro:
             n = leg["stops"]
             stops = (f"{n} stop" if n == 1 else f"{n} stops") if lang == "en" else str(n)
             station = self.name(there, lang) if i == len(legs) - 1 else self.name(leg["to"], lang)
-            text = T[lang]["leg1" if i == 0 else "leg2"].format(line=ln[leg["line"]], towards=self.name(TERMINI_ID(leg["towards"]), lang), stops=stops, station=station)
+            text = T[lang][("leg1_from" if named else "leg1") if i == 0 else "leg2"].format(origin=self.name(here, lang), line=ln[leg["line"]], towards=self.name(TERMINI_ID(leg["towards"]), lang), stops=stops, station=station)
             steps.append({"line": leg["line"], "text": text})
         return {"from": self.name(here, lang), "to": self.name(there, lang), "fare": fare, "steps": steps}
 
@@ -232,13 +233,14 @@ def TERMINI_ID(x: str) -> str:  # the dataset stores termini as ids already; kep
 WALK = {
     "en": {"short": "just a short walk away", "medium": "a bit of a walk, so an auto helps", "long": "best reached by auto or bus from there"},
     "hi": {"short": "वहाँ से थोड़ी ही दूर पैदल", "medium": "वहाँ से थोड़ा चलना पड़ेगा, ऑटो भी ले सकते हैं", "long": "वहाँ से ऑटो या बस से जाना ठीक रहेगा"},
-    "ta": {"short": "அங்கிருந்து சிறிது தூரம் நடந்தால் போதும்", "medium": "அங்கிருந்து கொஞ்சம் நடக்க வேண்டும், ஆட்டோவும் எடுக்கலாம்", "long": "அங்கிருந்து ஆட்டோ அல்லது பேருந்தில் செல்வது நல்லது"},
+    "ta": {"short": "அங்க இருந்து கொஞ்ச தூரம் நடந்தா போதும்", "medium": "அங்க இருந்து கொஞ்சம் நடக்கணும், ஆட்டோவும் எடுக்கலாம்", "long": "அங்க இருந்து ஆட்டோ இல்லன்னா பஸ்ல போறது நல்லது"},
 }
 T = {
     "en": {
         "here": "{place} is close to this station, {walk}.",
         "intro": "{place} is near {station} station, {walk}.",
         "leg1": "From here, take the {line} towards {towards} for {stops} to {station}.",
+        "leg1_from": "From {origin}, take the {line} towards {towards} for {stops} to {station}.",
         "leg2": "Change there to the {line} towards {towards} and ride {stops} more to {station}.",
         "fare": "The fare is Rs {fare}.",
         "also": "Another option is {place}, near {station} station.",
@@ -252,6 +254,7 @@ T = {
         "here": "{place} इसी स्टेशन के पास है, {walk}।",
         "intro": "{place} {station} स्टेशन के पास है, {walk}।",
         "leg1": "यहाँ से {line} पर {towards} की ओर {stops} स्टॉप जाकर {station} पर उतरिए।",
+        "leg1_from": "{origin} से {line} पर {towards} की ओर {stops} स्टॉप जाकर {station} पर उतरिए।",
         "leg2": "वहाँ से {line} बदलकर {towards} की ओर {stops} स्टॉप और जाकर {station} पर उतरिए।",
         "fare": "किराया {fare} रुपये है।",
         "also": "एक और विकल्प {place} है, {station} स्टेशन के पास।",
@@ -261,18 +264,19 @@ T = {
         "nearest_far": "{place} के सबसे नज़दीक का मेट्रो स्टेशन {station} है, पर वह काफ़ी दूर है, इसलिए ऑटो या बस काम आएगी।",
         "nearest_none": "{place} के बहुत पास कोई मेट्रो स्टेशन नहीं है। सबसे नज़दीक {station} है, वहाँ से ऑटो या बस ले लीजिए।",
     },
-    "ta": {
-        "here": "{place} இந்த நிலையத்தின் அருகிலேயே உள்ளது, {walk}.",
-        "intro": "{place} {station} நிலையத்தின் அருகில் உள்ளது, {walk}.",
-        "leg1": "இங்கிருந்து {line}-ல் {towards} நோக்கி {stops} நிறுத்தங்கள் சென்று {station}-ல் இறங்குங்கள்.",
-        "leg2": "அங்கே {line}-க்கு மாறி {towards} நோக்கி மேலும் {stops} நிறுத்தங்கள் சென்று {station}-ல் இறங்குங்கள்.",
-        "fare": "கட்டணம் {fare} ரூபாய்.",
-        "also": "மற்றொரு விருப்பம் {place}, {station} நிலையத்தின் அருகில்.",
-        "same": "நீங்கள் ஏற்கனவே அந்த நிலையத்தில் இருக்கிறீர்கள்.",
+    "ta": {  # everyday spoken Chennai Tamil (நீங்க, -ங்க, இல்லன்னா), the way a person at the counter would say it; names of stations and places come from the dataset
+        "here": "{place} இந்த ஸ்டேஷன் பக்கத்துலயே இருக்கு, {walk}.",
+        "intro": "{place} {station} ஸ்டேஷன் பக்கத்துல இருக்கு, {walk}.",
+        "leg1": "இங்க இருந்து {line}ல {towards} பக்கம் {stops} ஸ்டாப் போய் {station}ல இறங்குங்க.",
+        "leg1_from": "{origin}ல இருந்து {line}ல {towards} பக்கம் {stops} ஸ்டாப் போய் {station}ல இறங்குங்க.",
+        "leg2": "அங்க {line}க்கு மாறி {towards} பக்கம் இன்னும் {stops} ஸ்டாப் போய் {station}ல இறங்குங்க.",
+        "fare": "டிக்கெட் {fare} ரூபாய்.",
+        "also": "இன்னொரு ஆப்ஷன் {place}, {station} ஸ்டேஷன் பக்கத்துல.",
+        "same": "நீங்க இப்போ அந்த ஸ்டேஷன்லதான் இருக்கீங்க.",
         "there": "அந்த இடம்",
-        "nearest_near": "{place}-க்கு மிக அருகிலுள்ள மெட்ரோ நிலையம் {station}, சிறிது தூரம் நடந்தால் போதும்.",
-        "nearest_far": "{place}-க்கு அருகிலுள்ள மெட்ரோ நிலையம் {station}, ஆனால் அது கொஞ்சம் தொலைவு, ஆட்டோ அல்லது பேருந்து உதவும்.",
-        "nearest_none": "{place}-க்கு அருகில் மெட்ரோ நிலையம் இல்லை. அருகிலுள்ளது {station}, அங்கிருந்து ஆட்டோ அல்லது பேருந்தில் செல்லுங்கள்.",
+        "nearest_near": "{place}க்கு பக்கத்துல இருக்கற மெட்ரோ ஸ்டேஷன் {station}, கொஞ்ச தூரம் நடந்தா போதும்.",
+        "nearest_far": "{place}க்கு பக்கத்துல இருக்கற மெட்ரோ ஸ்டேஷன் {station}, ஆனா கொஞ்சம் தூரம், ஆட்டோ இல்லன்னா பஸ் பிடிங்க.",
+        "nearest_none": "{place}க்கு பக்கத்துல மெட்ரோ ஸ்டேஷன் இல்ல. பக்கத்துல இருக்கறது {station}, அங்க இருந்து ஆட்டோ இல்லன்னா பஸ்ல போங்க.",
     },
 }
 

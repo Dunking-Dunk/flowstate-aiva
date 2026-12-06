@@ -6,3 +6,25 @@ html,
 body {
   height: 100%;
 }
+
+/* A new screen (a new set of tickets, a route, a confirmation) eases in, so a change the assistant makes is seen as a change. */
+@keyframes screen-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.screen-in {
+  animation: screen-in 0.28s ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .screen-in {
+    animation: none;
+  }
+}

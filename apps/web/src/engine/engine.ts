@@ -598,7 +598,7 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
   // they are treated exactly like the rules' own, so the confidence and confirmation rules still apply.
   // Any failure falls back to the rules' answer and is reported as `module.degraded`.
   if (
-    u && opts.llm && !input.partial && !input.system && input.source !== "tap" && !b.staff && !b.pending &&
+    u && opts.llm && !input.noLlm && !input.partial && !input.system && input.source !== "tap" && !b.staff && !b.pending &&
     (["IDLE", ...PRE_PAY] as FlowState[]).includes(s.state) &&
     u.updates.length === 0 && u.intents.intents.length === 0
   ) {
@@ -791,7 +791,7 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
       return finish(confirmText());
     }
     // "set": details the customer gave, as the assistant understood them. Only values the pack's own data allows; a critical one (the budget)
-    // is still asked back ("Budget 40000, is that right?"), exactly as for a number heard by voice.
+    // is still asked back ("Budget 40000, is that right?"), exactly as for a number heard by voice. A head count is taken as said.
     const accepted: SlotUpdate[] = [];
     const heldList: Held[] = [];
     for (const [slot, value] of Object.entries(ui.slots)) {
@@ -814,7 +814,8 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
         kind: from !== undefined && from !== value ? "corrected" : "filled",
         ...(from !== undefined && from !== value ? { from } : {}), reason: "understood by the assistant",
       };
-      if (flow.slots[slot]?.critical === true) heldList.push({ update, kind: "critical" });
+      // A budget is asked back; a head count the customer plainly said ("me and my wife", "make it 3") is not: the screen shows it and it can be changed with a tap.
+      if (flow.slots[slot]?.critical === true && spec.type !== "count") heldList.push({ update, kind: "critical" });
       else accepted.push(update);
     }
     if (!accepted.length && !heldList.length) {

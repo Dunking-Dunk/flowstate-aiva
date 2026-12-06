@@ -71,7 +71,7 @@ def test_hindi_and_tamil_use_their_own_names_and_scripts():
     hi = M.describe("vadapalani-temple", "central", "hi")
     assert "वडापलनी" in hi and "ग्रीन लाइन" in hi and "रुपये" in hi
     ta = M.describe("vadapalani-temple", "central", "ta")
-    assert "வடபழனி" in ta and "பச்சை வழித்தடம்" in ta and "ரூபாய்" in ta
+    assert "வடபழனி" in ta and "கிரீன் லைன்" in ta and "ரூபாய்" in ta
     assert M.describe("vadapalani-temple", "central", "hinglish") == hi and M.describe("vadapalani-temple", "central", "thanglish") == ta
 
 
