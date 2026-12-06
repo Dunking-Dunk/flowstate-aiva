@@ -66,11 +66,11 @@ function pathsOf(obj: unknown, prefix = "", depth = 0): string[] {
   );
 }
 
-function audit(what: string, keys: string[]): void {
-  mirrorAudit("config", what, null, { keys });
+function audit(what: string, keys: string[], by?: string): void {
+  mirrorAudit("config", what, null, { keys }, undefined, by);
   try {
     fs.mkdirSync(DATA_DIR, { recursive: true });
-    fs.appendFileSync(files().audit, JSON.stringify({ ts: Date.now(), what, keys }) + "\n", "utf8");
+    fs.appendFileSync(files().audit, JSON.stringify({ ts: Date.now(), what, keys, ...(by ? { by } : {}) }) + "\n", "utf8");
   } catch (err) {
     console.error(`Could not write the settings audit: ${(err as Error).message}`);
   }
@@ -87,7 +87,7 @@ export function currentConfig(): { config: AppConfig; overridden: boolean } {
  * Validates and saves a change. Throws ConfigError with a readable reason and writes nothing when
  * the result would not be a valid configuration.
  */
-export function saveConfigPatch(input: unknown): AppConfig {
+export function saveConfigPatch(input: unknown, by?: string): AppConfig {
   const parsed = ConfigPatchSchema.safeParse(input);
   if (!parsed.success) throw new ConfigError(z.prettifyError(parsed.error));
   const patch = parsed.data;
@@ -101,16 +101,16 @@ export function saveConfigPatch(input: unknown): AppConfig {
   const tmp = `${override}.${process.pid}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(nextOverride, null, 2) + "\n", "utf8");
   fs.renameSync(tmp, override); // a half-written file can never be read
-  audit("changed", pathsOf(patch));
-  mirrorSettings("changed", pathsOf(patch), nextOverride);
+  audit("changed", pathsOf(patch), by);
+  mirrorSettings("changed", pathsOf(patch), nextOverride, undefined, by);
   return withLivePack(effective, nextOverride);
 }
 
 /** Back to the committed defaults. */
-export function resetConfig(): AppConfig {
+export function resetConfig(by?: string): AppConfig {
   const { override } = files();
   if (fs.existsSync(override)) fs.rmSync(override);
-  audit("reset", []);
-  mirrorSettings("reset", [], {});
+  audit("reset", [], by);
+  mirrorSettings("reset", [], {}, undefined, by);
   return currentConfig().config;
 }

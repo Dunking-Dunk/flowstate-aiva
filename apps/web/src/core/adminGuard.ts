@@ -1,13 +1,5 @@
 import { NextResponse } from "next/server";
-import { ADMIN_COOKIE, adminAllowed, cookieFromHeader } from "./adminAuth";
 import { ConfigError } from "./config";
-
-/** For admin API routes: null when the caller may continue, else the response to send back. */
-export function guard(req: Request): NextResponse | null {
-  return adminAllowed(cookieFromHeader(req.headers.get("cookie"), ADMIN_COOKIE))
-    ? null
-    : NextResponse.json({ error: "login_required" }, { status: 401 });
-}
 
 export async function readBody(req: Request): Promise<{ body: unknown } | { response: NextResponse }> {
   try {

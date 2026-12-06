@@ -30,8 +30,9 @@ export function extendSession(db: Db, id: string, ttlMs: number): Promise<void>;
 export function sweepSessions(db: Db): Promise<number>;
 export function insertTurn(db: Db, record: Record<string, unknown>, opts?: { onlyNew?: boolean }): Promise<void>;
 export function insertEvent(db: Db, event: Record<string, unknown>, opts?: { onlyNew?: boolean }): Promise<void>;
-export function insertAudit(db: Db, source: "config" | "pack", what: string, pack: string | null | undefined, detail: unknown, ts?: number, opts?: { onlyNew?: boolean; shop?: string }): Promise<void>;
-export function insertSettings(db: Db, what: string, keys: string[], override: unknown, ts?: number, opts?: { onlyNew?: boolean; shop?: string }): Promise<void>;
+export function insertAudit(db: Db, source: "config" | "pack", what: string, pack: string | null | undefined, detail: unknown, ts?: number, opts?: { onlyNew?: boolean; shop?: string; actor?: string }): Promise<void>;
+export function listAudit(db: Db, shop: string, limit?: number): Promise<{ ts: Date; source: string; what: string; pack: string | null; detail: unknown; actor: string | null }[]>;
+export function insertSettings(db: Db, what: string, keys: string[], override: unknown, ts?: number, opts?: { onlyNew?: boolean; shop?: string; by?: string }): Promise<void>;
 export function recordOrder(db: Db, order: { orderId: string; sessionId: string; pack: string; total: number; ts?: number; shopId?: string; kioskId?: string; lines?: { label: string; qty: number; unitPrice: number }[] }): Promise<void>;
 export function markPaid(db: Db, orderId: string, ts?: number): Promise<void>;
 export function recordHandoff(db: Db, handoff: { sessionId: string; pack: string; lang: string; ts?: number; shopId?: string; kioskId?: string }, opts?: { onlyNew?: boolean }): Promise<void>;
@@ -46,6 +47,7 @@ export interface ShopRow {
   currency: string;
   settings: Record<string, unknown>;
   templateVersion: number;
+  tags: string[];
   createdAt: Date;
 }
 export function createShop(db: Db, shop: { id: string; name: string; vertical: string; languages?: string[]; timezone?: string; currency?: string }): Promise<ShopRow>;
@@ -76,3 +78,36 @@ export function touchKiosk(db: Db, id: string): Promise<void>;
 export function deleteKiosk(db: Db, id: string): Promise<void>;
 export function setShopSettings(db: Db, id: string, settings: Record<string, unknown>): Promise<void>;
 export function setKioskSettings(db: Db, id: string, settings: Record<string, unknown>): Promise<void>;
+
+export interface UserRow {
+  id: string;
+  email: string;
+  role: "platform_admin" | "shop_manager";
+  shopId: string | null;
+  disabled: boolean;
+  createdAt: Date;
+  lastLoginAt: Date | null;
+}
+export function createUser(db: Db, user: { email: string; passwordHash: string; role: UserRow["role"]; shopId?: string | null }): Promise<UserRow>;
+export function userForLogin(db: Db, email: string): Promise<(UserRow & { passwordHash: string }) | null>;
+export function getUser(db: Db, id: string): Promise<UserRow | null>;
+export function listUsers(db: Db, shopId?: string): Promise<UserRow[]>;
+export function countUsers(db: Db): Promise<number>;
+export function setUserDisabled(db: Db, id: string, disabled: boolean): Promise<void>;
+export function setUserPassword(db: Db, id: string, passwordHash: string): Promise<void>;
+export function touchLogin(db: Db, id: string): Promise<void>;
+export function deleteTurnsOfShop(db: Db, shop: string): Promise<number>;
+export interface HistoryRow {
+  id: number;
+  itemId: string;
+  change: "added" | "changed" | "deleted";
+  oldPrice: number | null;
+  newPrice: number | null;
+  before: Record<string, unknown> | null;
+  after: Record<string, unknown> | null;
+  by: string;
+  at: Date;
+}
+export function catalogHistory(db: Db, shop: string, pack: string, limit?: number): Promise<HistoryRow[]>;
+export function shopUsage(db: Db, shop: string, sinceMs: number): Promise<{ conversations: number; turns: number; replyChars: number; saidChars: number; orders: number; paidTotal: number }>;
+export function setShopTags(db: Db, id: string, tags: string[]): Promise<string[]>;

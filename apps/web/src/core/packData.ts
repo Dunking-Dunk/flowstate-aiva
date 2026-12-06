@@ -28,8 +28,8 @@ function writeAtomic(file: string, data: unknown): void {
   fs.renameSync(tmp, file); // a half-written file can never be read
 }
 
-function audit(what: string, pack: string, detail: string): void {
-  mirrorAudit("pack", what, pack, { detail });
+function audit(what: string, pack: string, detail: string, by?: string): void {
+  mirrorAudit("pack", what, pack, { detail }, undefined, by);
   try {
     fs.mkdirSync(DATA_DIR, { recursive: true });
     fs.appendFileSync(path.join(DATA_DIR, "pack.audit.jsonl"), JSON.stringify({ ts: Date.now(), what, pack, detail }) + "\n", "utf8");
@@ -61,19 +61,19 @@ function saveCatalog(pack: PackId, file: CatalogFile): CatalogFile {
 }
 
 /** Add an item, or change the one with the same id. */
-export function saveCatalogItem(pack: PackId, input: unknown): CatalogFile {
+export function saveCatalogItem(pack: PackId, input: unknown, by?: string): CatalogFile {
   const item = CatalogItemSchema.safeParse(input);
   if (!item.success) return fail(item.error);
   const { file } = readCatalog(pack);
   const exists = file.items.some((i) => i.id === item.data.id);
   const items = exists ? file.items.map((i) => (i.id === item.data.id ? item.data : i)) : [...file.items, item.data];
   const saved = saveCatalog(pack, { ...file, items });
-  audit(exists ? "item.changed" : "item.added", pack, item.data.id);
+  audit(exists ? "item.changed" : "item.added", pack, item.data.id, by);
   return saved;
 }
 
 /** Ids the pack's add-on rules point at: removing one would leave the rule offering nothing. */
-function upsellItems(pack: PackId): Set<string> {
+export function upsellItems(pack: PackId): Set<string> {
   const used = new Set<string>();
   try {
     const raw = readJson(shipped(pack, "upsell.json")) as { offers?: { item?: string; when?: { chosen?: string[] } }[] };
@@ -87,20 +87,20 @@ function upsellItems(pack: PackId): Set<string> {
   return used;
 }
 
-export function deleteCatalogItem(pack: PackId, id: string): CatalogFile {
+export function deleteCatalogItem(pack: PackId, id: string, by?: string): CatalogFile {
   const { file } = readCatalog(pack);
   if (!file.items.some((i) => i.id === id)) throw new ConfigError(`There is no item "${id}".`);
   if (upsellItems(pack).has(id)) {
     throw new ConfigError(`"${id}" is used by this pack's add-on offer. Mark it out of stock instead of deleting it.`);
   }
   const saved = saveCatalog(pack, { ...file, items: file.items.filter((i) => i.id !== id) });
-  audit("item.deleted", pack, id);
+  audit("item.deleted", pack, id, by);
   return saved;
 }
 
-export function resetCatalog(pack: PackId): CatalogFile {
+export function resetCatalog(pack: PackId, by?: string): CatalogFile {
   fs.rmSync(packOverridePath(pack, "catalog.json"), { force: true });
-  audit("catalog.reset", pack, "");
+  audit("catalog.reset", pack, "", by);
   const file = readCatalog(pack).file;
   mirrorCatalog(file);
   return file;
@@ -180,7 +180,7 @@ function listOf(raw: RawSlots, slot: string): PlaceInput[] {
   return s.values;
 }
 
-export function savePlace(pack: PackId, slot: string, input: unknown): void {
+export function savePlace(pack: PackId, slot: string, input: unknown, by?: string): void {
   const place = PlaceInputSchema.safeParse(input);
   if (!place.success) return fail(place.error);
   const { raw } = readSlotsRaw(pack);
@@ -196,20 +196,20 @@ export function savePlace(pack: PackId, slot: string, input: unknown): void {
   if (i >= 0) list[i] = clean;
   else list.push(clean);
   saveSlotsRaw(pack, raw);
-  audit(i >= 0 ? "place.changed" : "place.added", pack, `${slot}/${clean.id}`);
+  audit(i >= 0 ? "place.changed" : "place.added", pack, `${slot}/${clean.id}`, by);
 }
 
-export function deletePlace(pack: PackId, slot: string, id: string): void {
+export function deletePlace(pack: PackId, slot: string, id: string, by?: string): void {
   const { raw } = readSlotsRaw(pack);
   const list = listOf(raw, slot);
   if (!list.some((v) => v.id === id)) throw new ConfigError(`There is no "${id}" in "${slot}".`);
   if (list.length === 1) throw new ConfigError("The last one cannot be removed: customers need at least one to choose from.");
   raw.slots[slot].values = list.filter((v) => v.id !== id);
   saveSlotsRaw(pack, raw);
-  audit("place.deleted", pack, `${slot}/${id}`);
+  audit("place.deleted", pack, `${slot}/${id}`, by);
 }
 
-export function resetPlaces(pack: PackId): void {
+export function resetPlaces(pack: PackId, by?: string): void {
   fs.rmSync(packOverridePath(pack, "slots.json"), { force: true });
-  audit("places.reset", pack, "");
+  audit("places.reset", pack, "", by);
 }

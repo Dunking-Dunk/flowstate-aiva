@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Badge, Card, LANGUAGE, OUTCOME_TONE, PageHeader, clock, inr, packName, quiet, span, when } from "@/modules/admin/ui";
-import { groupConversations, readTurns, type TurnRecord } from "@/modules/analytics/conversations";
+import { groupConversations, readShopTurns, type TurnRecord } from "@/modules/analytics/conversations";
+import { adminContext } from "@/core/adminPage";
 
 const STATE_NAME: Record<string, string> = {
   IDLE: "Greeting",
@@ -38,8 +39,11 @@ function said(t: TurnRecord): string {
 }
 
 export default async function ConversationPage({ params }: { params: Promise<{ id: string }> }) {
+  const ctx = await adminContext("conversations.read");
+  if (!ctx) notFound();
   const id = decodeURIComponent((await params).id);
-  const convo = groupConversations(readTurns()).find((c) => c.id === id);
+  // Only this shop's turns are even read, so another shop's conversation id is simply not found.
+  const convo = groupConversations(readShopTurns(ctx.shop)).find((c) => c.id === id);
   if (!convo) notFound();
   const last = convo.turns[convo.turns.length - 1];
   const paidLine = convo.turns.find((t) => t.events.includes("payment.success"));

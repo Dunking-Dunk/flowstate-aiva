@@ -189,19 +189,26 @@ export async function insertEvent(db, e, { onlyNew = false } = {}) {
   );
 }
 
-export async function insertAudit(db, source, what, pack, detail, ts, { onlyNew = false, shop } = {}) {
+export async function insertAudit(db, source, what, pack, detail, ts, { onlyNew = false, shop, actor } = {}) {
   await db.query(
-    `insert into audit_log (ts, source, what, pack, detail, shop_id) select $1, $2, $3, $4, $5::jsonb, $7
+    `insert into audit_log (ts, source, what, pack, detail, shop_id, actor) select $1, $2, $3, $4, $5::jsonb, $7, $8
      where not ($6 and exists (select 1 from audit_log a where a.ts = $1 and a.source = $2 and a.what = $3 and a.pack is not distinct from $4 and a.detail = $5::jsonb and a.shop_id = $7))`,
-    [when(ts), source, what, pack ?? null, JSON.stringify(detail ?? {}), onlyNew, shopOf(shop)],
+    [when(ts), source, what, pack ?? null, JSON.stringify(detail ?? {}), onlyNew, shopOf(shop), actor ?? null],
   );
 }
 
-export async function insertSettings(db, what, keys, override, ts, { onlyNew = false, shop } = {}) {
+/** The newest change-log rows for a shop, for the admin's history. */
+export async function listAudit(db, shop, limit = 50) {
+  return (await db.query("select ts, source, what, pack, detail, actor from audit_log where shop_id = $1 order by ts desc, id desc limit $2", [shopOf(shop), limit])).rows.map(
+    (r) => ({ ts: r.ts, source: r.source, what: r.what, pack: r.pack, detail: r.detail, actor: r.actor }),
+  );
+}
+
+export async function insertSettings(db, what, keys, override, ts, { onlyNew = false, shop, by } = {}) {
   await db.query(
-    `insert into settings_versions (created_at, what, changed_keys, override, shop_id) select $1, $2, $3, $4::jsonb, $6
+    `insert into settings_versions (created_at, what, changed_keys, override, shop_id, changed_by) select $1, $2, $3, $4::jsonb, $6, $7
      where not ($5 and exists (select 1 from settings_versions v where v.what = $2 and v.override = $4::jsonb and v.shop_id = $6))`,
-    [when(ts), what, keys ?? [], JSON.stringify(override ?? {}), onlyNew, shopOf(shop)],
+    [when(ts), what, keys ?? [], JSON.stringify(override ?? {}), onlyNew, shopOf(shop), by ?? "admin"],
   );
 }
 
@@ -247,7 +254,7 @@ export async function recordHandoff(db, h, { onlyNew = false } = {}) {
 const SHOP_ID = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const shopRow = (r) => ({
   id: r.id, name: r.name, vertical: r.vertical, status: r.status, languages: r.languages, timezone: r.timezone, currency: r.currency,
-  settings: r.settings, templateVersion: r.template_version, createdAt: r.created_at,
+  settings: r.settings, templateVersion: r.template_version, tags: r.tags ?? [], createdAt: r.created_at,
 });
 
 /** A new shop. The id is lowercase words joined by '-'. Throws when it is not, or when it is taken. */
@@ -390,4 +397,92 @@ export async function setShopSettings(db, id, settings) {
 export async function setKioskSettings(db, id, settings) {
   const r = await db.query("update kiosks set settings = $2::jsonb where id = $1", [id, JSON.stringify(settings ?? {})]);
   if (!r.rowCount) throw new Error(`There is no kiosk "${id}".`);
+}
+
+// --- people ----------------------------------------------------------------------------------------------------------------------------------
+
+const userRow = (r) => ({ id: r.id, email: r.email, role: r.role, shopId: r.shop_id, disabled: r.disabled, createdAt: r.created_at, lastLoginAt: r.last_login_at });
+
+/** A person who may sign in to the admin. The email is stored in lower case. A platform admin has no shop; a shop manager has one. */
+export async function createUser(db, { email, passwordHash, role, shopId }) {
+  const mail = String(email ?? "").trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+$/.test(mail)) throw new Error(`"${email}" is not an email address.`);
+  if (role !== "platform_admin" && role !== "shop_manager") throw new Error(`Unknown role "${role}".`);
+  if (role === "shop_manager" && !shopId) throw new Error("A shop manager needs a shop.");
+  try {
+    const r = await db.query("insert into users (email, password_hash, role, shop_id) values ($1, $2, $3, $4) returning *", [mail, passwordHash, role, role === "shop_manager" ? shopId : null]);
+    return userRow(r.rows[0]);
+  } catch (err) {
+    if (err.code === "23505") throw new Error(`There is already a person with the email ${mail}.`);
+    if (err.code === "23503") throw new Error(`There is no shop "${shopId}".`);
+    throw err;
+  }
+}
+
+/** The row to check a password against (with its hash), or null. */
+export async function userForLogin(db, email) {
+  const r = (await db.query("select * from users where email = $1", [String(email ?? "").trim().toLowerCase()])).rows[0];
+  return r ? { ...userRow(r), passwordHash: r.password_hash } : null;
+}
+
+export async function getUser(db, id) {
+  const r = (await db.query("select * from users where id = $1", [id])).rows[0];
+  return r ? userRow(r) : null;
+}
+
+/** People of one shop, or everybody when no shop is named. */
+export async function listUsers(db, shopId) {
+  const r = shopId ? await db.query("select * from users where shop_id = $1 order by created_at, email", [shopId]) : await db.query("select * from users order by created_at, email");
+  return r.rows.map(userRow);
+}
+
+export async function countUsers(db) {
+  return (await db.query("select count(*)::int as n from users where not disabled")).rows[0].n;
+}
+
+export async function setUserDisabled(db, id, disabled) {
+  const r = await db.query("update users set disabled = $2 where id = $1", [id, !!disabled]);
+  if (!r.rowCount) throw new Error("There is no such person.");
+}
+
+export async function setUserPassword(db, id, passwordHash) {
+  const r = await db.query("update users set password_hash = $2 where id = $1", [id, passwordHash]);
+  if (!r.rowCount) throw new Error("There is no such person.");
+}
+
+export async function touchLogin(db, id) {
+  await db.query("update users set last_login_at = now() where id = $1", [id]);
+}
+
+// --- a shop's records, for its admin ---------------------------------------------------------------------------------------------------------------
+
+/** Removes a shop's saved conversations (the privacy delete). Returns how many turns went. */
+export async function deleteTurnsOfShop(db, shop) {
+  return (await db.query("delete from turns where shop_id = $1", [shopOf(shop)])).rowCount ?? 0;
+}
+
+/** The change log of one pack's catalog in a shop, newest first. */
+export async function catalogHistory(db, shop, pack, limit = 50) {
+  return (
+    await db.query(
+      "select id, item_id, change, old_price, new_price, before, after, changed_by, changed_at from catalog_history where shop_id = $1 and pack = $2 order by id desc limit $3",
+      [shopOf(shop), pack, limit],
+    )
+  ).rows.map((r) => ({ id: Number(r.id), itemId: r.item_id, change: r.change, oldPrice: r.old_price, newPrice: r.new_price, before: r.before, after: r.after, by: r.changed_by, at: r.changed_at }));
+}
+
+/** One shop's counts for a stretch of time: conversations, orders and what was paid. Cost estimates are made from these by the caller. */
+export async function shopUsage(db, shop, sinceMs) {
+  const since = new Date(sinceMs);
+  const t = (await db.query("select count(distinct session_id)::int as conversations, count(*)::int as turns, coalesce(sum(length(reply)), 0)::int as reply_chars, coalesce(sum(length(said)), 0)::int as said_chars from turns where shop_id = $1 and ts >= $2", [shopOf(shop), since])).rows[0];
+  const o = (await db.query("select count(*)::int as orders, coalesce(sum(total) filter (where paid_at is not null), 0)::bigint as paid_total from orders where shop_id = $1 and created_at >= $2", [shopOf(shop), since])).rows[0];
+  return { conversations: t.conversations, turns: t.turns, replyChars: t.reply_chars, saidChars: t.said_chars, orders: o.orders, paidTotal: Number(o.paid_total) };
+}
+
+/** Sets a shop's tags (the platform admin's labels). */
+export async function setShopTags(db, id, tags) {
+  const clean = [...new Set((tags ?? []).map((x) => String(x).trim().toLowerCase()).filter(Boolean))];
+  const r = await db.query("update shops set tags = $2 where id = $1", [id, clean]);
+  if (!r.rowCount) throw new Error(`There is no shop "${id}".`);
+  return clean;
 }

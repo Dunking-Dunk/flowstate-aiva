@@ -1,16 +1,18 @@
 import { NextResponse } from "next/server";
-import { ADMIN_COOKIE, adminAllowed, cookieFromHeader } from "@/core/adminAuth";
+import { authorize } from "@/core/adminAccess";
 import { ConfigError } from "@/core/config";
 import { currentConfig, resetConfig, saveConfigPatch } from "@/core/configStore";
 
 export const dynamic = "force-dynamic";
 
-const denied = () => NextResponse.json({ error: "login_required" }, { status: 401 });
-const allowed = (req: Request) => adminAllowed(cookieFromHeader(req.headers.get("cookie"), ADMIN_COOKIE));
-
-/** GET: the settings now. POST { ...changes }: check and save them. DELETE: back to the committed defaults. */
+/**
+ * The PLATFORM's settings (speech, model, modules, timings for the single-shop install). Platform admin only: a shop manager changes their own shop through
+ * /api/admin/shop-settings, inside a safe list.
+ * GET: the settings now. POST { ...changes }: check and save them. DELETE: back to the committed defaults.
+ */
 export async function GET(req: Request) {
-  if (!allowed(req)) return denied();
+  const access = await authorize(req, "platform.settings");
+  if (!access.ok) return access.response;
   try {
     return NextResponse.json(currentConfig());
   } catch (err) {
@@ -20,7 +22,8 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
-  if (!allowed(req)) return denied();
+  const access = await authorize(req, "platform.settings");
+  if (!access.ok) return access.response;
   let body: unknown;
   try {
     body = await req.json();
@@ -28,7 +31,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "invalid_json" }, { status: 400 });
   }
   try {
-    const config = saveConfigPatch(body);
+    const config = saveConfigPatch(body, access.who);
     return NextResponse.json({ ok: true, config, appliesFrom: "the next customer" });
   } catch (err) {
     if (err instanceof ConfigError) return NextResponse.json({ error: "invalid_config", message: err.message }, { status: 400 });
@@ -38,9 +41,10 @@ export async function POST(req: Request) {
 }
 
 export async function DELETE(req: Request) {
-  if (!allowed(req)) return denied();
+  const access = await authorize(req, "platform.settings");
+  if (!access.ok) return access.response;
   try {
-    return NextResponse.json({ ok: true, config: resetConfig() });
+    return NextResponse.json({ ok: true, config: resetConfig(access.who) });
   } catch (err) {
     console.error(err);
     return NextResponse.json({ error: "reset_failed" }, { status: 500 });

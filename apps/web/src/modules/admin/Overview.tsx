@@ -60,7 +60,9 @@ export default function Overview({
   pack,
   recent,
   savingConversations,
+  packs,
 }: {
+  packs?: readonly string[];
   stats: Stats;
   pack?: string;
   recent: Conversation[];
@@ -71,7 +73,7 @@ export default function Overview({
       <PageHeader
         title="Overview"
         subtitle={`How the store is doing${pack ? ` (${packName(pack)} only)` : ""}. Reload for new numbers.${stats.hasSampleData ? " Includes invented sample sessions." : ""}`}
-        actions={<PackTabs base="/admin" current={pack} all />}
+        actions={<PackTabs base="/admin" current={pack} all packs={packs} />}
       />
 
       {stats.sessions === 0 ? (

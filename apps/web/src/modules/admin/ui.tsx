@@ -78,8 +78,9 @@ export function Empty({ children }: { children: ReactNode }) {
 }
 
 /** Links that switch the pack, keeping the page. */
-export function PackTabs({ base, current, all }: { base: string; current?: string; all?: boolean }) {
-  const items = [...(all ? [{ id: undefined as string | undefined, label: "All" }] : []), ...PACKS.map((p) => ({ id: p.id as string | undefined, label: p.label }))];
+export function PackTabs({ base, current, all, packs }: { base: string; current?: string; all?: boolean; packs?: readonly string[] }) {
+  const ids = packs ?? PACKS.map((p) => p.id);
+  const items = [...(all ? [{ id: undefined as string | undefined, label: "All" }] : []), ...ids.map((id) => ({ id: id as string | undefined, label: packName(id) }))];
   return (
     <nav aria-label="Pack" className="inline-flex gap-1 rounded-full bg-[#F4F5F7] p-1">
       {items.map((p) => (

@@ -202,7 +202,7 @@ const needDb = () => {
 };
 
 /** The catalog a vertical ships with, as the starting point of a shop's own. */
-function shippedCatalog(vertical: string) {
+export function shippedCatalog(vertical: string) {
   const file = path.join(PACKS_DIR, "vertical", vertical, "catalog.json");
   const parsed = CatalogFileSchema.safeParse(JSON.parse(fs.readFileSync(file, "utf8").replace(/^﻿/, "")));
   if (!parsed.success) throw new ConfigError(`The ${vertical} catalog is not valid:\n${z.prettifyError(parsed.error)}`);
@@ -210,7 +210,7 @@ function shippedCatalog(vertical: string) {
 }
 
 /** Gives a shop its own copy of a pack's starting catalog, once. A catalog the shop already has is never overwritten. */
-async function ensureShopCatalog(shopId: string, pack: string): Promise<void> {
+export async function ensureShopCatalog(shopId: string, pack: string): Promise<void> {
   const pool = needDb();
   const has = (await pool.query("select 1 from catalog_packs where shop_id = $1 and pack = $2", [shopId, pack])).rowCount;
   if (has) return;
@@ -223,26 +223,26 @@ function failed(err: unknown): never {
   throw err instanceof ConfigError ? err : new ConfigError(message);
 }
 
-export async function createShopFromTemplate(input: { id: string; name: string; vertical: string; languages?: string[]; timezone?: string; currency?: string }): Promise<ShopRow> {
+export async function createShopFromTemplate(input: { id: string; name: string; vertical: string; languages?: string[]; timezone?: string; currency?: string }, by?: string): Promise<ShopRow> {
   const pool = needDb();
   if (!isVertical(input.vertical)) throw new ConfigError(`"${input.vertical}" is not a vertical here.`);
   try {
     const shop = await createShop(pool, input);
     await ensureShopCatalog(shop.id, input.vertical);
-    mirrorAudit("config", "shop.created", null, { vertical: input.vertical }, shop.id);
+    mirrorAudit("config", "shop.created", null, { vertical: input.vertical }, shop.id, by);
     return shop;
   } catch (err) {
     return failed(err);
   }
 }
 
-export async function addKiosk(input: { id: string; shopId: string; name: string; pack: string }) {
+export async function addKiosk(input: { id: string; shopId: string; name: string; pack: string }, by?: string) {
   const pool = needDb();
   if (!isVertical(input.pack)) throw new ConfigError(`"${input.pack}" is not a vertical here.`);
   try {
     const made = await createKiosk(pool, input);
     await ensureShopCatalog(input.shopId, input.pack);
-    mirrorAudit("config", "kiosk.created", null, { kiosk: input.id, pack: input.pack }, input.shopId);
+    mirrorAudit("config", "kiosk.created", null, { kiosk: input.id, pack: input.pack }, input.shopId, by);
     return made;
   } catch (err) {
     return failed(err);
@@ -250,26 +250,26 @@ export async function addKiosk(input: { id: string; shopId: string; name: string
 }
 
 /** A new code for an existing kiosk; the device that was paired is signed out. */
-export async function newPairingCode(kioskId: string) {
+export async function newPairingCode(kioskId: string, by?: string) {
   const pool = needDb();
   try {
     const kiosk = await getKiosk(pool, kioskId);
     const made = await repairKiosk(pool, kioskId);
     forgetShop(kiosk?.shopId);
-    mirrorAudit("config", "kiosk.repair", null, { kiosk: kioskId }, kiosk?.shopId);
+    mirrorAudit("config", "kiosk.repair", null, { kiosk: kioskId }, kiosk?.shopId, by);
     return made;
   } catch (err) {
     return failed(err);
   }
 }
 
-export async function removeKiosk(kioskId: string): Promise<void> {
+export async function removeKiosk(kioskId: string, by?: string): Promise<void> {
   const pool = needDb();
   try {
     const kiosk = await getKiosk(pool, kioskId);
     await deleteKiosk(pool, kioskId);
     forgetShop(kiosk?.shopId);
-    mirrorAudit("config", "kiosk.deleted", null, { kiosk: kioskId }, kiosk?.shopId);
+    mirrorAudit("config", "kiosk.deleted", null, { kiosk: kioskId }, kiosk?.shopId, by);
   } catch (err) {
     failed(err);
   }
@@ -288,7 +288,7 @@ export async function pairDevice(code: string): Promise<{ token: string; kioskId
  * Saves settings for a shop (or one of its kiosks): the change is checked against what `actor` may set, merged over what is there, and the WHOLE resulting
  * configuration is checked before anything is written, so a bad value is refused with a reason and the kiosk keeps what it had.
  */
-export async function saveSettings(target: { shopId: string; kioskId?: string }, patch: unknown, actor: SettingsActor): Promise<AppConfig> {
+export async function saveSettings(target: { shopId: string; kioskId?: string }, patch: unknown, actor: SettingsActor, by?: string): Promise<AppConfig> {
   const pool = needDb();
   const parsed = settingsSchemaFor(actor).safeParse(patch);
   if (!parsed.success) throw new ConfigError(z.prettifyError(parsed.error));
@@ -308,7 +308,7 @@ export async function saveSettings(target: { shopId: string; kioskId?: string },
     return failed(err);
   }
   forgetShop(shop.id);
-  mirrorAudit("config", kiosk ? "kiosk.settings.changed" : "shop.settings.changed", null, { keys: Object.keys(parsed.data), by: actor, ...(kiosk ? { kiosk: kiosk.id } : {}) }, shop.id);
+  mirrorAudit("config", kiosk ? "kiosk.settings.changed" : "shop.settings.changed", null, { keys: Object.keys(parsed.data), by: actor, ...(kiosk ? { kiosk: kiosk.id } : {}) }, shop.id, by);
   return effective;
 }
 

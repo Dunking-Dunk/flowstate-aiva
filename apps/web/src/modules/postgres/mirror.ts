@@ -62,12 +62,12 @@ export function mirrorCatalog(file: CatalogFile, shop?: string): void {
   }, "write catalog");
 }
 
-export function mirrorAudit(source: "config" | "pack", what: string, pack: string | null, detail: unknown, shop?: string): void {
+export function mirrorAudit(source: "config" | "pack", what: string, pack: string | null, detail: unknown, shop?: string, actor?: string): void {
   const pool = getPool();
-  if (pool) inBackground(() => insertAudit(pool, source, what, pack, detail, Date.now(), { shop }), "write audit");
+  if (pool) inBackground(() => insertAudit(pool, source, what, pack, detail, Date.now(), { shop, actor }), "write audit");
 }
 
-export function mirrorSettings(what: string, keys: string[], override: unknown, shop?: string): void {
+export function mirrorSettings(what: string, keys: string[], override: unknown, shop?: string, by?: string): void {
   const pool = getPool();
-  if (pool) inBackground(() => insertSettings(pool, what, keys, override, Date.now(), { shop }), "write settings");
+  if (pool) inBackground(() => insertSettings(pool, what, keys, override, Date.now(), { shop, by }), "write settings");
 }
