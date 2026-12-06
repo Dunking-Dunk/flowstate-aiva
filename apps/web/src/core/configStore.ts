@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
+import { mirrorAudit, mirrorSettings } from "@/modules/postgres/mirror";
 import { createRegistry } from "./builtins";
 import { ConfigError, LangSchema, deepMerge, loadConfig, parseConfig, withLivePack, type AppConfig } from "./config";
 import { DATA_DIR, TENANT_CONFIG } from "./paths";
@@ -68,6 +69,7 @@ function pathsOf(obj: unknown, prefix = "", depth = 0): string[] {
 }
 
 function audit(what: string, keys: string[]): void {
+  mirrorAudit("config", what, null, { keys });
   try {
     fs.mkdirSync(DATA_DIR, { recursive: true });
     fs.appendFileSync(files().audit, JSON.stringify({ ts: Date.now(), what, keys }) + "\n", "utf8");
@@ -102,6 +104,7 @@ export function saveConfigPatch(input: unknown): AppConfig {
   fs.writeFileSync(tmp, JSON.stringify(nextOverride, null, 2) + "\n", "utf8");
   fs.renameSync(tmp, override); // a half-written file can never be read
   audit("changed", pathsOf(patch));
+  mirrorSettings("changed", pathsOf(patch), nextOverride);
   return withLivePack(effective, nextOverride);
 }
 
@@ -110,5 +113,6 @@ export function resetConfig(): AppConfig {
   const { override } = files();
   if (fs.existsSync(override)) fs.rmSync(override);
   audit("reset", []);
+  mirrorSettings("reset", [], {});
   return currentConfig().config;
 }

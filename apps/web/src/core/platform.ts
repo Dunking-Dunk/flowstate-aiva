@@ -6,6 +6,10 @@ import { loadCatalog } from "@/modules/catalog/catalog";
 import { createLlmFromEnv, type LlmEnv, type LlmNlu } from "@/modules/llm";
 import { SimulatedNotify } from "@/modules/notify/simulated";
 import { DemoPayment } from "@/modules/payment/demo";
+import { postgresCatalog } from "@/modules/postgres/catalog";
+import { mirrorEvent, mirrorOrder, mirrorTurn } from "@/modules/postgres/mirror";
+import { dbEnabled } from "@/modules/postgres/pool";
+import { PostgresSessionStore } from "@/modules/postgres/sessions";
 import { createRegistry } from "./builtins";
 import { loadConfig, type AppConfig } from "./config";
 import { bus } from "./events";
@@ -18,7 +22,8 @@ import type { FlowState, TurnInput, TurnResult } from "./types";
  * because Next.js can load a module more than once.
  */
 interface Platform {
-  sessions: MemorySessionStore;
+  /** In memory; with DATABASE_URL set, also kept in Postgres behind each save so a restart does not drop customers. */
+  sessions: MemorySessionStore | PostgresSessionStore;
   payment: DemoPayment;
   notify: SimulatedNotify;
   /**
@@ -38,7 +43,7 @@ const holder = globalThis as typeof globalThis & { __aivaPlatform?: Platform };
 export function getPlatform(): Platform {
   if (!holder.__aivaPlatform) {
     holder.__aivaPlatform = {
-      sessions: new MemorySessionStore(),
+      sessions: dbEnabled() ? new PostgresSessionStore() : new MemorySessionStore(),
       payment: new DemoPayment(),
       notify: new SimulatedNotify(),
       llm: createLlmFromEnv(process.env as LlmEnv),
@@ -47,8 +52,22 @@ export function getPlatform(): Platform {
       queue: new Map(),
     };
     attachJsonlLogger(bus, undefined, () => holder.__aivaPlatform!.logging);
+    // The second copy (see modules/postgres/mirror.ts): the same events, in the background, when a database is configured.
+    if (dbEnabled()) bus.onAny((event) => void (holder.__aivaPlatform!.logging && mirrorEvent(event)));
   }
   return holder.__aivaPlatform;
+}
+
+/**
+ * The catalog a turn uses. From the files by default. With CATALOG_SOURCE=postgres and a database that has this pack's catalog: from the database (read into
+ * memory, so the turn makes no query). If the database has none, or is down, the files answer: a store never loses its catalog to a database problem.
+ */
+async function catalogFor(pack: string) {
+  if (process.env.CATALOG_SOURCE?.trim().toLowerCase() === "postgres") {
+    const fromDb = await postgresCatalog(pack);
+    if (fromDb) return fromDb;
+  }
+  return loadCatalog(pack);
 }
 
 /** Loads and checks the whole configuration; throws ConfigError when it is wrong. */
@@ -89,7 +108,7 @@ export function runTurn(input: TurnInput): Promise<TurnResult> {
     // A running session keeps its pack; a new config applies from the next customer.
     const pack = (await sessions.get(input.sessionId))?.pack ?? config.activePack;
     const engine = createEngine({
-      ports: { catalog: loadCatalog(pack), payment, notify, sessions },
+      ports: { catalog: await catalogFor(pack), payment, notify, sessions },
       defaultPack: pack,
       confidenceThreshold: config.thresholds.sttConfidence,
       maxQuestions: config.thresholds.maxQuestions,
@@ -124,8 +143,13 @@ export function runTurn(input: TurnInput): Promise<TurnResult> {
     recordTurn(input, result, config, pack);
     if (config.saveConversations) {
       const line = turnRecord(input, result, pack);
-      if (line) appendTurn(line);
+      if (line) {
+        appendTurn(line);
+        mirrorTurn(line);
+      }
     }
+    const created = result.events.find((e) => e.type === "order.created");
+    if (created?.type === "order.created") mirrorOrder({ orderId: created.orderId, sessionId: result.sessionId, pack, total: created.total, cart: result.view.cart });
     return result;
   });
 }
@@ -142,7 +166,9 @@ function recordTurn(input: TurnInput, result: TurnResult, config: AppConfig, pac
 
   if (logging && !input.partial && !abandoned && lastState.get(ctx.sessionId) !== result.view.state) {
     lastState.set(ctx.sessionId, result.view.state);
-    appendRecord({ type: "turn.state", ...ctx, ts: Date.now(), state: result.view.state });
+    const record = { type: "turn.state" as const, ...ctx, ts: Date.now(), state: result.view.state };
+    appendRecord(record);
+    mirrorEvent(record);
     // Abandoned sessions never close; drop the oldest so the map cannot grow forever.
     if (lastState.size > 1000) lastState.delete(lastState.keys().next().value!);
   }

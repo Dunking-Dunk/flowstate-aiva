@@ -4,6 +4,7 @@ import { z } from "zod";
 import { SlotsFileSchema, slotsFileFor, type SlotsFile } from "@/nlu";
 import { CatalogFileSchema, CatalogItemSchema, type CatalogFile } from "@/modules/catalog/schema";
 import { ConfigError } from "./config";
+import { mirrorAudit, mirrorCatalog } from "@/modules/postgres/mirror";
 import { DATA_DIR, PACKS_DIR, packOverridePath } from "./paths";
 
 /**
@@ -27,6 +28,7 @@ function writeAtomic(file: string, data: unknown): void {
 }
 
 function audit(what: string, pack: string, detail: string): void {
+  mirrorAudit("pack", what, pack, { detail });
   try {
     fs.mkdirSync(DATA_DIR, { recursive: true });
     fs.appendFileSync(path.join(DATA_DIR, "pack.audit.jsonl"), JSON.stringify({ ts: Date.now(), what, pack, detail }) + "\n", "utf8");
@@ -53,6 +55,7 @@ function saveCatalog(pack: PackId, file: CatalogFile): CatalogFile {
   const parsed = CatalogFileSchema.safeParse(file);
   if (!parsed.success) return fail(parsed.error);
   writeAtomic(packOverridePath(pack, "catalog.json"), parsed.data);
+  mirrorCatalog(parsed.data); // the database's copy (a no-op without DATABASE_URL)
   return parsed.data;
 }
 
@@ -97,7 +100,9 @@ export function deleteCatalogItem(pack: PackId, id: string): CatalogFile {
 export function resetCatalog(pack: PackId): CatalogFile {
   fs.rmSync(packOverridePath(pack, "catalog.json"), { force: true });
   audit("catalog.reset", pack, "");
-  return readCatalog(pack).file;
+  const file = readCatalog(pack).file;
+  mirrorCatalog(file);
+  return file;
 }
 
 // --- places and choices (where to go, what it is for) ---------------------------------------------

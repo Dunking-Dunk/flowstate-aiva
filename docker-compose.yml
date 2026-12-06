@@ -26,6 +26,11 @@ services:
       LIVEKIT_AGENT_NAME: ${LIVEKIT_AGENT_NAME:-aiva}
       AVATAR_PROVIDER: ${AVATAR_PROVIDER:-}
       AVATAR_API_KEY: ${AVATAR_API_KEY:-}
+      # Optional Postgres (start it with `make db`). With DATABASE_URL set the app also writes its sessions, turns, events, orders and catalog changes there
+      # and creates its tables at start-up; without it nothing changes. Inside Docker the host is `db`:  postgres://aiva:aiva_local_only@db:5432/aiva
+      # CATALOG_SOURCE=postgres makes a turn read the catalog from the database (kept in memory); empty reads the files.
+      DATABASE_URL: ${DATABASE_URL:-}
+      CATALOG_SOURCE: ${CATALOG_SOURCE:-}
     volumes:
       - ./data:/app/data
     healthcheck:
@@ -83,7 +88,7 @@ services:
       AVATAR_RENDERER_URL: ${AVATAR_RENDERER_URL:-}
     restart: unless-stopped
 
-  # A plain Postgres for the data plan (docs/PRODUCT-PLAN.md, part C). Nothing in the app uses it yet. Opt-in, so a normal `docker compose up` is unchanged:
+  # A plain Postgres for the data plan (docs/PRODUCT-PLAN.md, part C; how it is used: db/README.md). Opt-in, so a normal `docker compose up` is unchanged:
   #   docker compose --profile db up -d db        (or: make db)      then: make psql
   # The data lives in the `pgdata` volume and survives a restart; `docker compose down -v` deletes it. Reachable from this computer only (127.0.0.1).
   # From the other containers: postgres://aiva:<password>@db:5432/aiva. The default password is for local work only: set POSTGRES_PASSWORD in .env anywhere else.
