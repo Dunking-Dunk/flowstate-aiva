@@ -16,6 +16,8 @@ export const PACKS = [
   { id: "ticketing", label: "Ticketing", does: "Tickets at a counter" },
   { id: "tv-retail", label: "TV retail", does: "TVs in a showroom" },
   { id: "chennai-metro", label: "Chennai Metro", does: "Chennai Metro tickets: every station, at the official fare" },
+  { id: "cafe", label: "Cafe", does: "Coffee, tea, cold drinks and snacks, with size and milk" },
+  { id: "cinema-snacks", label: "Cinema snacks", does: "Popcorn, drinks and combos at a cinema counter" },
 ] as const;
 export const packName = (id: string) => PACKS.find((p) => p.id === id)?.label ?? id;
 

@@ -3,6 +3,7 @@ import { adminContext } from "@/core/adminPage";
 import { isPack } from "@/core/packData";
 import { readShopCatalog, shopPacks } from "@/core/shopCatalog";
 import CatalogEditor from "@/modules/admin/CatalogEditor";
+import CatalogTools from "@/modules/admin/CatalogTools";
 import { Card, Empty, PackTabs, PageHeader, PACKS, packName } from "@/modules/admin/ui";
 
 export default async function CatalogPage({ searchParams }: { searchParams: Promise<{ pack?: string | string[] }> }) {
@@ -39,11 +40,16 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
               A station's price is the official CMRL fare from the station this kiosk stands in (Settings), worked out from the fare table; the price saved here is the
               fare from Central. Only open stations are listed: stations still being built cannot be bought.
             </li>
-          ) : (
+          ) : pack === "ticketing" ? (
             <li>Ticket fares are the same for every station.</li>
+          ) : (
+            <li>A size, a milk or a combo changes the price by what you set on the item; the kiosk adds it up and says the total.</li>
           )}
         </ul>
       </Card>
+      <div className="mb-5">
+        <CatalogTools pack={pack} hasTemplate={!!own && own[0] === pack} />
+      </div>
       {content}
     </>
   );

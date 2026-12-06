@@ -1,4 +1,4 @@
-# One platform for many kinds of shop (plan, nothing built yet)
+# One platform for many kinds of shop (plan, and what is built)
 
 Goal: the same AIVA serves a cafe, a cinema ticket counter, a snack counter, a TV showroom and a metro station, and each shop is set up and
 run from an admin panel, not by editing code. This document is the plan only. It was written on 6 December 2026, seven days before the
@@ -9,10 +9,13 @@ Round 3 finale (13 December), and it says what is in the demo slice and what wai
 | Workstream | State |
 |---|---|
 | A. Shops, kiosks, users, `shop_id` on every record, per-shop catalog in Postgres | **Done** on branch `feat/shops-foundation`: migration `0002`, data layer, mirror, per-shop catalog cache, tests against real Postgres, applied to the local database with all 1,579 older rows kept in `demo`. A request cannot choose its shop (tested). |
-| B. Verticals as data | **Half done**: the seven fixed lists are gone, the list is read from `packs/vertical/`. Still to do: capabilities (modifiers, availability, schedules, inventory sources) and the cafe and cinema templates. |
-| C. Layered config, kiosk pairing, per-shop catalog | **Done** on branch `feat/shops-foundation` (see below). Still to do from C: per-shop lists of names (stations, sizes: `slots.json` is still per vertical, not per shop) and per-shop admin pages. |
-| D. Accounts and roles | Not started (the tables exist) |
-| E to I | Not started |
+| B. Verticals as data | **Done**: the list is read from `packs/vertical/`; modifiers (`mod_<slot>_<option>`), hours (`menu_from`, `menu_to`, `menu_days`), sold out (`stock`) and combos (`includes`) are catalog attributes the engine prices and filters by; the **cafe** and **cinema-snacks** templates ship with end-to-end tests. Tamil replies are drafted and not yet reviewed by a speaker. Inventory sources (counting stock) are not built. |
+| C. Layered config, kiosk pairing, per-shop catalog | **Done** (see below). Lists of names (stations, sizes) are still per vertical, not per shop, so only the platform admin edits them (a deviation from the table in section 2, which let a manager). |
+| D. Accounts and roles | **Done**: email and password (scrypt), signed session cookie that carries only who and when (role and shop are read from the database on every request, so switching a person off or suspending a shop acts at once), the permission table in `core/adminAccess.ts` tested row by row, every admin route asks first (a test reads the route files), `audit_log.actor` says who. The `ADMIN_PIN` stays as the platform bootstrap; with no users and no PIN the admin is open (this computer only). |
+| E. Admin screens | **Done**: All shops (fleet table, new-shop steps, open as shop, switch off), Counters (add, code, new code, remove, online), Shop settings, Team, Usage and cost, Checklist on the Overview, and the menu editor with price choices, hours, combos, sold out, history with undo, spreadsheet in and out, menu photo. Checked in the browser. |
+| F. Cross-shop actions | **Done**: a change to many shops (settings, add an item, sold out, price) is previewed per shop, applied per shop (one refusal stops nothing), recorded as a batch, and put back one shop at a time (refused with 409 when that shop changed since). A shop is offered its template's newer version (`version` in `pack.json`): new items and the template's older copies update, what the shop changed or deleted stays. |
+| G. Onboarding | **Done**: new-shop steps, CSV export and import (preview, then confirm; merge or replace; the result is checked like a kiosk checks a catalog), a menu photo read into a **draft** that is never saved unreviewed (needs `OPENROUTER_API_KEY`), and a checklist read from what has happened. |
+| H, I | Not started: group conversations and camera presence (H); real metering and a route-by-route isolation test beyond the permission table (I). |
 
 Decisions 1 to 7 in section 6 were approved on 7 December 2026.
 
@@ -27,7 +30,7 @@ Decisions 1 to 7 in section 6 were approved on 7 December 2026.
 - **Catalog:** a shop's catalog is its own copy (made from the vertical's starting catalog when the shop or a counter with a new pack is created, never overwritten after), read from the database with the files as a safety net.
 - **Admin API (platform admin, by PIN for now):** `GET/POST /api/admin/shops`, `PATCH /api/admin/shops/<id>` (status, settings), `POST /api/admin/kiosks`, `PATCH/DELETE /api/admin/kiosks/<id>`.
 
-Not yet: shop managers signing in (workstream D: the admin API above uses the single PIN), the admin screens for all this (E), the `/api/agent/understand` and the lists of names per shop.
+Not yet: the `/api/agent/understand` route is not shop-aware, and lists of names are per vertical.
 
 ## 0. Decisions already made
 

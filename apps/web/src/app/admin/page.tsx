@@ -6,6 +6,8 @@ import { groupConversations, readShopTurns } from "@/modules/analytics/conversat
 import { adminContext } from "@/core/adminPage";
 import { shopPacks } from "@/core/shopCatalog";
 import { readRecords } from "@/modules/analytics/logger";
+import { checklist } from "@/core/onboarding";
+import OnboardingChecklist from "@/modules/admin/OnboardingChecklist";
 
 export default async function OverviewPage({ searchParams }: { searchParams: Promise<{ pack?: string | string[] }> }) {
   const ctx = await adminContext("conversations.read");
@@ -23,5 +25,12 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
   const recent = groupConversations(readShopTurns(ctx.shop))
     .filter((c) => !pack || c.pack === pack)
     .slice(0, 8);
-  return <Overview stats={stats} pack={pack} recent={recent} savingConversations={saving} packs={ctx.shop === "demo" ? undefined : await shopPacks(ctx.shop)} />;
+  // A shop that is not ready yet shows what is left, above the numbers (the demo shop has no checklist).
+  const ready = ctx.shop === "demo" ? null : await checklist(ctx.shop).catch(() => null);
+  return (
+    <>
+      {ready && !ready.complete && <OnboardingChecklist list={ready} />}
+      <Overview stats={stats} pack={pack} recent={recent} savingConversations={saving} packs={ctx.shop === "demo" ? undefined : await shopPacks(ctx.shop)} />
+    </>
+  );
 }

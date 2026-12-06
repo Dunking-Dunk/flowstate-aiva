@@ -15,19 +15,37 @@ interface Item {
   price: number;
   attrs: Record<string, Attr>;
 }
-type Draft = { isNew: boolean; id: string; label: string; price: string; kind: string; stock: boolean; extra: { key: string; value: string }[] };
+type Mod = { group: string; option: string; delta: string };
+type Draft = {
+  isNew: boolean; id: string; label: string; price: string; kind: string; stock: boolean; extra: { key: string; value: string }[];
+  /** Choices that change the price (size, milk): attrs mod_<group>_<option>. */
+  mods: Mod[];
+  /** Hours and days it is served: attrs menu_from, menu_to, menu_days. */
+  from: string; to: string; days: string;
+  /** The ids a combo is made of: attr includes. */
+  includes: string[];
+};
 
 const field = "h-11 rounded-xl border-[1.5px] border-[#D5D8DE] bg-white px-3 text-[15px]";
 const label = "mb-1 block text-sm font-semibold";
 const hint = "mt-1 text-sm text-[#5B6270]";
 const inr = (n: number) => `₹${n.toLocaleString("en-IN")}`;
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
-const HIDDEN = new Set(["kind", "stock", "pack"]);
+const HIDDEN = new Set(["kind", "stock", "pack", "menu_from", "menu_to", "menu_days", "includes"]);
+const isMod = (k: string) => /^mod_[a-z0-9]+_[a-z0-9][a-z0-9-]*$/.test(k);
+const shown = (k: string) => !HIDDEN.has(k) && !isMod(k);
+const DAYS = [
+  { value: "", label: "Every day" },
+  { value: "mon-fri", label: "Weekdays (Monday to Friday)" },
+  { value: "sat,sun", label: "Weekends" },
+];
+const word = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "");
+const optionWord = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
 
 const toValue = (s: string): Attr => (s.trim() === "true" ? true : s.trim() === "false" ? false : s.trim() !== "" && !Number.isNaN(Number(s)) ? Number(s) : s);
 
 function draftOf(item: Item | null, defaultKind: string): Draft {
-  if (!item) return { isNew: true, id: "", label: "", price: "", kind: defaultKind, stock: true, extra: [] };
+  if (!item) return { isNew: true, id: "", label: "", price: "", kind: defaultKind, stock: true, extra: [], mods: [], from: "", to: "", days: "", includes: [] };
   return {
     isNew: false,
     id: item.id,
@@ -35,8 +53,27 @@ function draftOf(item: Item | null, defaultKind: string): Draft {
     price: String(item.price),
     kind: String(item.attrs.kind ?? defaultKind),
     stock: item.attrs.stock !== false,
-    extra: Object.entries(item.attrs).filter(([k]) => !HIDDEN.has(k)).map(([key, v]) => ({ key, value: String(v) })),
+    extra: Object.entries(item.attrs).filter(([k]) => shown(k)).map(([key, v]) => ({ key, value: String(v) })),
+    mods: Object.entries(item.attrs).filter(([k, v]) => isMod(k) && typeof v === "number").map(([k, v]) => {
+      const [, group, ...rest] = k.split("_");
+      return { group, option: rest.join("_"), delta: String(v) };
+    }),
+    from: String(item.attrs.menu_from ?? ""),
+    to: String(item.attrs.menu_to ?? ""),
+    days: String(item.attrs.menu_days ?? ""),
+    includes: String(item.attrs.includes ?? "").split(",").map((x) => x.trim()).filter(Boolean),
   };
+}
+
+/** Short tags for what an item carries beyond a price: its choices, its hours, that it is a combo. */
+function summary(item: Item): string[] {
+  const out: string[] = [];
+  const mods = Object.entries(item.attrs).filter(([k, v]) => isMod(k) && typeof v === "number");
+  if (mods.length) out.push(`${mods.length} price ${mods.length === 1 ? "choice" : "choices"}`);
+  if (item.attrs.menu_from && item.attrs.menu_to) out.push(`${item.attrs.menu_from} to ${item.attrs.menu_to}${item.attrs.menu_days ? `, ${item.attrs.menu_days}` : ""}`);
+  else if (item.attrs.menu_days) out.push(String(item.attrs.menu_days));
+  if (item.attrs.includes) out.push(`combo of ${String(item.attrs.includes).split(",").length}`);
+  return out;
 }
 
 export default function CatalogEditor({ pack, items, edited, kinds }: { pack: string; items: Item[]; edited: boolean; kinds: string[] }) {
@@ -71,6 +108,17 @@ export default function CatalogEditor({ pack, items, edited, kinds }: { pack: st
     const attrs: Record<string, Attr> = { kind: draft.kind };
     if (draft.kind !== "addon") attrs.stock = draft.stock;
     for (const { key, value } of draft.extra) if (key.trim() && value.trim() !== "") attrs[key.trim()] = toValue(value);
+    for (const m of draft.mods) {
+      const g = word(m.group);
+      const o = optionWord(m.option);
+      if (g && o && m.delta.trim() !== "" && !Number.isNaN(Number(m.delta))) attrs[`mod_${g}_${o}`] = Math.round(Number(m.delta));
+    }
+    if (draft.from && draft.to) {
+      attrs.menu_from = draft.from;
+      attrs.menu_to = draft.to;
+    }
+    if (draft.days) attrs.menu_days = draft.days;
+    if (draft.includes.length) attrs.includes = draft.includes.join(",");
     const id = draft.isNew ? slug(draft.label) : draft.id;
     void call("POST", { pack, item: { id, label: draft.label.trim(), price: Math.round(Number(draft.price)), attrs } }, draft.isNew ? "Added. The next customer can see it." : "Saved. The next customer sees the change.");
   };
@@ -82,15 +130,15 @@ export default function CatalogEditor({ pack, items, edited, kinds }: { pack: st
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-[#5B6270]">
-          {items.length} items. {edited ? "You have changed this list; the shipped demo list is kept aside." : "This is the shipped demo list. Your changes are saved separately."}
+          {items.length} items. {edited ? "You have changed this list; the standard menu is kept aside." : "This is the standard menu. Your changes are saved separately."}
         </p>
         <div className="flex gap-2">
           <button type="button" disabled={busy} onClick={() => setDraft(draftOf(null, kinds[0] ?? "fare"))} className="h-11 rounded-xl bg-[#111111] px-5 text-[15px] font-semibold text-white disabled:opacity-40">
             Add an item
           </button>
           {edited && (
-            <button type="button" disabled={busy} onClick={() => void call("POST", { pack, reset: true }, "Back to the shipped demo list.")} className="h-11 rounded-xl border-[1.5px] border-[#111111] px-4 text-[15px] font-semibold disabled:opacity-40">
-              Back to the demo list
+            <button type="button" disabled={busy} onClick={() => void call("POST", { pack, reset: true }, "Back to the standard menu.")} className="h-11 rounded-xl border-[1.5px] border-[#111111] px-4 text-[15px] font-semibold disabled:opacity-40">
+              Back to the standard menu
             </button>
           )}
         </div>
@@ -131,6 +179,56 @@ export default function CatalogEditor({ pack, items, edited, kinds }: { pack: st
               </label>
             )}
           </div>
+
+          {draft.kind !== "addon" && (
+            <fieldset className="mt-4">
+              <legend className={label}>Choices that change the price</legend>
+              <p className={`${hint} mb-2`}>For example a size: group "size", choice "large", plus ₹30. A customer who says "large" pays the base price plus that. A choice at no charge needs no row.</p>
+              {draft.mods.map((m, i) => (
+                <div key={i} className="mb-2 flex flex-wrap gap-2">
+                  <input aria-label="Group" placeholder="size" value={m.group} onChange={(e) => setDraft({ ...draft, mods: draft.mods.map((r, j) => (j === i ? { ...r, group: e.target.value } : r)) })} className={`${field} w-32`} />
+                  <input aria-label="Choice" placeholder="large" value={m.option} onChange={(e) => setDraft({ ...draft, mods: draft.mods.map((r, j) => (j === i ? { ...r, option: e.target.value } : r)) })} className={`${field} w-36`} />
+                  <input aria-label="Price change in rupees" inputMode="numeric" placeholder="+30 or -20" value={m.delta} onChange={(e) => setDraft({ ...draft, mods: draft.mods.map((r, j) => (j === i ? { ...r, delta: e.target.value } : r)) })} className={`${field} w-32`} />
+                  <button type="button" onClick={() => setDraft({ ...draft, mods: draft.mods.filter((_, j) => j !== i) })} className="h-11 rounded-xl px-3 text-[15px] font-semibold underline">Remove</button>
+                </div>
+              ))}
+              <button type="button" onClick={() => setDraft({ ...draft, mods: [...draft.mods, { group: "", option: "", delta: "" }] })} className="text-[15px] font-semibold underline">Add a choice</button>
+            </fieldset>
+          )}
+
+          {draft.kind !== "addon" && (
+            <fieldset className="mt-4">
+              <legend className={label}>When it is served</legend>
+              <div className="flex flex-wrap items-center gap-2 text-[15px]">
+                <input aria-label="Served from" type="time" value={draft.from} onChange={(e) => setDraft({ ...draft, from: e.target.value })} className={`${field} w-32`} />
+                <span>to</span>
+                <input aria-label="Served until" type="time" value={draft.to} onChange={(e) => setDraft({ ...draft, to: e.target.value })} className={`${field} w-32`} />
+                <select aria-label="Days" value={DAYS.some((d) => d.value === draft.days) ? draft.days : "custom"} onChange={(e) => setDraft({ ...draft, days: e.target.value === "custom" ? "mon,tue,wed,thu,fri,sat" : e.target.value })} className={`${field} w-64`}>
+                  {DAYS.map((d) => <option key={d.value} value={d.value}>{d.label}</option>)}
+                  {!DAYS.some((d) => d.value === draft.days) && <option value="custom">{draft.days}</option>}
+                </select>
+                {(draft.from || draft.to || draft.days) && (
+                  <button type="button" onClick={() => setDraft({ ...draft, from: "", to: "", days: "" })} className="font-semibold underline">Always</button>
+                )}
+              </div>
+              <p className={hint}>Leave empty to serve it all day. Outside these hours the kiosk never offers it. Give both times, or neither.</p>
+            </fieldset>
+          )}
+
+          {draft.kind !== "addon" && items.filter((i) => i.id !== draft.id && i.attrs.kind !== "addon" && !i.attrs.includes).length > 1 && (
+            <fieldset className="mt-4">
+              <legend className={label}>A combo of other items</legend>
+              <p className={`${hint} mb-2`}>Tick the items this combo is made of. It is sold at the price above, and is not offered while any of them is out of stock or not being served.</p>
+              <div className="flex max-h-40 flex-wrap gap-x-5 gap-y-1 overflow-y-auto text-[15px]">
+                {items.filter((i) => i.id !== draft.id && i.attrs.kind !== "addon" && !i.attrs.includes).map((i) => (
+                  <label key={i.id} className="flex items-center gap-1.5">
+                    <input type="checkbox" checked={draft.includes.includes(i.id)} onChange={(e) => setDraft({ ...draft, includes: e.target.checked ? [...draft.includes, i.id] : draft.includes.filter((x) => x !== i.id) })} className="h-4 w-4" />
+                    {i.label}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          )}
 
           <fieldset className="mt-4">
             <legend className={label}>Details shown in comparisons</legend>
@@ -173,7 +271,10 @@ export default function CatalogEditor({ pack, items, edited, kinds }: { pack: st
                   <td className="border-b border-[#E4E6EB] px-4 py-3 tabular-nums">{inr(item.price)}</td>
                   <td className="border-b border-[#E4E6EB] px-4 py-3 text-sm text-[#5B6270]">
                     <span className="mr-2 rounded-md bg-[#F4F5F7] px-2 py-0.5 font-semibold text-[#111111]">{addon ? "add-on" : String(item.attrs.kind ?? "")}</span>
-                    {Object.entries(item.attrs).filter(([k]) => !HIDDEN.has(k)).map(([k, v]) => `${k}: ${v}`).join(" · ")}
+                    {Object.entries(item.attrs).filter(([k]) => shown(k)).map(([k, v]) => `${k}: ${v}`).join(" · ")}
+                    {summary(item).map((t) => (
+                      <span key={t} className="ml-2 inline-block rounded-md border border-[#D5D8DE] px-2 py-0.5 text-[#111111]">{t}</span>
+                    ))}
                   </td>
                   <td className="border-b border-[#E4E6EB] px-4 py-3">
                     {addon ? (
