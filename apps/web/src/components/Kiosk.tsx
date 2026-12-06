@@ -719,8 +719,14 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
             )}
           </aside>
           <main className="flex min-h-0 flex-1 flex-col overflow-y-auto px-10 py-6 landscape:pl-4 portrait:px-14 portrait:py-8">
-            {v.route && !staff && <RouteCardView route={v.route} />}
-            {screen}
+            {/* keyed by what is on screen, so a change the assistant makes (new tickets, a route, the confirmation) eases in */}
+            <div
+              key={`${staff ? "staff" : state}|${v.options?.map((o) => o.id).join(",") ?? ""}|${v.cards.map((c) => c.id).join(",")}|${v.route ? v.route.to : ""}`}
+              className="screen-in flex flex-1 flex-col"
+            >
+              {v.route && !staff && <RouteCardView route={v.route} />}
+              {screen}
+            </div>
           </main>
         </div>
 

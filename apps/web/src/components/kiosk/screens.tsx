@@ -157,6 +157,38 @@ export function SuggestionCards({ samples, label, onSay }: { samples: string[]; 
   );
 }
 
+/** A small picture for what the detail is about, so the row reads at a glance. */
+function ChipIcon({ slot }: { slot: string }) {
+  const common = { width: 20, height: 20, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true } as const;
+  if (slot === "destination")
+    return (
+      <svg {...common}>
+        <path d="M12 21s7-6.2 7-11a7 7 0 1 0-14 0c0 4.8 7 11 7 11z" />
+        <circle cx="12" cy="10" r="2.5" />
+      </svg>
+    );
+  if (slot === "passengers")
+    return (
+      <svg {...common}>
+        <circle cx="9" cy="8" r="3.2" />
+        <path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6" />
+        <path d="M16 5.2a3.2 3.2 0 0 1 0 5.6M18 14.4c1.8.8 3 2.6 3 5.6" />
+      </svg>
+    );
+  if (slot === "date_time")
+    return (
+      <svg {...common}>
+        <circle cx="12" cy="12" r="8.5" />
+        <path d="M12 7.5V12l3 2" />
+      </svg>
+    );
+  return (
+    <svg {...common}>
+      <circle cx="12" cy="12" r="3" />
+    </svg>
+  );
+}
+
 export function Chips({ view, t, onTap }: { view: ViewModel; t: Strings; onTap: Tap }) {
   if (!view.chips.length) return null;
   return (
@@ -167,11 +199,16 @@ export function Chips({ view, t, onTap }: { view: ViewModel; t: Strings; onTap: 
           <button
             key={c.slot}
             onClick={() => onTap("chip", c.slot)}
-            className="flex h-12 items-center gap-2.5 rounded-xl border-[1.5px] border-gray-300 bg-white px-4 text-[17px] portrait:h-16 portrait:text-xl"
+            className="group flex min-h-[60px] items-center gap-3 rounded-2xl bg-white py-2 pl-3 pr-4 text-left shadow-[0_1px_2px_rgba(15,23,42,0.06)] ring-1 ring-slate-900/10 transition hover:ring-blue-300 active:scale-[0.98] portrait:min-h-[84px] portrait:gap-4 portrait:pl-4"
           >
-            <span className="text-gray-500">{c.label}</span>
-            <strong className="font-semibold">{c.value}</strong>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#6B7280" strokeWidth="2" aria-hidden="true">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-blue-50 text-blue-600 portrait:h-14 portrait:w-14 [&>svg]:portrait:h-7 [&>svg]:portrait:w-7">
+              <ChipIcon slot={c.slot} />
+            </span>
+            <span className="flex flex-col leading-tight">
+              <span className="text-[13px] font-medium text-slate-500 portrait:text-lg">{c.label}</span>
+              <strong className="text-xl font-semibold text-slate-900 portrait:text-3xl">{c.value}</strong>
+            </span>
+            <svg className="ml-1 text-slate-300 transition group-hover:text-blue-500" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
               <path d="M4 20h4L19 9l-4-4L4 16z" />
             </svg>
           </button>
@@ -205,30 +242,63 @@ export function RouteCardView({ route }: { route: NonNullable<ViewModel["route"]
   );
 }
 
+/** More cards than this are shown as a grid of small tiles (the station list), fewer as big choice cards (the tickets). */
+const MANY = 6;
+
 export function BrowseScreen({ view, t, onTap }: { view: ViewModel; t: Strings; onTap: Tap }) {
   return (
     <div className="flex flex-col gap-6">
       <Chips view={view} t={t} onTap={onTap} />
-      {view.cards.length > 0 && (
-        <div className="flex flex-col gap-3">
-          {view.cards.map((c, i) => (
+      {view.cards.length > MANY && (
+        // A long list (all the stations): compact tiles, many at once, instead of one tall row each.
+        <div className="grid grid-cols-2 gap-3 landscape:xl:grid-cols-3 portrait:grid-cols-3">
+          {view.cards.map((c) => (
             <button
               key={c.id}
               onClick={() => onTap("option", c.id)}
-              className={`flex min-h-[112px] items-center justify-between rounded-3xl bg-white px-7 py-4 text-left shadow-[0_1px_2px_rgba(15,23,42,0.06),0_10px_28px_-14px_rgba(15,23,42,0.22)] transition hover:-translate-y-0.5 portrait:min-h-[132px] portrait:px-9 ${
+              className="flex min-h-[76px] flex-col justify-center gap-0.5 rounded-2xl bg-white px-4 py-3 text-left shadow-[0_1px_2px_rgba(15,23,42,0.06)] ring-1 ring-slate-900/10 transition hover:-translate-y-0.5 hover:ring-blue-400 active:translate-y-0 portrait:min-h-[104px] portrait:px-5"
+            >
+              <span className="text-lg font-semibold leading-snug portrait:text-2xl">{c.title}</span>
+              {c.price !== undefined && <span className="text-[15px] font-medium text-slate-500 portrait:text-xl">{inr(c.price)}</span>}
+            </button>
+          ))}
+        </div>
+      )}
+      {view.cards.length > 0 && view.cards.length <= MANY && (
+        <div className="flex flex-col gap-4" role="list">
+          {view.cards.map((c, i) => (
+            <button
+              key={c.id}
+              role="listitem"
+              onClick={() => onTap("option", c.id)}
+              className={`group flex min-h-[116px] items-center gap-5 rounded-3xl bg-white px-6 py-4 text-left shadow-[0_1px_2px_rgba(15,23,42,0.06),0_10px_28px_-14px_rgba(15,23,42,0.22)] transition hover:-translate-y-0.5 hover:ring-blue-500 active:translate-y-0 portrait:min-h-[148px] portrait:gap-7 portrait:px-9 ${
                 i === 0 ? "ring-2 ring-blue-600" : "ring-1 ring-slate-900/10"
               }`}
             >
-              <span className="flex flex-col gap-1">
+              <span
+                aria-hidden="true"
+                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-2 transition portrait:h-14 portrait:w-14 ${
+                  i === 0 ? "border-blue-600 bg-blue-600 text-white" : "border-slate-300 text-transparent group-hover:border-blue-500 group-hover:text-blue-500"
+                }`}
+              >
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M5 12.5l4.5 4.5L19 7.5" />
+                </svg>
+              </span>
+              <span className="flex min-w-0 flex-1 flex-col gap-1">
                 {c.badges?.[0] && (
-                  <span className={`text-[13px] font-semibold uppercase tracking-wider ${i === 0 ? "text-blue-600" : "text-gray-500"}`}>
+                  <span
+                    className={`w-fit rounded-full px-2.5 py-0.5 text-[12px] font-semibold uppercase tracking-wider portrait:text-base ${
+                      i === 0 ? "bg-blue-50 text-blue-700" : "bg-slate-100 text-slate-600"
+                    }`}
+                  >
                     {c.badges[0]}
                   </span>
                 )}
-                <span className="text-2xl font-semibold portrait:text-3xl">{c.title}</span>
-                {c.subtitle && <span className="text-[15px] text-gray-500 portrait:text-lg">{c.subtitle}</span>}
+                <span className="text-2xl font-semibold leading-snug portrait:text-4xl">{c.title}</span>
+                {c.subtitle && <span className="text-[16px] leading-snug text-slate-500 portrait:text-2xl">{c.subtitle}</span>}
               </span>
-              {c.price !== undefined && <span className="text-3xl font-bold portrait:text-5xl">{inr(c.price)}</span>}
+              {c.price !== undefined && <span className="shrink-0 text-4xl font-bold tracking-tight portrait:text-6xl">{inr(c.price)}</span>}
             </button>
           ))}
         </div>

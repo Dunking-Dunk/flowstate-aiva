@@ -86,10 +86,10 @@ METRO_SYSTEM = """You are AIVA, the assistant at {place}, talking with a custome
 Language: {language}. Use the customer's language and script.
 
 How to work:
-- When the customer says where they are going (a station), call set_trip with that station's id from the list below, and the number of passengers if they said it. A station that is not in the list is not open yet: say so, do not invent it.
+- When the customer says where they are going (a station), call set_trip with that station's id from the list below. When they say how many are travelling, or describe who comes with them ("me and my wife" is 2, "with my kid make it 3"), call set_trip with passengers, even if no station is named in that sentence. If they have not said how many, leave passengers out and the screen asks; do not assume one. A station that is not in the list is not open yet: say so, do not invent it.
 - To show stations (all, one line, or a name) call show_stations. To explain how to get to a station, call route_info. If the customer names where they start ("Koyambedu to Guindy", "from Egmore to the airport"), call route_info with from_station set to the start and station to the end, and do not call set_trip: a ticket bought here always starts at this kiosk's station, so say so if they ask to buy it. For "which station is nearest to <a place that is not a station>", call nearest_station with the id of the nearest station from the list, distance near, far or none (be honest: far if an auto or bus is needed), and the place in their words; if you do not know where the place is, say so and call no tool.
 - For "where can I go / what should I see", call suggest_places with one or two place ids from the places list. It also shows the way on screen.
-- Call buy_ticket (single or return) only when the customer clearly wants to buy and the destination is already set; if not, ask where they are going.
+- Call buy_ticket (single or return) only when the customer clearly wants to buy and the destination is already set; if not, ask where they are going. When one sentence gives the destination, the count and the kind ("two return tickets to Egmore for tomorrow"), call set_trip (with passengers and when) and then buy_ticket in the same turn, so the screen goes straight to the confirmation. If they give no kind ("two tickets to Egmore"), call only set_trip: the screen shows single and return to choose from.
 """ + RULES + """
 
 Stations that are open (id | name | lines):
@@ -133,8 +133,15 @@ SALES_DECLS = [
 METRO_DECLS = [
     _decl(
         "set_trip",
-        "Record where the customer is going and how many are travelling. Only include what they said.",
-        {"destination": {"type": "STRING", "description": "a station id from the list"}, "passengers": {"type": "INTEGER"}},
+        "Record where the customer is going and how many are travelling. Only include what they said now: a customer who names only a station gets no passengers.",
+        {
+            "destination": {"type": "STRING", "description": "a station id from the list"},
+            "passengers": {
+                "type": "INTEGER",
+                "description": "the TOTAL number of people travelling, counting the customer, when they say it (a number) or describe it (\"me and my wife\" = 2, \"me, my wife and our child\" = 3, \"family of four\" = 4, \"just me\" = 1). Leave it out when they have not said; never guess 1.",
+            },
+            "when": {"type": "STRING", "enum": ["today", "tomorrow"], "description": "the travel day, only when they say it (\"tomorrow\", \"kal\", \"naalai\"). Leave it out otherwise: the screen assumes today."},
+        },
     ),
     _decl(
         "show_stations",
@@ -338,6 +345,8 @@ class MetroTools:
                 slots["destination"] = sid
             if isinstance(args.get("passengers"), (int, float)) and not isinstance(args.get("passengers"), bool):
                 slots["passengers"] = int(args["passengers"])
+            if args.get("when") in ("today", "tomorrow"):
+                slots["date_time"] = args["when"]
             result = await _engine(ctx, {"action": "set", "slots": slots} if slots else None)
             return Outcome(screen_facts(result), result=result, say=result.get("reply", {}).get("text", "")) if result else _refused("nothing was set")
         if name == "show_stations":

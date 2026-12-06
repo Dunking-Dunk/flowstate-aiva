@@ -126,12 +126,16 @@ describe("Chennai Metro pack: real stations, official fares", () => {
     expect(closed.view.chips).toHaveLength(0);
     const set = await post({ sessionId: "st2", ui: { action: "set", slots: { destination: "egmore", passengers: 2 } } });
     expect(set.view.chips.some((c) => c.slot === "destination")).toBe(true);
-    expect(set.view.options?.map((o) => o.id)).toContain("yes"); // the number of passengers is critical: asked back, as when heard by voice
-    const yes = await post({ sessionId: "st2", source: "tap", tap: { kind: "option", value: "yes" } });
-    expect(yes.view.chips.map((c) => c.slot).sort()).toEqual(["date_time", "destination", "passengers"]); // the date has its default
+    // "me and my wife" understood as 2 is taken as said: no "Is that right?" and the tickets are shown at once
+    expect(set.view.options?.map((o) => o.id) ?? []).not.toContain("yes");
+    expect(set.view.chips.map((c) => c.slot).sort()).toEqual(["date_time", "destination", "passengers"]); // the date has its default
+    expect(set.view.cards.map((c) => c.id)).toContain("return");
     const bought = await post({ sessionId: "st2", ui: { action: "add", id: "return" } });
     expect(bought.view.cart.map((l) => l.id)).toEqual(["return"]);
     expect(bought.view.total).toBe(fare("central", "egmore") * 2 * 2); // a return for two
+    const kid = await post({ sessionId: "st2", ui: { action: "set", slots: { passengers: 3 } } }); // "with my kid make it 3"
+    expect(kid.view.chips.find((c) => c.slot === "passengers")?.value).toMatch(/3/);
+    expect(kid.view.options?.map((o) => o.id) ?? []).not.toContain("yes");
     const stationAsTicket = await post({ sessionId: "st3", ui: { action: "add", id: "to-guindy" } });
     expect(stationAsTicket.view.chips.some((c) => c.slot === "destination")).toBe(true);
   });

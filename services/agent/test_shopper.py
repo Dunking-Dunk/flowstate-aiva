@@ -275,6 +275,21 @@ def test_by_default_the_store_line_is_spoken_after_one_model_call():
         os.environ["AIVA_REPLY_WORDING"] = "model"
 
 
+def test_the_model_is_told_to_count_the_people_a_customer_describes_and_never_to_assume_one():
+    decl = next(d for d in shopper.METRO_DECLS if d["name"] == "set_trip")
+    said = decl["parameters"]["properties"]["passengers"]["description"]
+    assert "me and my wife" in said and "never guess 1" in said and "TOTAL" in said
+    assert "do not assume one" in shopper.METRO_SYSTEM and "me and my wife" in shopper.METRO_SYSTEM
+
+
+def test_a_travel_day_the_customer_says_is_set_and_anything_else_is_ignored():
+    tomorrow = _Model([[{"functionCall": {"name": "set_trip", "args": {"destination": "Egmore", "passengers": 2, "when": "tomorrow"}}}], [{"text": "Noted."}]])
+    assert _metro_go(tomorrow, "two to egmore tomorrow")[1].sent == [{"source": "typed", "ui": {"action": "set", "slots": {"destination": "egmore", "passengers": 2, "date_time": "tomorrow"}}}]
+    odd = _Model([[{"functionCall": {"name": "set_trip", "args": {"destination": "Egmore", "when": "next year"}}}], [{"text": "Noted."}]])
+    assert _metro_go(odd, "egmore")[1].sent == [{"source": "typed", "ui": {"action": "set", "slots": {"destination": "egmore"}}}]
+    assert "same turn" in shopper.METRO_SYSTEM  # a sentence with destination, count and kind goes straight to the confirmation
+
+
 def test_a_station_that_is_not_open_yet_is_said_so_and_sent_nowhere():
     model = _Model([[{"functionCall": {"name": "set_trip", "args": {"destination": "Lighthouse"}}}], [{"text": "Lighthouse is not open yet. Where else would you like to go?"}]])
     led, brain = _metro_go(model, "two tickets to Lighthouse")
