@@ -14,6 +14,7 @@ import { createRegistry } from "./builtins";
 import { loadConfig, type AppConfig } from "./config";
 import { bus } from "./events";
 import { MemorySessionStore } from "./sessionStore";
+import { ShopMismatch, ShopUnavailable, configFor, identityFor, shopKey, type Identity } from "./shops";
 import type { FlowState, TurnInput, TurnResult } from "./types";
 
 /**
@@ -63,7 +64,8 @@ export function getPlatform(): Platform {
  * memory, so the turn makes no query). If the database has none, or is down, the files answer: a store never loses its catalog to a database problem.
  */
 async function catalogFor(pack: string, shopId?: string) {
-  if (process.env.CATALOG_SOURCE?.trim().toLowerCase() === "postgres") {
+  // A shop other than the single-shop install has its catalog in the database (a copy of the template's at first); the files are its safety net when the database is down.
+  if (shopId || process.env.CATALOG_SOURCE?.trim().toLowerCase() === "postgres") {
     const fromDb = await postgresCatalog(pack, shopId);
     if (fromDb) return fromDb;
   }
@@ -101,15 +103,23 @@ function inOrder<T>(sessionId: string, work: () => Promise<T>): Promise<T> {
 }
 
 /** One customer turn: run the brain with the real ports, then publish what happened. */
-export function runTurn(input: TurnInput): Promise<TurnResult> {
+export function runTurn(input: TurnInput, resolved?: Identity): Promise<TurnResult> {
   return inOrder(input.sessionId, async () => {
-    const config = checkConfig();
+    let identity = resolved;
+    if (!identity) {
+      const r = await identityFor(input.shopId, input.kioskId); // the voice agent names its shop in the body; a browser's identity came from its cookie
+      if (!r.ok) throw new ShopUnavailable(r.error);
+      identity = r.identity;
+    }
+    const config = configFor(identity, () => checkConfig());
     const { sessions, payment, notify, llm } = getPlatform();
-    // A running session keeps its pack and its shop; a new config applies from the next customer. A new session starts in the shop the server named (if any).
+    // A running session keeps its pack and its shop, and no other shop may take part in it. A new config applies from the next customer.
     const known = await sessions.get(input.sessionId);
     const running = known && known.state !== "END" ? known : null;
-    const pack = known?.pack ?? config.activePack;
-    const shop = { shopId: running?.shopId ?? input.shopId, kioskId: running?.kioskId ?? input.kioskId };
+    if (running && shopKey(running) !== shopKey(identity)) throw new ShopMismatch();
+    const pack = (known && shopKey(known) === shopKey(identity) ? known.pack : undefined) ?? config.activePack;
+    const shop = { shopId: identity.shopId, kioskId: identity.kioskId };
+    input = { ...input, shopId: shop.shopId, kioskId: shop.kioskId };
     const engine = createEngine({
       ports: { catalog: await catalogFor(pack, shop.shopId), payment, notify, sessions },
       defaultPack: pack,

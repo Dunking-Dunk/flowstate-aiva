@@ -53,3 +53,26 @@ export function getShop(db: Db, id: string): Promise<ShopRow | null>;
 export function listShops(db: Db): Promise<ShopRow[]>;
 export function setShopStatus(db: Db, id: string, status: "active" | "suspended"): Promise<void>;
 export type { CatalogItem };
+
+export interface KioskRow {
+  id: string;
+  shopId: string;
+  name: string;
+  pack: string;
+  settings: Record<string, unknown>;
+  paired: boolean;
+  pairedAt: Date | null;
+  lastSeenAt: Date | null;
+  /** A pairing code has been made and has not expired or been used. */
+  pairingOpen: boolean;
+}
+export function createKiosk(db: Db, kiosk: { id: string; shopId: string; name: string; pack: string }): Promise<{ kiosk: KioskRow; code: string; expiresAt: Date }>;
+export function repairKiosk(db: Db, kioskId: string): Promise<{ code: string; expiresAt: Date }>;
+export function pairKiosk(db: Db, code: string): Promise<{ token: string; kioskId: string; shopId: string } | null>;
+export function kioskByToken(db: Db, token: string): Promise<{ kiosk: KioskRow; shop: ShopRow } | null>;
+export function getKiosk(db: Db, id: string): Promise<KioskRow | null>;
+export function listKiosks(db: Db, shopId?: string): Promise<KioskRow[]>;
+export function touchKiosk(db: Db, id: string): Promise<void>;
+export function deleteKiosk(db: Db, id: string): Promise<void>;
+export function setShopSettings(db: Db, id: string, settings: Record<string, unknown>): Promise<void>;
+export function setKioskSettings(db: Db, id: string, settings: Record<string, unknown>): Promise<void>;

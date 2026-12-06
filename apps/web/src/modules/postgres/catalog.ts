@@ -1,7 +1,7 @@
 import { sharedMap } from "@/core/shared";
 import type { CatalogPort } from "@/core/ports";
 import { FileCatalog } from "@/modules/catalog/catalog";
-import { CatalogFileSchema } from "@/modules/catalog/schema";
+import { CatalogFileSchema, type CatalogFile } from "@/modules/catalog/schema";
 import { z } from "zod";
 import { DEFAULT_SHOP, catalogVersion, loadCatalogFile } from "./data.mjs";
 import { getPool, guarded, readOrNull } from "./pool";
@@ -72,4 +72,13 @@ export async function postgresCatalog(pack: string, shop?: string): Promise<Cata
 /** After this copy changed the catalog: the next turn reads it again. */
 export function forgetCatalog(pack: string, shop?: string): void {
   cache().delete(keyOf(pack, shop));
+}
+
+/** The shop's catalog for a pack as plain items (for the voice agent's role and word list), or null when the database has none, is down or is slow: then use the file. */
+export async function shopCatalogItems(pack: string, shop: string): Promise<CatalogFile["items"] | null> {
+  const pool = getPool();
+  if (!pool) return null;
+  const file = await readOrNull(() => loadCatalogFile(pool, pack, shop), "read catalog");
+  const parsed = file ? CatalogFileSchema.safeParse(file) : null;
+  return parsed?.success ? parsed.data.items : null;
 }

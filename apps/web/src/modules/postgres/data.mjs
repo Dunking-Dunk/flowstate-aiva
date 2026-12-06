@@ -1,5 +1,6 @@
 // Every SQL statement the app and the `db` script use, in one plain JavaScript file so both can import it (the script runs without a build step).
 // `db` is a pg Pool or Client. Nothing here is called on a customer's turn except through the adapters, which write behind and never wait.
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -280,4 +281,113 @@ export async function setShopStatus(db, id, status) {
   if (status !== "active" && status !== "suspended") throw new Error(`Unknown status "${status}".`);
   const r = await db.query("update shops set status = $2 where id = $1", [id, status]);
   if (!r.rowCount) throw new Error(`There is no shop "${id}".`);
+}
+
+// --- kiosks ----------------------------------------------------------------------------------------------------------------------------------
+
+const sha256 = (s) => crypto.createHash("sha256").update(s).digest("hex");
+const PAIRING_MS = 10 * 60 * 1000;
+const kioskRow = (r) => ({
+  id: r.id, shopId: r.shop_id, name: r.name, pack: r.pack, settings: r.settings, paired: r.paired_at !== null, pairedAt: r.paired_at, lastSeenAt: r.last_seen_at,
+  pairingOpen: r.pair_code_hash !== null && r.pair_expires_at !== null && new Date(r.pair_expires_at) > new Date(),
+});
+
+/** Eight digits, from a secure source. The code is single use and lives ten minutes. */
+const newCode = () => String(crypto.randomInt(0, 100_000_000)).padStart(8, "0");
+
+/** Opens (or reopens) pairing: a new code, and any device paired before is signed out. Returns the code once; only its hash is kept. */
+async function openPairing(db, kioskId) {
+  for (let tries = 0; tries < 5; tries++) {
+    const code = newCode();
+    try {
+      const r = await db.query(
+        "update kiosks set pair_code_hash = $2, pair_expires_at = now() + ($3 || ' milliseconds')::interval, token_hash = null, paired_at = null where id = $1",
+        [kioskId, sha256(code), String(PAIRING_MS)],
+      );
+      if (!r.rowCount) throw new Error(`There is no kiosk "${kioskId}".`);
+      return { code, expiresAt: new Date(Date.now() + PAIRING_MS) };
+    } catch (err) {
+      if (err.code !== "23505") throw err; // the same code is already open for another kiosk: draw another
+    }
+  }
+  throw new Error("Could not make a pairing code, try again.");
+}
+
+/** A new counter in a shop. It is not paired yet: the code returned is what the device enters. */
+export async function createKiosk(db, { id, shopId, name, pack }) {
+  if (!SHOP_ID.test(id ?? "")) throw new Error(`"${id}" is not a kiosk id: use lowercase words joined by '-'.`);
+  if (!name?.trim()) throw new Error("A kiosk needs a name.");
+  if (!pack) throw new Error("A kiosk needs a pack.");
+  try {
+    await db.query("insert into kiosks (id, shop_id, name, pack) values ($1, $2, $3, $4)", [id, shopId, name.trim(), pack]);
+  } catch (err) {
+    if (err.code === "23505") throw new Error(`There is already a kiosk "${id}".`);
+    if (err.code === "23503") throw new Error(`There is no shop "${shopId}".`);
+    throw err;
+  }
+  const pairing = await openPairing(db, id);
+  return { kiosk: await getKiosk(db, id), ...pairing }; // read after the code is made, so the record says pairing is open
+}
+
+/** Signs the device out and makes a new code for the next one. */
+export const repairKiosk = openPairing;
+
+/** A device enters its code: if it is right, still open and unused, the kiosk is paired and the device gets its token (shown once; only its hash is kept). */
+export async function pairKiosk(db, code) {
+  if (!/^\d{8}$/.test(String(code ?? "").replace(/\s/g, ""))) return null;
+  const token = crypto.randomBytes(32).toString("base64url");
+  const r = await db.query(
+    `update kiosks set pair_code_hash = null, pair_expires_at = null, token_hash = $2, paired_at = now()
+     where pair_code_hash = $1 and pair_expires_at > now() returning id, shop_id`,
+    [sha256(String(code).replace(/\s/g, "")), sha256(token)],
+  );
+  return r.rows[0] ? { token, kioskId: r.rows[0].id, shopId: r.rows[0].shop_id } : null;
+}
+
+/** The kiosk and its shop for a device token, or null (unknown, or signed out). */
+export async function kioskByToken(db, token) {
+  const r = (
+    await db.query(
+      `select k.*, s.name as shop_name, s.vertical, s.status as shop_status, s.languages, s.timezone, s.currency, s.settings as shop_settings, s.template_version
+       from kiosks k join shops s on s.id = k.shop_id where k.token_hash = $1`,
+      [sha256(String(token ?? ""))],
+    )
+  ).rows[0];
+  if (!r) return null;
+  return {
+    kiosk: kioskRow(r),
+    shop: { id: r.shop_id, name: r.shop_name, vertical: r.vertical, status: r.shop_status, languages: r.languages, timezone: r.timezone, currency: r.currency, settings: r.shop_settings, templateVersion: r.template_version },
+  };
+}
+
+export async function getKiosk(db, id) {
+  const r = (await db.query("select * from kiosks where id = $1", [id])).rows[0];
+  return r ? kioskRow(r) : null;
+}
+
+export async function listKiosks(db, shopId) {
+  const r = shopId ? await db.query("select * from kiosks where shop_id = $1 order by created_at, id", [shopId]) : await db.query("select * from kiosks order by shop_id, created_at, id");
+  return r.rows.map(kioskRow);
+}
+
+/** Remembers that a kiosk is alive. Called in the background, and not more than once a minute per kiosk by the caller. */
+export async function touchKiosk(db, id) {
+  await db.query("update kiosks set last_seen_at = now() where id = $1", [id]);
+}
+
+/** Signs the device out for good and removes the kiosk. Its history stays (records keep the kiosk id as text). */
+export async function deleteKiosk(db, id) {
+  const r = await db.query("delete from kiosks where id = $1", [id]);
+  if (!r.rowCount) throw new Error(`There is no kiosk "${id}".`);
+}
+
+/** Replaces a shop's own settings (the caller has already checked and merged them). */
+export async function setShopSettings(db, id, settings) {
+  const r = await db.query("update shops set settings = $2::jsonb where id = $1", [id, JSON.stringify(settings ?? {})]);
+  if (!r.rowCount) throw new Error(`There is no shop "${id}".`);
+}
+
+export async function setKioskSettings(db, id, settings) {
+  const r = await db.query("update kiosks set settings = $2::jsonb where id = $1", [id, JSON.stringify(settings ?? {})]);
+  if (!r.rowCount) throw new Error(`There is no kiosk "${id}".`);
 }

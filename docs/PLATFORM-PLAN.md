@@ -10,11 +10,24 @@ Round 3 finale (13 December), and it says what is in the demo slice and what wai
 |---|---|
 | A. Shops, kiosks, users, `shop_id` on every record, per-shop catalog in Postgres | **Done** on branch `feat/shops-foundation`: migration `0002`, data layer, mirror, per-shop catalog cache, tests against real Postgres, applied to the local database with all 1,579 older rows kept in `demo`. A request cannot choose its shop (tested). |
 | B. Verticals as data | **Half done**: the seven fixed lists are gone, the list is read from `packs/vertical/`. Still to do: capabilities (modifiers, availability, schedules, inventory sources) and the cafe and cinema templates. |
-| C. Layered config, kiosk pairing, per-shop files | Not started (next) |
+| C. Layered config, kiosk pairing, per-shop catalog | **Done** on branch `feat/shops-foundation` (see below). Still to do from C: per-shop lists of names (stations, sizes: `slots.json` is still per vertical, not per shop) and per-shop admin pages. |
 | D. Accounts and roles | Not started (the tables exist) |
 | E to I | Not started |
 
 Decisions 1 to 7 in section 6 were approved on 7 December 2026.
+
+**What workstream C does now** (migration `0003`, `core/shops.ts`, `core/shopSettings.ts`, tests in `tests/shops.test.ts`):
+
+- **Pairing:** `POST /api/admin/kiosks` makes a counter and returns an **eight-digit** code (the plan said six: eight is harder to guess), single use, ten minutes. The device opens `/pair`, enters it, and gets an HttpOnly cookie `aiva_kiosk`; only hashes of the code and the token are stored. `PATCH /api/admin/kiosks/<id>` with `{ "repair": true }` signs the device out and makes a new code. Guessing is limited to ten tries a minute per client.
+- **Who is asking:** a cookie finds the kiosk and its shop (cached, so a turn makes no query; a change reaches the next customer within `KIOSK_CACHE_MS`, 30 s by default, at once in the process that made it). No cookie is the single-shop install, unless `KIOSK_PAIRING=required`. A forged or signed-out cookie is 401, a suspended shop 403. With the database down and nothing remembered, a paired kiosk gets 503 rather than another shop's data.
+- **The voice agent** proves itself with the LiveKit secret on `/api/turn` and `/api/agent/*` and is told the shop in the room's metadata (written only by our server). A browser cannot name its shop: the field is dropped.
+- **Conversations belong to a shop:** another shop's counter, or an unpaired one, taking part in a running conversation gets 403 `wrong_shop`.
+- **Config layers:** platform (`tenant.config.json` + the admin's override), then the shop's languages, the vertical's optional `packs/vertical/<v>/defaults.json`, the shop's settings, the kiosk's settings. The pack is the kiosk's. The result is checked like any config; a stored layer that is not valid is skipped with a message, so one bad row never takes a kiosk down.
+- **Who may set what:** a manager may set languages, hands-free, saving conversations, the counter's station, the assistant's manner, and the timings inside a safe range; the platform admin may also set speech, the turn mode and the modules for a shop. Anything else is refused with the key named and nothing is written.
+- **Catalog:** a shop's catalog is its own copy (made from the vertical's starting catalog when the shop or a counter with a new pack is created, never overwritten after), read from the database with the files as a safety net.
+- **Admin API (platform admin, by PIN for now):** `GET/POST /api/admin/shops`, `PATCH /api/admin/shops/<id>` (status, settings), `POST /api/admin/kiosks`, `PATCH/DELETE /api/admin/kiosks/<id>`.
+
+Not yet: shop managers signing in (workstream D: the admin API above uses the single PIN), the admin screens for all this (E), the `/api/agent/understand` and the lists of names per shop.
 
 ## 0. Decisions already made
 

@@ -53,7 +53,7 @@ describe.skipIf(!URL)("postgres data layer", () => {
 
   it("applies the migrations once, in order, and again does nothing", async () => {
     const first = await data.migrate(db, MIGRATIONS);
-    expect(first).toEqual(["0001_init.sql", "0002_shops.sql"]);
+    expect(first).toEqual(["0001_init.sql", "0002_shops.sql", "0003_kiosk_pairing.sql"]);
     expect(await data.migrate(db, MIGRATIONS)).toEqual([]);
     expect((await data.migrationStatus(db, MIGRATIONS)).every((m) => m.applied)).toBe(true);
     const tables = (await db.query("select table_name from information_schema.tables where table_schema = $1", [schema])).rows.map((r) => r.table_name);
@@ -66,7 +66,7 @@ describe.skipIf(!URL)("postgres data layer", () => {
     const pool = new pg.Pool({ connectionString: urlFor(other), max: 4 });
     try {
       const [a, b] = await Promise.all([data.migrate(pool, MIGRATIONS), data.migrate(pool, MIGRATIONS)]);
-      expect([...a, ...b]).toEqual(["0001_init.sql", "0002_shops.sql"]); // each applied by exactly one of them, once
+      expect([...a, ...b]).toEqual(["0001_init.sql", "0002_shops.sql", "0003_kiosk_pairing.sql"]); // each applied by exactly one of them, once
     } finally {
       await pool.end();
       await admin.query(`drop schema ${other} cascade`);
@@ -289,7 +289,7 @@ describe.skipIf(!URL)("postgres data layer", () => {
         await pool.query("insert into catalog_items (pack, id, label, price) values ('tv-retail', 'old-tv', 'Old TV', 100)");
         await pool.query("insert into turns (ts, session_id, pack, lang, kind, state) values (now(), 's-old', 'tv-retail', 'en', 'typed', 'IDLE')");
         await pool.query("insert into orders (order_id, session_id, pack, total) values ('o-old', 's-old', 'tv-retail', 100)");
-        expect(await data.migrate(pool, MIGRATIONS)).toEqual(["0002_shops.sql"]);
+        expect(await data.migrate(pool, MIGRATIONS)).toEqual(["0002_shops.sql", "0003_kiosk_pairing.sql"]);
         for (const table of ["catalog_packs", "catalog_items", "turns", "orders"]) {
           expect((await pool.query(`select distinct shop_id from ${table}`)).rows, table).toEqual([{ shop_id: "demo" }]);
         }
@@ -376,7 +376,7 @@ describe.skipIf(!URL)("postgres data layer", () => {
     });
 
     it("a request cannot choose its shop, and a conversation started for a shop reads that shop's catalog and is recorded in it", async () => {
-      await data.createShop(db, cafe("shop-live"));
+      await data.createShop(db, { ...cafe("shop-live"), vertical: "tv-retail" }); // a shop with no counter runs its vertical's pack
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aiva-pg-shop-"));
       const repoConfig = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../../../tenant.config.json"), "utf8"));
       const configFile = path.join(dir, "tenant.config.json");
@@ -404,16 +404,15 @@ describe.skipIf(!URL)("postgres data layer", () => {
       expect(await priceSeen("s-shop-own", "shop-live")).toBe(1111); // started by the server for that shop
       expect(await priceSeen("s-shop-own", "shop-live")).toBe(1111); // and it stays there on the next turn
       expect(await priceSeen("s-shop-spoof", "shop-live", true)).toBe(shipped55); // the same body through the route: the field is dropped, the demo shop answers
-      const rows = (await db.query("select session_id, shop_id, kiosk_id from turns where session_id in ('s-shop-demo', 's-shop-own', 's-shop-spoof') order by session_id")).rows;
-      await until(async () => ((await db.query("select count(*)::int n from turns where session_id like 's-shop-%'")).rows[0].n ?? 0) >= 4);
+      // the copies are written in the background: wait for the turns of THESE three sessions (one, two and one)
+      await until(async () => (await db.query("select count(*)::int n from turns where session_id in ('s-shop-demo', 's-shop-own', 's-shop-spoof')")).rows[0].n >= 4);
       const seen = (await db.query("select distinct session_id, shop_id from turns where session_id in ('s-shop-demo', 's-shop-own', 's-shop-spoof') order by session_id")).rows;
-      expect(rows).toBeDefined();
       expect(seen).toEqual([
         { session_id: "s-shop-demo", shop_id: "demo" },
         { session_id: "s-shop-own", shop_id: "shop-live" },
         { session_id: "s-shop-spoof", shop_id: "demo" },
       ]);
-      expect(await until(async () => (await db.query("select 1 from sessions where id = 's-shop-own' and shop_id = 'shop-live' and kiosk_id = 'k1'")).rowCount === 1)).toBe(true);
+      expect(await until(async () => (await db.query("select 1 from sessions where id = 's-shop-own' and shop_id = 'shop-live' and kiosk_id is null")).rowCount === 1)).toBe(true); // 'k1' is no kiosk of this shop, so it is not recorded
       delete process.env.CATALOG_SOURCE;
     }, 30_000);
   });

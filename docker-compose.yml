@@ -31,6 +31,8 @@ services:
       # CATALOG_SOURCE=postgres makes a turn read the catalog from the database (kept in memory); empty reads the files.
       DATABASE_URL: ${DATABASE_URL:-}
       CATALOG_SOURCE: ${CATALOG_SOURCE:-}
+      # "required": a kiosk that has not been paired (see /pair and docs/PLATFORM-PLAN.md) is refused. Empty: it runs as the single-shop install.
+      KIOSK_PAIRING: ${KIOSK_PAIRING:-}
     volumes:
       - ./data:/app/data
     healthcheck:
