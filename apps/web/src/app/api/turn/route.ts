@@ -1,8 +1,10 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { LangSchema } from "@/core/config";
+import { agentAuthorized } from "@/core/agentLink";
 import { runTurn } from "@/core/platform";
 import { RateLimiter, clientId } from "@/core/rateLimit";
+import { ShopMismatch, ShopUnavailable, identify, identityFor } from "@/core/shops";
 
 export const dynamic = "force-dynamic";
 
@@ -48,6 +50,9 @@ const TurnInputSchema = z.object({
   system: z.enum(["idle_8s", "idle_30s"]).optional(),
 });
 
+// Only the voice agent (it proves itself with the LiveKit secret) may say which shop a turn is for; a browser's shop is its paired kiosk's, from its cookie.
+const AgentShopSchema = z.object({ shopId: z.string().max(60).optional(), kioskId: z.string().max(60).optional() });
+
 /** POST /api/turn  body: TurnInput  ->  TurnResult. Platform wiring (Part 3). */
 export async function POST(req: Request) {
   const client = clientId(req);
@@ -66,9 +71,15 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "invalid_input", fields }, { status: 400 });
   }
 
+  const named = agentAuthorized(req) ? (AgentShopSchema.safeParse(body).data ?? {}) : null;
+  const who = named ? await identityFor(named.shopId, named.kioskId) : await identify(req);
+  if (!who.ok) return NextResponse.json({ error: who.error }, { status: who.status });
+
   try {
-    return NextResponse.json(await runTurn(input.data));
+    return NextResponse.json(await runTurn(input.data, who.identity));
   } catch (err) {
+    if (err instanceof ShopMismatch) return NextResponse.json({ error: "wrong_shop" }, { status: 403 });
+    if (err instanceof ShopUnavailable) return NextResponse.json({ error: err.reason }, { status: err.reason === "shop_unavailable" ? 503 : err.reason === "shop_suspended" ? 403 : 401 });
     // The message may name server paths, so it is logged and not sent to the screen.
     console.error("Turn failed:", err);
     return NextResponse.json({ error: "turn_failed" }, { status: 500 });

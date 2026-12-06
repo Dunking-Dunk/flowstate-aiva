@@ -51,6 +51,8 @@ const SlotSpecSchema = z.discriminatedUnion("type", [
     max: z.number(),
     /** The values to offer as tappable choices after two misses. */
     options: z.array(z.number()).optional(),
+    /** A number with no other use is this count ("two cappuccinos"), not only one next to a ticket word. For packs that sell things by the piece. */
+    anyNoun: z.boolean().optional(),
   }),
   z.object({
     type: z.literal("number"),
@@ -215,6 +217,8 @@ export function extractSlots(
         } else if (ctx.expecting === slot) {
           offer({ slot, value: s.value, label: String(s.value), conf: inRange ? (s.ambiguous ? 0.7 : 0.85) : 0.4, prio: 4,
             reason: "answer to the question" });
+        } else if (spec.anyNoun && inRange && !s.ambiguous) {
+          offer({ slot, value: s.value, label: String(s.value), conf: 0.8, prio: 3.5, reason: "a number with nothing else to be" });
         }
       } else if (spec.type === "money") {
         if (s.ambiguous || s.value < spec.min) continue;

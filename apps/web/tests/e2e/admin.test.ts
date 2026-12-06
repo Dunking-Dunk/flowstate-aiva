@@ -17,7 +17,8 @@ async function boot(env: Record<string, string> = {}) {
   vi.resetModules();
   const login = (await import("@/app/api/admin/login/route")).POST;
   const cfg = await import("@/app/api/admin/config/route");
-  const publicCfg = (await import("@/app/api/config/route")).GET;
+  const configRoute = (await import("@/app/api/config/route")).GET;
+  const publicCfg = () => configRoute(new Request("http://x/api/config"));
   const turn = (await import("@/app/api/turn/route")).POST;
   const post = (url: string, body: unknown, headers: Record<string, string> = {}) =>
     new Request(`http://x${url}`, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) });

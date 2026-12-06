@@ -24,7 +24,7 @@ export class EventBus {
 
   emit(
     event: BusEvent,
-    ctx: { sessionId: string; pack: string; lang: LangCode },
+    ctx: { sessionId: string; pack: string; lang: LangCode; shopId?: string; kioskId?: string },
   ): BusEnvelope {
     const envelope = { ...event, ...ctx, ts: Date.now() } as BusEnvelope;
     // A failing subscriber must not break the customer's turn or starve the others.

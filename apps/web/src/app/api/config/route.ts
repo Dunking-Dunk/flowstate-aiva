@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { adminProtected, shownPin } from "@/core/adminAuth";
 import { checkConfig } from "@/core/platform";
+import { configFor, identify } from "@/core/shops";
 import { faceStill } from "@/core/faceStill";
 import { resolveModes } from "@/core/modes";
 import { liveRuntime } from "@/core/runtime";
@@ -8,9 +9,11 @@ import { liveRuntime } from "@/core/runtime";
 export const dynamic = "force-dynamic";
 
 /** Public part of the configuration for the kiosk: which pack, which languages, timer settings. */
-export async function GET() {
+export async function GET(req: Request) {
+  const who = await identify(req);
+  if (!who.ok) return NextResponse.json({ error: who.error }, { status: who.status });
   try {
-    const config = checkConfig();
+    const config = configFor(who.identity, () => checkConfig());
     const { tenant, activePack, languages, turnMode, handsFree, thresholds } = config;
     // The talking face is on and the store has put a still of it in data/avatar: show that instead of the drawn face until the video arrives.
     const modes = resolveModes(process.env, config, liveRuntime());
@@ -21,7 +24,7 @@ export async function GET() {
     const settings = { hearing: config.speech.hearing, voice: config.speech.voice, gemini: config.modules["agent.gemini"]?.enabled !== false };
     const pin = shownPin();
     const admin = { protected: adminProtected(), ...(pin ? { pin } : {}) };
-    return NextResponse.json({ tenant, activePack, languages, turnMode, handsFree, thresholds, faceStill: faceStillOn, avatar, settings, admin });
+    return NextResponse.json({ tenant, activePack, languages, turnMode, handsFree, thresholds, faceStill: faceStillOn, avatar, settings, admin, ...(who.identity.shop ? { shopName: who.identity.shop.name } : {}) });
   } catch (err) {
     console.error(err);
     return NextResponse.json({ error: "config_invalid" }, { status: 500 });

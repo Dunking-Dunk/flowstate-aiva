@@ -1,4 +1,4 @@
-import { PACK_IDS } from "@/core/packData";
+import { listVerticals } from "@/core/verticals";
 import { createEngine, loadPack } from "@/engine";
 import { loadCatalog } from "@/modules/catalog/catalog";
 import { SimulatedNotify } from "@/modules/notify/simulated";
@@ -30,7 +30,7 @@ export async function warmUp(log: (line: string) => void = console.log): Promise
   } catch (e) {
     log(`warm-up: settings failed (${e instanceof Error ? e.message : "error"})`);
   }
-  for (const pack of PACK_IDS) {
+  for (const pack of listVerticals()) {
     for (const lang of LANGS) {
       try {
         for (const text of SAMPLES) understand(text, { lang, slots: loadPack(pack).slots });
@@ -50,6 +50,6 @@ export async function warmUp(log: (line: string) => void = console.log): Promise
     }
   }
   const took = performance.now() - started;
-  log(`warm-up: the rules are ready for ${PACK_IDS.length} packs in ${LANGS.length} languages (${(took / 1000).toFixed(1)} s)`);
+  log(`warm-up: the rules are ready for ${listVerticals().length} packs in ${LANGS.length} languages (${(took / 1000).toFixed(1)} s)`);
   return took;
 }

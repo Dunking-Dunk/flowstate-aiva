@@ -107,9 +107,9 @@ const byCount = (counts: Map<string, number>): Tally[] =>
 
 export function computeStats(
   records: LogRecord[],
-  opts: { pack?: string; now?: number; activeMs?: number; recent?: number } = {},
+  opts: { pack?: string; shop?: string; now?: number; activeMs?: number; recent?: number } = {},
 ): Stats {
-  const { pack, now = Date.now(), activeMs = 120_000, recent = 20 } = opts;
+  const { pack, shop, now = Date.now(), activeMs = 120_000, recent = 20 } = opts;
   const all: Working[] = [];
   const byId = new Map<string, Working>(); // the latest shopper seen under each id
   let modelProblems = 0;
@@ -122,6 +122,7 @@ export function computeStats(
 
   for (const r of records) {
     if (pack && r.pack !== pack) continue;
+    if (shop && (r.shopId || "demo") !== shop) continue; // a shop's numbers are its own; a record from before shops existed is the demo shop's
     let s = byId.get(r.sessionId);
     // A close with nothing before it (start over on an unused kiosk) is not a shopper.
     if (!s && r.type === "session.closed") continue;

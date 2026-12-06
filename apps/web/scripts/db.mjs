@@ -15,7 +15,7 @@ const PACKS = process.env.PACKS_DIR ?? path.join(root, "packs");
 const DATA = process.env.DATA_DIR ?? path.join(root, "data");
 const MIGRATIONS = process.env.MIGRATIONS_DIR ?? path.join(root, "db/migrations");
 const URL = process.env.DATABASE_URL?.trim() || "postgres://aiva:aiva_local_only@127.0.0.1:5432/aiva";
-const PACK_IDS = ["ticketing", "tv-retail", "chennai-metro"];
+const PACK_IDS = fs.readdirSync(path.join(PACKS, "vertical"), { withFileTypes: true }).filter((d) => d.isDirectory() && fs.existsSync(path.join(PACKS, "vertical", d.name, "pack.json"))).map((d) => d.name).sort();
 
 const readJson = (f) => JSON.parse(fs.readFileSync(f, "utf8").replace(/^﻿/, ""));
 const lines = (f) => (fs.existsSync(f) ? fs.readFileSync(f, "utf8").split("\n") : []).filter((l) => l.trim()).flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } });

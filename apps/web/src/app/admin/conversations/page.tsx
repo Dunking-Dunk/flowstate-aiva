@@ -3,7 +3,9 @@ import { currentConfig } from "@/core/configStore";
 import { isPack } from "@/core/packData";
 import ClearConversations from "@/modules/admin/ClearConversations";
 import { Badge, Card, Empty, LANGUAGE, OUTCOME_TONE, PackTabs, PageHeader, Table, Tile, cell, inr, packName, percent, quiet, span, when } from "@/modules/admin/ui";
-import { groupConversations, readTurns } from "@/modules/analytics/conversations";
+import { groupConversations, readShopTurns } from "@/modules/analytics/conversations";
+import { adminContext } from "@/core/adminPage";
+import { shopPacks } from "@/core/shopCatalog";
 
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
 const OUTCOMES = ["Paid", "Finished", "Staff called", "In progress", "Timed out", "Started over", "Left"];
@@ -11,6 +13,8 @@ const SHOWN = 100;
 const input = "h-11 rounded-xl border-[1.5px] border-[#D5D8DE] bg-white px-3 text-[15px] font-normal";
 
 export default async function ConversationsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const ctx = await adminContext("conversations.read");
+  if (!ctx) return null;
   const sp = await searchParams;
   const pack = isPack(one(sp.pack)) ? one(sp.pack) : undefined;
   const outcome = OUTCOMES.includes(one(sp.outcome)) ? one(sp.outcome) : "";
@@ -24,7 +28,7 @@ export default async function ConversationsPage({ searchParams }: { searchParams
     // reported on the Settings page
   }
 
-  const turns = readTurns();
+  const turns = readShopTurns(ctx.shop);
   const all = groupConversations(turns);
   const list = all.filter(
     (c) =>
@@ -51,7 +55,7 @@ export default async function ConversationsPage({ searchParams }: { searchParams
         subtitle="What shoppers said and what the kiosk answered, turn by turn. Phone numbers and emails are hidden before saving."
         actions={
           <>
-            <PackTabs base="/admin/conversations" current={pack} all />
+            <PackTabs base="/admin/conversations" current={pack} all packs={ctx.shop === "demo" ? undefined : await shopPacks(ctx.shop)} />
             <ClearConversations count={turns.length} />
           </>
         }

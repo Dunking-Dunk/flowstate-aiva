@@ -18,19 +18,144 @@ export function canonical(value: unknown): string;
 export function sameItem(a: { label: string; price: number; attrs?: object }, b: { label: string; price: number; attrs?: object }): boolean;
 export function migrate(db: Db, dir: string, log?: (line: string) => void): Promise<string[]>;
 export function migrationStatus(db: Db, dir: string): Promise<{ name: string; applied: boolean }[]>;
-export function syncCatalog(db: Db, file: PlainCatalogFile, opts?: { by?: string }): Promise<{ added: number; changed: number; deleted: number; same: number }>;
-export function loadCatalogFile(db: Db, pack: string): Promise<PlainCatalogFile | null>;
-export function catalogVersion(db: Db, pack: string): Promise<string>;
-export function saveSession(db: Db, session: { id: string; pack?: string }, ttlMs: number): Promise<void>;
+/** The shop everything belongs to when none is named. */
+export const DEFAULT_SHOP: string;
+export function syncCatalog(db: Db, file: PlainCatalogFile, opts?: { by?: string; shop?: string }): Promise<{ added: number; changed: number; deleted: number; same: number }>;
+export function loadCatalogFile(db: Db, pack: string, shop?: string): Promise<PlainCatalogFile | null>;
+export function catalogVersion(db: Db, pack: string, shop?: string): Promise<string>;
+export function saveSession(db: Db, session: { id: string; pack?: string; shopId?: string; kioskId?: string }, ttlMs: number): Promise<void>;
 export function loadSession<T = unknown>(db: Db, id: string): Promise<T | null>;
 export function deleteSession(db: Db, id: string): Promise<void>;
 export function extendSession(db: Db, id: string, ttlMs: number): Promise<void>;
 export function sweepSessions(db: Db): Promise<number>;
 export function insertTurn(db: Db, record: Record<string, unknown>, opts?: { onlyNew?: boolean }): Promise<void>;
 export function insertEvent(db: Db, event: Record<string, unknown>, opts?: { onlyNew?: boolean }): Promise<void>;
-export function insertAudit(db: Db, source: "config" | "pack", what: string, pack: string | null | undefined, detail: unknown, ts?: number, opts?: { onlyNew?: boolean }): Promise<void>;
-export function insertSettings(db: Db, what: string, keys: string[], override: unknown, ts?: number, opts?: { onlyNew?: boolean }): Promise<void>;
-export function recordOrder(db: Db, order: { orderId: string; sessionId: string; pack: string; total: number; ts?: number; lines?: { label: string; qty: number; unitPrice: number }[] }): Promise<void>;
+export function insertAudit(db: Db, source: "config" | "pack", what: string, pack: string | null | undefined, detail: unknown, ts?: number, opts?: { onlyNew?: boolean; shop?: string; actor?: string }): Promise<void>;
+export function listAudit(db: Db, shop: string, limit?: number): Promise<{ ts: Date; source: string; what: string; pack: string | null; detail: unknown; actor: string | null }[]>;
+export function insertSettings(db: Db, what: string, keys: string[], override: unknown, ts?: number, opts?: { onlyNew?: boolean; shop?: string; by?: string }): Promise<void>;
+export function recordOrder(db: Db, order: { orderId: string; sessionId: string; pack: string; total: number; ts?: number; shopId?: string; kioskId?: string; lines?: { label: string; qty: number; unitPrice: number }[] }): Promise<void>;
 export function markPaid(db: Db, orderId: string, ts?: number): Promise<void>;
-export function recordHandoff(db: Db, handoff: { sessionId: string; pack: string; lang: string; ts?: number }, opts?: { onlyNew?: boolean }): Promise<void>;
+export function recordHandoff(db: Db, handoff: { sessionId: string; pack: string; lang: string; ts?: number; shopId?: string; kioskId?: string }, opts?: { onlyNew?: boolean }): Promise<void>;
+
+export interface ShopRow {
+  id: string;
+  name: string;
+  vertical: string;
+  status: "active" | "suspended";
+  languages: string[];
+  timezone: string;
+  currency: string;
+  settings: Record<string, unknown>;
+  templateVersion: number;
+  tags: string[];
+  onboarding: Record<string, boolean>;
+  createdAt: Date;
+}
+export function createShop(db: Db, shop: { id: string; name: string; vertical: string; languages?: string[]; timezone?: string; currency?: string }): Promise<ShopRow>;
+export function getShop(db: Db, id: string): Promise<ShopRow | null>;
+export function listShops(db: Db): Promise<ShopRow[]>;
+export function setShopStatus(db: Db, id: string, status: "active" | "suspended"): Promise<void>;
 export type { CatalogItem };
+
+export interface KioskRow {
+  id: string;
+  shopId: string;
+  name: string;
+  pack: string;
+  settings: Record<string, unknown>;
+  paired: boolean;
+  pairedAt: Date | null;
+  lastSeenAt: Date | null;
+  /** A pairing code has been made and has not expired or been used. */
+  pairingOpen: boolean;
+}
+export function createKiosk(db: Db, kiosk: { id: string; shopId: string; name: string; pack: string }): Promise<{ kiosk: KioskRow; code: string; expiresAt: Date }>;
+export function repairKiosk(db: Db, kioskId: string): Promise<{ code: string; expiresAt: Date }>;
+export function pairKiosk(db: Db, code: string): Promise<{ token: string; kioskId: string; shopId: string } | null>;
+export function kioskByToken(db: Db, token: string): Promise<{ kiosk: KioskRow; shop: ShopRow } | null>;
+export function getKiosk(db: Db, id: string): Promise<KioskRow | null>;
+export function listKiosks(db: Db, shopId?: string): Promise<KioskRow[]>;
+export function touchKiosk(db: Db, id: string): Promise<void>;
+export function deleteKiosk(db: Db, id: string): Promise<void>;
+export function setShopSettings(db: Db, id: string, settings: Record<string, unknown>): Promise<void>;
+export function setKioskSettings(db: Db, id: string, settings: Record<string, unknown>): Promise<void>;
+
+export interface UserRow {
+  id: string;
+  email: string;
+  role: "platform_admin" | "shop_manager";
+  shopId: string | null;
+  disabled: boolean;
+  createdAt: Date;
+  lastLoginAt: Date | null;
+}
+export function createUser(db: Db, user: { email: string; passwordHash: string; role: UserRow["role"]; shopId?: string | null }): Promise<UserRow>;
+export function userForLogin(db: Db, email: string): Promise<(UserRow & { passwordHash: string }) | null>;
+export function getUser(db: Db, id: string): Promise<UserRow | null>;
+export function listUsers(db: Db, shopId?: string): Promise<UserRow[]>;
+export function countUsers(db: Db): Promise<number>;
+export function setUserDisabled(db: Db, id: string, disabled: boolean): Promise<void>;
+export function setUserPassword(db: Db, id: string, passwordHash: string): Promise<void>;
+export function touchLogin(db: Db, id: string): Promise<void>;
+export function deleteTurnsOfShop(db: Db, shop: string): Promise<number>;
+export interface HistoryRow {
+  id: number;
+  itemId: string;
+  change: "added" | "changed" | "deleted";
+  oldPrice: number | null;
+  newPrice: number | null;
+  before: Record<string, unknown> | null;
+  after: Record<string, unknown> | null;
+  by: string;
+  at: Date;
+}
+export function catalogHistory(db: Db, shop: string, pack: string, limit?: number): Promise<HistoryRow[]>;
+export function shopUsage(db: Db, shop: string, sinceMs: number): Promise<{ conversations: number; turns: number; replyChars: number; saidChars: number; orders: number; paidTotal: number }>;
+export function setShopTags(db: Db, id: string, tags: string[]): Promise<string[]>;
+
+export interface BulkResult {
+  batchId?: string;
+  shopId: string;
+  status: "applied" | "unchanged" | "refused" | "rolled_back";
+  message?: string;
+  before?: unknown;
+  after?: unknown;
+  rolledBackAt?: Date | null;
+}
+export interface BulkResultRow {
+  batchId: string;
+  shopId: string;
+  status: "applied" | "unchanged" | "refused" | "rolled_back";
+  message: string;
+  before: unknown;
+  after: unknown;
+  rolledBackAt: Date | null;
+}
+export interface BulkBatch {
+  id: string;
+  createdAt: Date;
+  actor: string;
+  selector: unknown;
+  change: unknown;
+  results: BulkResultRow[];
+}
+export function recordBulk(db: Db, batch: { id?: string; actor: string; selector: unknown; change: unknown; results: BulkResult[] }): Promise<string>;
+export function getBulk(db: Db, id: string): Promise<BulkBatch | null>;
+export function listBulk(db: Db, limit?: number): Promise<BulkBatch[]>;
+export function markRolledBack(db: Db, batchId: string, shopId: string): Promise<void>;
+export function setOnboardingFlag(db: Db, shopId: string, key: string, value: boolean): Promise<void>;
+export function onboardingFacts(db: Db, shopId: string): Promise<{ kiosks: number; paired: number; turns: number; signedIn: number; menuEdits: number }>;
+export function lastTouch(db: Db, shop: string, pack: string): Promise<Map<string, { change: string; after: Record<string, unknown> | null; by: string }>>;
+export function setTemplateVersion(db: Db, id: string, version: number): Promise<void>;
+
+export interface OrderView {
+  orderId: string;
+  sessionId: string;
+  pack: string;
+  total: number;
+  createdAt: Date;
+  paidAt: Date | null;
+  kioskId: string | null;
+  lines: { label: string; qty: number; unitPrice: number }[];
+}
+export function listOrders(db: Db, shop: string, limit?: number): Promise<OrderView[]>;

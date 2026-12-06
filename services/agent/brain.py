@@ -22,20 +22,27 @@ def _secret() -> str:
 class Brain:
     """One per room. The session id ties every turn to the same conversation the kiosk and the admin show."""
 
-    def __init__(self, http: aiohttp.ClientSession, session_id: str, lang: str, pack: str) -> None:
+    def __init__(self, http: aiohttp.ClientSession, session_id: str, lang: str, pack: str, shop: str = "", kiosk: str = "") -> None:
         self.http = http
         self.session_id = session_id
         self.lang = lang
         self.pack = pack
+        self.shop = shop  # the shop and counter this room was made for (named in the room's metadata, which only our app writes); empty is the single-shop install
+        self.kiosk = kiosk
 
     async def turn(self, **fields: Any) -> dict[str, Any] | None:
         """POST /api/turn. Returns the TurnResult, or None when the brain could not answer (the caller says nothing wrong)."""
         # The agent has its own model (the one that leads the screen): the app must not ask a second one when its rules find nothing. That duplicate call
         # went to a key that may be wrong or slow, and added 1.5 to 4 s to turns the rules could not read (mostly Hindi and Tamil).
         body = {"sessionId": self.session_id, "lang": self.lang, **({"noLlm": True} if llm.configured() else {}), **fields}
+        if self.shop:
+            body["shopId"] = self.shop
+            if self.kiosk:
+                body["kioskId"] = self.kiosk
         started = time.monotonic()
         try:
-            async with self.http.post(f"{ENGINE_URL}/api/turn", json=body, timeout=aiohttp.ClientTimeout(total=8)) as r:
+            # The bearer proves this is the agent: only then does the app accept the shop named in the body (a browser's shop is its cookie's).
+            async with self.http.post(f"{ENGINE_URL}/api/turn", json=body, headers={"Authorization": f"Bearer {_secret()}"}, timeout=aiohttp.ClientTimeout(total=8)) as r:
                 if r.status != 200:
                     log.warning("brain answered %s", r.status)
                     return None
@@ -86,12 +93,12 @@ async def log_chat(http: aiohttp.ClientSession, session_id: str, lang: str, said
         log.warning("chat log failed: %s", e)
 
 
-async def fetch_keyterms(http: aiohttp.ClientSession, pack: str) -> list[str]:
+async def fetch_keyterms(http: aiohttp.ClientSession, pack: str, shop: str = "") -> list[str]:
     """The names customers say in this pack (stations, TVs, spellings added in the admin), to help the recogniser."""
     try:
         async with http.get(
             f"{ENGINE_URL}/api/agent/context",
-            params={"pack": pack},
+            params={"pack": pack, **({"shop": shop} if shop else {})},
             headers={"Authorization": f"Bearer {_secret()}"},
             timeout=aiohttp.ClientTimeout(total=4),
         ) as r:

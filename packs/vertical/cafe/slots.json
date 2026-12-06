@@ -1,0 +1,354 @@
+{
+  "pack": "cafe",
+  "slots": {
+    "category": {
+      "type": "choice",
+      "chip": {
+        "label": {
+          "en": "Kind",
+          "hi": "क्या",
+          "hinglish": "Kya",
+          "ta": "எது",
+          "thanglish": "Edhu"
+        }
+      },
+      "values": [
+        {
+          "id": "coffee",
+          "label": "Coffee",
+          "names": {
+            "hi": "कॉफ़ी",
+            "hinglish": "Coffee",
+            "ta": "காபி",
+            "thanglish": "Coffee"
+          },
+          "aliases": [
+            "coffee",
+            "espresso",
+            "cappuccino",
+            "capuccino",
+            "latte",
+            "americano",
+            "mocha",
+            "flat white",
+            "filter coffee",
+            "coffees",
+            "espressos",
+            "cappuccinos",
+            "lattes",
+            "americanos",
+            "mochas",
+            "कॉफ़ी",
+            "कॉफी",
+            "एस्प्रेसो",
+            "कैपुचीनो",
+            "लाटे",
+            "காபி",
+            "காஃபி",
+            "கேப்பச்சினோ",
+            "லாட்டே",
+            "kaapi",
+            "kaafi"
+          ]
+        },
+        {
+          "id": "tea",
+          "label": "Tea",
+          "names": {
+            "hi": "चाय",
+            "hinglish": "Chai",
+            "ta": "தேநீர்",
+            "thanglish": "Tea"
+          },
+          "aliases": [
+            "tea",
+            "chai",
+            "masala chai",
+            "green tea",
+            "teas",
+            "chais",
+            "चाय",
+            "मसाला चाय",
+            "டீ",
+            "தேநீர்",
+            "சாய்",
+            "மசாலா டீ",
+            "grean tea"
+          ]
+        },
+        {
+          "id": "cold",
+          "label": "Cold drinks",
+          "names": {
+            "hi": "ठंडे पेय",
+            "hinglish": "Cold drinks",
+            "ta": "குளிர் பானம்",
+            "thanglish": "Cold drinks"
+          },
+          "aliases": [
+            "cold",
+            "cold drink",
+            "cold drinks",
+            "cold coffee",
+            "iced",
+            "iced tea",
+            "lemonade",
+            "juice",
+            "shake",
+            "juices",
+            "shakes",
+            "lemonades",
+            "thanda",
+            "ठंडा",
+            "ठंडे पेय",
+            "कोल्ड कॉफ़ी",
+            "कोल्ड ड्रिंक",
+            "குளிர்",
+            "குளிர் பானம்",
+            "ஜூஸ்",
+            "கோல்ட் காபி",
+            "கோல்ட் டிரிங்க்"
+          ]
+        },
+        {
+          "id": "bites",
+          "label": "Snacks",
+          "names": {
+            "hi": "नाश्ता",
+            "hinglish": "Snacks",
+            "ta": "சிற்றுண்டி",
+            "thanglish": "Snacks"
+          },
+          "aliases": [
+            "snack",
+            "snacks",
+            "food",
+            "eat",
+            "something to eat",
+            "bite",
+            "bites",
+            "brownie",
+            "croissant",
+            "sandwich",
+            "muffin",
+            "cookie",
+            "brownies",
+            "croissants",
+            "sandwiches",
+            "muffins",
+            "cookies",
+            "खाना",
+            "नाश्ता",
+            "ब्राउनी",
+            "सैंडविच",
+            "சாப்பிட",
+            "ஸ்நாக்ஸ்",
+            "சிற்றுண்டி",
+            "சாண்ட்விச்",
+            "பிரவுனி"
+          ]
+        },
+        {
+          "id": "combos",
+          "label": "Combos",
+          "names": {
+            "hi": "कॉम्बो",
+            "hinglish": "Combo",
+            "ta": "காம்போ",
+            "thanglish": "Combo"
+          },
+          "aliases": [
+            "combo",
+            "combos",
+            "deal",
+            "deals",
+            "offer",
+            "meal",
+            "कॉम्बो",
+            "ऑफर",
+            "காம்போ",
+            "ஆஃபர்"
+          ]
+        }
+      ]
+    },
+    "size": {
+      "type": "choice",
+      "chip": {
+        "label": {
+          "en": "Size",
+          "hi": "साइज़",
+          "hinglish": "Size",
+          "ta": "அளவு",
+          "thanglish": "Size"
+        }
+      },
+      "values": [
+        {
+          "id": "small",
+          "label": "Small",
+          "names": {
+            "hi": "छोटा",
+            "hinglish": "Chhota",
+            "ta": "சிறியது",
+            "thanglish": "Chinna"
+          },
+          "aliases": [
+            "small",
+            "chhota",
+            "chota",
+            "mini",
+            "छोटा",
+            "छोटी",
+            "சிறிய",
+            "சின்ன",
+            "சிறியது"
+          ]
+        },
+        {
+          "id": "regular",
+          "label": "Regular",
+          "names": {
+            "hi": "नॉर्मल",
+            "hinglish": "Regular",
+            "ta": "சாதாரண",
+            "thanglish": "Regular"
+          },
+          "aliases": [
+            "regular",
+            "medium",
+            "normal",
+            "usual",
+            "नॉर्मल",
+            "मीडियम",
+            "सामान्य",
+            "சாதாரண",
+            "மீடியம்"
+          ]
+        },
+        {
+          "id": "large",
+          "label": "Large",
+          "names": {
+            "hi": "बड़ा",
+            "hinglish": "Bada",
+            "ta": "பெரிய",
+            "thanglish": "Periya"
+          },
+          "aliases": [
+            "large",
+            "big",
+            "bada",
+            "tall",
+            "venti",
+            "बड़ा",
+            "बड़ी",
+            "लार्ज",
+            "பெரிய",
+            "லார்ஜ்"
+          ]
+        }
+      ]
+    },
+    "milk": {
+      "type": "choice",
+      "chip": {
+        "label": {
+          "en": "Milk",
+          "hi": "दूध",
+          "hinglish": "Doodh",
+          "ta": "பால்",
+          "thanglish": "Paal"
+        }
+      },
+      "values": [
+        {
+          "id": "dairy",
+          "label": "Milk",
+          "names": {
+            "hi": "दूध",
+            "hinglish": "Doodh",
+            "ta": "பால்",
+            "thanglish": "Paal"
+          },
+          "aliases": [
+            "milk",
+            "regular milk",
+            "dairy",
+            "full cream",
+            "दूध",
+            "பால்"
+          ]
+        },
+        {
+          "id": "oat",
+          "label": "Oat milk",
+          "names": {
+            "hi": "ओट दूध",
+            "hinglish": "Oat milk",
+            "ta": "ஓட் பால்",
+            "thanglish": "Oat milk"
+          },
+          "aliases": [
+            "oat milk",
+            "oats milk",
+            "oat",
+            "oats",
+            "ओट मिल्क",
+            "ओट",
+            "ஓட் பால்",
+            "ஓட்"
+          ]
+        },
+        {
+          "id": "almond",
+          "label": "Almond milk",
+          "names": {
+            "hi": "बादाम दूध",
+            "hinglish": "Almond milk",
+            "ta": "பாதாம் பால்",
+            "thanglish": "Almond milk"
+          },
+          "aliases": [
+            "almond milk",
+            "almond",
+            "badam",
+            "badam milk",
+            "बादाम",
+            "बादाम दूध",
+            "பாதாம்",
+            "பாதாம் பால்"
+          ]
+        }
+      ]
+    },
+    "quantity": {
+      "type": "count",
+      "min": 1,
+      "max": 10,
+      "options": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "anyNoun": true,
+      "chip": {
+        "label": {
+          "en": "How many",
+          "hi": "कितने",
+          "hinglish": "Kitne",
+          "ta": "எத்தனை",
+          "thanglish": "Ethanai"
+        },
+        "format": {
+          "en": "× {value}",
+          "hi": "× {value}",
+          "hinglish": "× {value}",
+          "ta": "× {value}",
+          "thanglish": "× {value}"
+        }
+      }
+    }
+  }
+}

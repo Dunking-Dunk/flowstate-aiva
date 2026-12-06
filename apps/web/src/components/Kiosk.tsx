@@ -46,7 +46,7 @@ type Health = {
 };
 
 /** What the store has chosen in the admin (GET /api/config). Read at load and for every new customer. */
-type KioskConfig = SetupConfig & { activePack: "ticketing" | "tv-retail" | "chennai-metro"; languages: LangCode[]; handsFree?: boolean; faceStill?: boolean; avatar?: "photoreal" | "character" | "drawn"; thresholds: { repromptMs: number; resetMs: number } };
+type KioskConfig = SetupConfig & { activePack: string; shopName?: string; languages: LangCode[]; handsFree?: boolean; faceStill?: boolean; avatar?: "photoreal" | "character" | "drawn"; thresholds: { repromptMs: number; resetMs: number } };
 const DEFAULT_LANGUAGES: LangCode[] = ["en", "hi", "hinglish"];
 
 const newSessionId = () => `s_${Math.random().toString(36).slice(2, 10)}`;
@@ -73,7 +73,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
   const [customerActs, setCustomerActs] = useState(0);
   const [health, setHealth] = useState<Health | null>(null);
   const [showSetup, setShowSetup] = useState(true); // the setup note: on every load of the page, and again from the Help button
-  const [pack, setPack] = useState<"ticketing" | "tv-retail" | "chennai-metro">("ticketing");
+  const [pack, setPack] = useState<string>("ticketing");
   const [stubMode, setStubMode] = useState(false);
   const [micNotice, setMicNotice] = useState<"noSpeech" | "network" | null>(null);
   const [cfg, setCfg] = useState<KioskConfig | null>(null);
@@ -119,7 +119,13 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
 
   const loadConfig = useCallback(() => {
     fetch("/api/config")
-      .then((r) => (r.ok ? r.json() : null))
+      .then(async (r) => {
+        if (r.status === 401 && (await r.json().catch(() => null))?.error === "kiosk_unpaired") {
+          window.location.href = "/pair"; // this device is not (or no longer) a paired counter
+          return null;
+        }
+        return r.ok ? r.json() : null;
+      })
       .then((c: KioskConfig | null) => {
         if (!c) return; // keep what the screen has; the built-in defaults still work
         setCfg(c);
@@ -515,7 +521,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
         </span>
         <div className="flex flex-col leading-tight">
           <span className="text-[22px] font-bold tracking-wide portrait:text-[30px]">AIVA</span>
-          <span className="text-[15px] text-slate-500 portrait:text-xl">{pack === "chennai-metro" ? "Chennai Metro" : pack === "ticketing" ? "Demo City Metro" : "Demo Electronics"}</span>
+          <span className="text-[15px] text-slate-500 portrait:text-xl">{cfg?.shopName ?? (pack === "chennai-metro" ? "Chennai Metro" : pack === "ticketing" ? "Demo City Metro" : pack === "tv-retail" ? "Demo Electronics" : pack.replace(/-/g, " ").replace(/^./, (c) => c.toUpperCase()))}</span>
         </div>
         <span className="ml-1 rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-amber-800 portrait:text-sm">
           {t.demoData}

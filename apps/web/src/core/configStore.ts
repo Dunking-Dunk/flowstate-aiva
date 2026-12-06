@@ -5,6 +5,7 @@ import { mirrorAudit, mirrorSettings } from "@/modules/postgres/mirror";
 import { createRegistry } from "./builtins";
 import { ConfigError, LangSchema, deepMerge, loadConfig, parseConfig, withLivePack, type AppConfig } from "./config";
 import { DATA_DIR, TENANT_CONFIG } from "./paths";
+import { VerticalSchema } from "./verticals";
 
 /**
  * Editing the settings from the admin (PLAN 8, T1.10). Only these keys can be changed here; an edit
@@ -13,7 +14,7 @@ import { DATA_DIR, TENANT_CONFIG } from "./paths";
  * `data/config.override.json` (never committed) and apply from the next customer. Server-side only.
  */
 export const ConfigPatchSchema = z.strictObject({
-  activePack: z.enum(["ticketing", "tv-retail", "chennai-metro"]).optional(),
+  activePack: VerticalSchema.optional(),
   languages: z.array(LangSchema).min(1).optional(),
   turnMode: z.enum(["manual", "stt"]).optional(),
   handsFree: z.boolean().optional(),
@@ -23,10 +24,7 @@ export const ConfigPatchSchema = z.strictObject({
     .partial()
     .optional(),
   roles: z
-    .partialRecord(
-      z.enum(["ticketing", "tv-retail", "chennai-metro"]),
-      z.strictObject({ prompt: z.string().trim().max(800).optional(), web: z.boolean().optional() }),
-    )
+    .record(VerticalSchema, z.strictObject({ prompt: z.string().trim().max(800).optional(), web: z.boolean().optional() }))
     .optional(),
   saveConversations: z.boolean().optional(),
   thresholds: z
@@ -68,11 +66,11 @@ function pathsOf(obj: unknown, prefix = "", depth = 0): string[] {
   );
 }
 
-function audit(what: string, keys: string[]): void {
-  mirrorAudit("config", what, null, { keys });
+function audit(what: string, keys: string[], by?: string): void {
+  mirrorAudit("config", what, null, { keys }, undefined, by);
   try {
     fs.mkdirSync(DATA_DIR, { recursive: true });
-    fs.appendFileSync(files().audit, JSON.stringify({ ts: Date.now(), what, keys }) + "\n", "utf8");
+    fs.appendFileSync(files().audit, JSON.stringify({ ts: Date.now(), what, keys, ...(by ? { by } : {}) }) + "\n", "utf8");
   } catch (err) {
     console.error(`Could not write the settings audit: ${(err as Error).message}`);
   }
@@ -89,7 +87,7 @@ export function currentConfig(): { config: AppConfig; overridden: boolean } {
  * Validates and saves a change. Throws ConfigError with a readable reason and writes nothing when
  * the result would not be a valid configuration.
  */
-export function saveConfigPatch(input: unknown): AppConfig {
+export function saveConfigPatch(input: unknown, by?: string): AppConfig {
   const parsed = ConfigPatchSchema.safeParse(input);
   if (!parsed.success) throw new ConfigError(z.prettifyError(parsed.error));
   const patch = parsed.data;
@@ -103,16 +101,16 @@ export function saveConfigPatch(input: unknown): AppConfig {
   const tmp = `${override}.${process.pid}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(nextOverride, null, 2) + "\n", "utf8");
   fs.renameSync(tmp, override); // a half-written file can never be read
-  audit("changed", pathsOf(patch));
-  mirrorSettings("changed", pathsOf(patch), nextOverride);
+  audit("changed", pathsOf(patch), by);
+  mirrorSettings("changed", pathsOf(patch), nextOverride, undefined, by);
   return withLivePack(effective, nextOverride);
 }
 
 /** Back to the committed defaults. */
-export function resetConfig(): AppConfig {
+export function resetConfig(by?: string): AppConfig {
   const { override } = files();
   if (fs.existsSync(override)) fs.rmSync(override);
-  audit("reset", []);
-  mirrorSettings("reset", [], {});
+  audit("reset", [], by);
+  mirrorSettings("reset", [], {}, undefined, by);
   return currentConfig().config;
 }

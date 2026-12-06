@@ -1,0 +1,195 @@
+{
+  "pack": "cafe",
+  "demo": true,
+  "note": "A demo cafe. Every name and price is invented. Size and milk change the price (mod_size_*, mod_milk_*), breakfast is served 07:00 to 11:30 (menu_from, menu_to), and the combo is sold at its own price (includes).",
+  "currency": "INR",
+  "items": [
+    {
+      "id": "espresso",
+      "label": "Espresso",
+      "price": 120,
+      "attrs": {
+        "kind": "item",
+        "category": "coffee",
+        "mod_size_small": -20,
+        "mod_size_large": 30
+      }
+    },
+    {
+      "id": "americano",
+      "label": "Americano",
+      "price": 140,
+      "attrs": {
+        "kind": "item",
+        "category": "coffee",
+        "mod_size_small": -20,
+        "mod_size_large": 30
+      }
+    },
+    {
+      "id": "cappuccino",
+      "label": "Cappuccino",
+      "price": 160,
+      "attrs": {
+        "kind": "item",
+        "category": "coffee",
+        "mod_size_small": -20,
+        "mod_size_large": 30,
+        "mod_milk_oat": 40,
+        "mod_milk_almond": 50
+      }
+    },
+    {
+      "id": "latte",
+      "label": "Latte",
+      "price": 170,
+      "attrs": {
+        "kind": "item",
+        "category": "coffee",
+        "mod_size_small": -20,
+        "mod_size_large": 30,
+        "mod_milk_oat": 40,
+        "mod_milk_almond": 50
+      }
+    },
+    {
+      "id": "mocha",
+      "label": "Mocha",
+      "price": 190,
+      "attrs": {
+        "kind": "item",
+        "category": "coffee",
+        "mod_size_small": -20,
+        "mod_size_large": 30,
+        "mod_milk_oat": 40,
+        "mod_milk_almond": 50
+      }
+    },
+    {
+      "id": "masala-chai",
+      "label": "Masala chai",
+      "price": 80,
+      "attrs": {
+        "kind": "item",
+        "category": "tea",
+        "mod_size_small": -20,
+        "mod_size_large": 30,
+        "mod_milk_oat": 40,
+        "mod_milk_almond": 50
+      }
+    },
+    {
+      "id": "green-tea",
+      "label": "Green tea",
+      "price": 90,
+      "attrs": {
+        "kind": "item",
+        "category": "tea",
+        "mod_size_small": -20,
+        "mod_size_large": 30
+      }
+    },
+    {
+      "id": "cold-coffee",
+      "label": "Cold coffee",
+      "price": 180,
+      "attrs": {
+        "kind": "item",
+        "category": "cold",
+        "mod_size_small": -20,
+        "mod_size_large": 30,
+        "mod_milk_oat": 40,
+        "mod_milk_almond": 50
+      }
+    },
+    {
+      "id": "iced-tea",
+      "label": "Iced tea",
+      "price": 130,
+      "attrs": {
+        "kind": "item",
+        "category": "cold",
+        "mod_size_small": -20,
+        "mod_size_large": 30
+      }
+    },
+    {
+      "id": "lemonade",
+      "label": "Lemonade",
+      "price": 100,
+      "attrs": {
+        "kind": "item",
+        "category": "cold",
+        "mod_size_small": -20,
+        "mod_size_large": 30
+      }
+    },
+    {
+      "id": "brownie",
+      "label": "Chocolate brownie",
+      "price": 90,
+      "attrs": {
+        "kind": "item",
+        "category": "bites"
+      }
+    },
+    {
+      "id": "croissant",
+      "label": "Butter croissant",
+      "price": 110,
+      "attrs": {
+        "kind": "item",
+        "category": "bites"
+      }
+    },
+    {
+      "id": "muffin",
+      "label": "Blueberry muffin",
+      "price": 95,
+      "attrs": {
+        "kind": "item",
+        "category": "bites"
+      }
+    },
+    {
+      "id": "egg-sandwich",
+      "label": "Egg sandwich",
+      "price": 140,
+      "attrs": {
+        "kind": "item",
+        "category": "bites",
+        "menu_from": "07:00",
+        "menu_to": "11:30"
+      }
+    },
+    {
+      "id": "veg-sandwich",
+      "label": "Veg club sandwich",
+      "price": 150,
+      "attrs": {
+        "kind": "item",
+        "category": "bites",
+        "menu_from": "11:30",
+        "menu_to": "22:00"
+      }
+    },
+    {
+      "id": "latte-brownie",
+      "label": "Latte and brownie combo",
+      "price": 235,
+      "attrs": {
+        "kind": "item",
+        "category": "combos",
+        "includes": "latte,brownie"
+      }
+    },
+    {
+      "id": "addon_brownie",
+      "label": "Chocolate brownie",
+      "price": 80,
+      "attrs": {
+        "kind": "addon"
+      }
+    }
+  ]
+}

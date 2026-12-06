@@ -17,6 +17,9 @@ export interface TurnRecord {
   ts: number;
   sessionId: string;
   pack: string;
+  /** The shop and counter, when the conversation belongs to one other than the default. */
+  shopId?: string;
+  kioskId?: string;
   lang: LangCode;
   kind: "voice" | "typed" | "tap" | "system";
   /** What the customer said or typed (masked). */
@@ -44,13 +47,21 @@ const describeTap = (tap: NonNullable<TurnInput["tap"]>): string =>
   tap.kind === "button" && tap.value.startsWith("phone:") ? "button: [receipt number]" : `${tap.kind}: ${tap.value}`;
 
 /** Builds the line for one turn. Live partial transcripts are not conversations and return null. */
-export function turnRecord(input: TurnInput, result: TurnResult, pack: string, ts: number = Date.now()): TurnRecord | null {
+export function turnRecord(
+  input: TurnInput,
+  result: TurnResult,
+  pack: string,
+  ts: number = Date.now(),
+  shop: { shopId?: string; kioskId?: string } = {},
+): TurnRecord | null {
   if (input.partial) return null;
   const v = result.view;
   return {
     ts,
     sessionId: result.sessionId,
     pack,
+    ...(shop.shopId ? { shopId: shop.shopId } : {}),
+    ...(shop.kioskId ? { kioskId: shop.kioskId } : {}),
     lang: input.lang,
     kind: input.system ? "system" : input.source === "tap" ? "tap" : input.source,
     ...(input.text ? { said: maskText(input.text) } : {}),
@@ -95,12 +106,35 @@ export function readTurns(file: string = CONVERSATIONS_FILE): TurnRecord[] {
   return out;
 }
 
-/** Deletes every saved conversation (the current file and the rotated one). Returns how many turns were removed. */
-export function clearConversations(file: string = CONVERSATIONS_FILE): number {
-  const n = readTurns(file).length + readTurns(`${file}.1`).length;
-  fs.rmSync(file, { force: true });
-  fs.rmSync(`${file}.1`, { force: true });
-  return n;
+/** The shop a saved turn belongs to: lines from before shops existed belong to the demo shop. */
+export const shopOfTurn = (t: { shopId?: string }): string => t.shopId || "demo";
+
+/** One shop's turns, from both files. The admin of a shop sees only these. */
+export function readShopTurns(shop: string, file: string = CONVERSATIONS_FILE): TurnRecord[] {
+  return readTurns(file).filter((t) => shopOfTurn(t) === shop);
+}
+
+function rewrite(file: string, keep: TurnRecord[]): void {
+  if (keep.length === 0) return void fs.rmSync(file, { force: true });
+  const tmp = `${file}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, keep.map((t) => JSON.stringify(t)).join("\n") + "\n", "utf8");
+  fs.renameSync(tmp, file);
+}
+
+/**
+ * Deletes saved conversations (the current file and the rotated one): every shop's when no shop is named, else only that shop's, and the others stay.
+ * Returns how many turns were removed.
+ */
+export function clearConversations(file: string = CONVERSATIONS_FILE, shop?: string): number {
+  let removed = 0;
+  for (const f of [file, `${file}.1`]) {
+    const all = readTurns(f);
+    const keep = shop === undefined ? [] : all.filter((t) => shopOfTurn(t) !== shop);
+    removed += all.length - keep.length;
+    if (all.length) rewrite(f, keep);
+    else if (shop === undefined) fs.rmSync(f, { force: true });
+  }
+  return removed;
 }
 
 // --- grouping ------------------------------------------------------------------------------------

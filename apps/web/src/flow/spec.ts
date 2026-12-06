@@ -42,6 +42,8 @@ export const FlowSpecSchema = z
       maxCards: z.number().int().min(1).max(8).default(3),
       /** The slot that sets the quantity of each cart line (passengers for tickets). */
       quantityFrom: z.string().optional(),
+      /** Slots that only change an item's price (size, milk): changing one after choosing keeps the choice and re-prices the cart, instead of starting the search again. */
+      modifiers: z.array(z.string()).default([]),
       /** Put items with the highest `highest` attribute first when the slots in `when` match; otherwise cheapest first. */
       rank: z
         .object({ highest: z.string(), when: z.record(z.string(), z.array(z.string())).default({}) })

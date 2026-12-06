@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 import { hasLiveKeys } from "./modes";
+import { VerticalSchema } from "./verticals";
 import { DATA_DIR, TENANT_CONFIG } from "./paths";
 
 /**
@@ -13,9 +14,9 @@ export const LangSchema = z.enum(["en", "hi", "hinglish", "ta", "thanglish"]);
 
 export const ConfigSchema = z.strictObject({
   tenant: z.string().min(1),
-  activePack: z.enum(["ticketing", "tv-retail", "chennai-metro"]),
+  activePack: VerticalSchema,
   /** The store that opens instead of activePack when the live voice keys are all set, unless one was picked in the admin. */
-  livePack: z.enum(["ticketing", "tv-retail", "chennai-metro"]).optional(),
+  livePack: VerticalSchema.optional(),
   languages: z.array(LangSchema).min(1),
   turnMode: z.enum(["manual", "stt"]).default("manual"),
   /** After the first tap the kiosk keeps listening between answers, so the customer just talks. */
@@ -39,10 +40,7 @@ export const ConfigSchema = z.strictObject({
    * agent may look a term up on trusted websites. Style only: facts, prices and the guard are code and never come from here.
    */
   roles: z
-    .partialRecord(
-      z.enum(["ticketing", "tv-retail", "chennai-metro"]),
-      z.strictObject({ prompt: z.string().trim().max(800).optional(), web: z.boolean().optional() }),
-    )
+    .record(VerticalSchema, z.strictObject({ prompt: z.string().trim().max(800).optional(), web: z.boolean().optional() }))
     .default({}),
   /** Keep what customers say (numbers and emails hidden) for the admin's Conversations page. */
   saveConversations: z.boolean().default(true),

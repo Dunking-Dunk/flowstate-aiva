@@ -14,6 +14,7 @@ import { createRegistry } from "./builtins";
 import { loadConfig, type AppConfig } from "./config";
 import { bus } from "./events";
 import { MemorySessionStore } from "./sessionStore";
+import { ShopMismatch, ShopUnavailable, configFor, identityFor, shopKey, type Identity } from "./shops";
 import type { FlowState, TurnInput, TurnResult } from "./types";
 
 /**
@@ -62,9 +63,10 @@ export function getPlatform(): Platform {
  * The catalog a turn uses. From the files by default. With CATALOG_SOURCE=postgres and a database that has this pack's catalog: from the database (read into
  * memory, so the turn makes no query). If the database has none, or is down, the files answer: a store never loses its catalog to a database problem.
  */
-async function catalogFor(pack: string) {
-  if (process.env.CATALOG_SOURCE?.trim().toLowerCase() === "postgres") {
-    const fromDb = await postgresCatalog(pack);
+async function catalogFor(pack: string, shopId?: string) {
+  // A shop other than the single-shop install has its catalog in the database (a copy of the template's at first); the files are its safety net when the database is down.
+  if (shopId || process.env.CATALOG_SOURCE?.trim().toLowerCase() === "postgres") {
+    const fromDb = await postgresCatalog(pack, shopId);
     if (fromDb) return fromDb;
   }
   return loadCatalog(pack);
@@ -101,15 +103,27 @@ function inOrder<T>(sessionId: string, work: () => Promise<T>): Promise<T> {
 }
 
 /** One customer turn: run the brain with the real ports, then publish what happened. */
-export function runTurn(input: TurnInput): Promise<TurnResult> {
+export function runTurn(input: TurnInput, resolved?: Identity): Promise<TurnResult> {
   return inOrder(input.sessionId, async () => {
-    const config = checkConfig();
+    let identity = resolved;
+    if (!identity) {
+      const r = await identityFor(input.shopId, input.kioskId); // the voice agent names its shop in the body; a browser's identity came from its cookie
+      if (!r.ok) throw new ShopUnavailable(r.error);
+      identity = r.identity;
+    }
+    const config = configFor(identity, () => checkConfig());
     const { sessions, payment, notify, llm } = getPlatform();
-    // A running session keeps its pack; a new config applies from the next customer.
-    const pack = (await sessions.get(input.sessionId))?.pack ?? config.activePack;
+    // A running session keeps its pack and its shop, and no other shop may take part in it. A new config applies from the next customer.
+    const known = await sessions.get(input.sessionId);
+    const running = known && known.state !== "END" ? known : null;
+    if (running && shopKey(running) !== shopKey(identity)) throw new ShopMismatch();
+    const pack = (known && shopKey(known) === shopKey(identity) ? known.pack : undefined) ?? config.activePack;
+    const shop = { shopId: identity.shopId, kioskId: identity.kioskId };
+    input = { ...input, shopId: shop.shopId, kioskId: shop.kioskId };
     const engine = createEngine({
-      ports: { catalog: await catalogFor(pack), payment, notify, sessions },
+      ports: { catalog: await catalogFor(pack, shop.shopId), payment, notify, sessions },
       defaultPack: pack,
+      timezone: identity.shop?.timezone, // the hours an item is served are the shop's own
       confidenceThreshold: config.thresholds.sttConfidence,
       maxQuestions: config.thresholds.maxQuestions,
       // A pack may price a fare per pair of stations (attrs.fare = "od"): the OFFICIAL fare from this kiosk's station to the destination.
@@ -140,27 +154,27 @@ export function runTurn(input: TurnInput): Promise<TurnResult> {
         sessions.hold(input.sessionId, STAFF_WAIT_MS);
       }
     }
-    recordTurn(input, result, config, pack);
+    recordTurn(input, result, config, pack, shop);
     if (config.saveConversations) {
-      const line = turnRecord(input, result, pack);
+      const line = turnRecord(input, result, pack, Date.now(), shop);
       if (line) {
         appendTurn(line);
         mirrorTurn(line);
       }
     }
     const created = result.events.find((e) => e.type === "order.created");
-    if (created?.type === "order.created") mirrorOrder({ orderId: created.orderId, sessionId: result.sessionId, pack, total: created.total, cart: result.view.cart });
+    if (created?.type === "order.created") mirrorOrder({ orderId: created.orderId, sessionId: result.sessionId, pack, total: created.total, cart: result.view.cart, ...shop });
     return result;
   });
 }
 
 /** Publishes a turn's events and records any new flow state for the funnel. */
-function recordTurn(input: TurnInput, result: TurnResult, config: AppConfig, pack: string): void {
+function recordTurn(input: TurnInput, result: TurnResult, config: AppConfig, pack: string, shop: { shopId?: string; kioskId?: string }): void {
   const platform = getPlatform();
   const { lastState } = platform;
   const logging = config.modules["analytics.jsonl"]?.enabled !== false;
   platform.logging = logging;
-  const ctx = { sessionId: result.sessionId, pack, lang: input.lang };
+  const ctx = { sessionId: result.sessionId, pack, lang: input.lang, ...(shop.shopId ? { shopId: shop.shopId } : {}), ...(shop.kioskId ? { kioskId: shop.kioskId } : {}) };
   const close = result.events.find((e) => e.type === "session.closed");
   const abandoned = close?.type === "session.closed" && (close.reason === "timeout" || close.reason === "restart");
 

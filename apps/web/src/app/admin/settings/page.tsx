@@ -9,6 +9,7 @@ import { liveRuntime } from "@/core/runtime";
 import { llmLimitedAt } from "@/core/agentLink";
 import { loadMetro } from "@/core/metroData";
 import { readManifests } from "@/core/packManifest";
+import { adminContext } from "@/core/adminPage";
 import ConfigEditor from "@/modules/admin/ConfigEditor";
 import { Badge, Card, Empty, PageHeader, Table, cell, clock, quiet, when } from "@/modules/admin/ui";
 
@@ -75,6 +76,7 @@ function recentChanges(): { ts: number; text: string }[] {
 }
 
 export default async function SettingsPage() {
+  if (!(await adminContext("platform.settings"))) return <Empty>These settings run the whole platform. Your shop's settings are under Shop settings.</Empty>;
   let state: ReturnType<typeof currentConfig> | null = null;
   let problem = "";
   try {

@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { agentAuthorized } from "@/core/agentLink";
 import { isPack, readCatalog, readPlaces } from "@/core/packData";
+import { identityFor } from "@/core/shops";
+import { shopCatalogItems } from "@/modules/postgres/catalog";
 
 export const dynamic = "force-dynamic";
 
@@ -16,6 +18,9 @@ export async function GET(req: Request) {
   const pack = new URL(req.url).searchParams.get("pack");
   if (!isPack(pack)) return NextResponse.json({ error: "invalid_pack" }, { status: 400 });
 
+  const who = await identityFor(new URL(req.url).searchParams.get("shop") ?? undefined);
+  if (!who.ok) return NextResponse.json({ error: who.error }, { status: who.status });
+
   // Most useful first: the names themselves, then the same names in other languages, then the spellings people use.
   // The agent keeps as many as fit the recogniser's limit, in this order.
   const tiers: string[][] = [[], [], []];
@@ -30,7 +35,7 @@ export async function GET(req: Request) {
   };
   try {
     const places = readPlaces(pack).groups;
-    const items = readCatalog(pack).file.items;
+    const items = who.identity.shopId ? ((await shopCatalogItems(pack, who.identity.shopId)) ?? readCatalog(pack).file.items) : readCatalog(pack).file.items; // the shop's own names
     for (const g of places) for (const v of g.values) add(0, v.label);
     for (const item of items) {
       add(0, item.label);

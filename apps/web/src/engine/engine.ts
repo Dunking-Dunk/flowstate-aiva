@@ -27,6 +27,7 @@ import {
   type SlotUpdate,
   type Understanding,
 } from "@/nlu";
+import { comboIds, modifierDelta, modifierWords, servedAt } from "@/modules/catalog/rules";
 import { loadPack } from "./pack";
 import { hasReply, inr, limitSentences, renderReply, replyLang } from "./replies";
 import { chipsFor, displayValue, plainValue } from "./view";
@@ -48,6 +49,8 @@ export interface EngineOptions {
   defaultPack: string;
   packsDir?: string;
   now?: () => number;
+  /** The shop's time zone, for the hours an item is served (menu_from and menu_to). Default Asia/Kolkata. */
+  timezone?: string;
   newOrderId?: () => string;
   /** Below this a slot value is not accepted without the customer confirming it. Default 0.7 (tenant `sttConfidence`). */
   confidenceThreshold?: number;
@@ -145,6 +148,7 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
   const newSession = (): Session => ({
     id: input.sessionId, pack: pack.id, lang, state: flow.initial as FlowState, slots: {}, cart: [],
     questionsAsked: 0, misses: 0, upsellShown: false, startedAt: now(), lastActivity: now(),
+    ...(input.shopId ? { shopId: input.shopId } : {}), ...(input.kioskId ? { kioskId: input.kioskId } : {}),
   });
 
   let s = await ports.sessions.get(input.sessionId);
@@ -154,12 +158,34 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
 
   // The catalog as THIS session sees it: a pack may price an item for the customer's situation (the Chennai Metro pack prices a ticket per pair of
   // stations, opts.priceItem). `s.slots` is read when called, so the price follows what the customer has chosen so far.
-  const priceOf = (item: CatalogItem): CatalogItem => (opts.priceItem ? opts.priceItem(item, { pack: pack.id, slots: s.slots }) : item);
+  // What the customer chose for each detail the item prices (size, milk): the catalog's own `mod_<slot>_<option>` keys say what each option adds.
+  const chosen = (): Record<string, string | number> => Object.fromEntries(Object.entries(s.slots).map(([k, v]) => [k, v.value as string | number]));
+  const priceOf = (item: CatalogItem): CatalogItem => {
+    const base = opts.priceItem ? opts.priceItem(item, { pack: pack.id, slots: s.slots }) : item;
+    const delta = modifierDelta(base.attrs, chosen());
+    return delta === 0 ? base : { ...base, price: Math.max(1, base.price + delta) };
+  };
+  // On the menu now: not sold out (the catalog port leaves those out), inside its hours, and for a combo, everything in it too.
+  const timezone = opts.timezone ?? "Asia/Kolkata";
+  const offered = async (item: CatalogItem): Promise<boolean> => {
+    if (!servedAt(item.attrs, new Date(now()), timezone)) return false;
+    for (const id of comboIds(item.attrs)) {
+      const part = await ports.catalog.get(id);
+      if (!part || !servedAt(part.attrs, new Date(now()), timezone)) return false;
+    }
+    return true;
+  };
   const catalog = {
-    search: async (q: Parameters<Ports["catalog"]["search"]>[0]) => (await ports.catalog.search(q)).map(priceOf),
+    search: async (q: Parameters<Ports["catalog"]["search"]>[0]) => {
+      // Asked for everything, then cut, so an item that is not served now never takes a place from one that is.
+      const all = await ports.catalog.search({ ...q, limit: 500 });
+      const open: CatalogItem[] = [];
+      for (const it of all) if (await offered(it)) open.push(it);
+      return open.slice(0, Math.max(0, q.limit ?? 3)).map(priceOf);
+    },
     get: async (id: string) => {
       const it = await ports.catalog.get(id);
-      return it ? priceOf(it) : it;
+      return it && (await offered(it)) ? priceOf(it) : null;
     },
     compare: (ids: string[]) => ports.catalog.compare(ids),
   };
@@ -266,14 +292,17 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
     const lines: CartLine[] = [];
     for (const l of b.lines) {
       const item = await catalog.get(l.id);
-      if (item) lines.push({ id: item.id, label: item.label, unitPrice: item.price, qty: l.perUnit ? qtyOf(s.slots) : 1 });
+      if (item) {
+        const how = modifierWords(item.attrs, chosen(), (slot, option) => plainValue(specs.slots[slot], option, lang)); // "Latte (large, oat)"
+        lines.push({ id: item.id, label: how.length ? `${item.label} (${how.join(", ")})` : item.label, unitPrice: item.price, qty: l.perUnit ? qtyOf(s.slots) : 1 });
+      }
     }
     s.cart = lines;
     events.push({ type: "cart.updated", total: total(), lines: lines.length });
   };
 
   const confirmText = () =>
-    say("confirm", { ...slotVars(s.slots), item: s.cart.map((l) => l.label).join(" + "), total: inr(total()) });
+    say("confirm", { ...slotVars(s.slots), item: s.cart.map((l) => l.label).join(" + "), items: s.cart.map((l) => (l.qty > 1 ? `${l.qty} × ${l.label}` : l.label)).join(" + "), total: inr(total()) });
 
   const makeOfferCard = async () => {
     if (!b.offer) return;
@@ -477,7 +506,9 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
 
     // Only the quantity changed after choosing: keep the choice, update the cart.
     const qtySlot = flow.catalog.quantityFrom;
-    const onlyQty = qtySlot !== undefined && r.accepted.length > 0 && r.accepted.every((x) => x.slot === qtySlot);
+    // The quantity, or a detail that only changes the price (size, milk), changed after choosing: keep the choice and re-price the cart.
+    const reprice = new Set([...(qtySlot ? [qtySlot] : []), ...flow.catalog.modifiers]);
+    const onlyQty = reprice.size > 0 && r.accepted.length > 0 && r.accepted.every((x) => reprice.has(x.slot));
     if (onlyQty && (s.state === "UPSELL" || s.state === "CONFIRM")) {
       await rebuildCart();
       await makeOfferCard();

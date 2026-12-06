@@ -1,0 +1,140 @@
+{
+  "pack": "cinema-snacks",
+  "demo": true,
+  "note": "A demo cinema snack counter. Every name and price is invented. Size changes the price (mod_size_*), the matinee deal is served on weekdays from 11:00 to 16:00 (menu_from, menu_to, menu_days), and a combo is sold at its own price (includes).",
+  "currency": "INR",
+  "items": [
+    {
+      "id": "popcorn-salted",
+      "label": "Salted popcorn",
+      "price": 180,
+      "attrs": {
+        "kind": "item",
+        "category": "popcorn",
+        "mod_size_small": -40,
+        "mod_size_large": 60
+      }
+    },
+    {
+      "id": "popcorn-caramel",
+      "label": "Caramel popcorn",
+      "price": 220,
+      "attrs": {
+        "kind": "item",
+        "category": "popcorn",
+        "mod_size_small": -40,
+        "mod_size_large": 60
+      }
+    },
+    {
+      "id": "popcorn-cheese",
+      "label": "Cheese popcorn",
+      "price": 230,
+      "attrs": {
+        "kind": "item",
+        "category": "popcorn",
+        "mod_size_small": -40,
+        "mod_size_large": 60
+      }
+    },
+    {
+      "id": "coke",
+      "label": "Cola",
+      "price": 120,
+      "attrs": {
+        "kind": "item",
+        "category": "drinks",
+        "mod_size_small": -40,
+        "mod_size_large": 60
+      }
+    },
+    {
+      "id": "orange-fizz",
+      "label": "Orange fizz",
+      "price": 120,
+      "attrs": {
+        "kind": "item",
+        "category": "drinks",
+        "mod_size_small": -40,
+        "mod_size_large": 60
+      }
+    },
+    {
+      "id": "water",
+      "label": "Mineral water",
+      "price": 40,
+      "attrs": {
+        "kind": "item",
+        "category": "drinks"
+      }
+    },
+    {
+      "id": "nachos",
+      "label": "Nachos with salsa",
+      "price": 200,
+      "attrs": {
+        "kind": "item",
+        "category": "bites"
+      }
+    },
+    {
+      "id": "samosa",
+      "label": "Samosa (2 pieces)",
+      "price": 60,
+      "attrs": {
+        "kind": "item",
+        "category": "bites"
+      }
+    },
+    {
+      "id": "hot-dog",
+      "label": "Hot dog",
+      "price": 150,
+      "attrs": {
+        "kind": "item",
+        "category": "bites"
+      }
+    },
+    {
+      "id": "combo-classic",
+      "label": "Popcorn and cola combo",
+      "price": 270,
+      "attrs": {
+        "kind": "item",
+        "category": "combos",
+        "includes": "popcorn-salted,coke"
+      }
+    },
+    {
+      "id": "combo-sweet",
+      "label": "Caramel popcorn and cola combo",
+      "price": 310,
+      "attrs": {
+        "kind": "item",
+        "category": "combos",
+        "includes": "popcorn-caramel,coke"
+      }
+    },
+    {
+      "id": "combo-matinee",
+      "label": "Matinee: cheese popcorn and water",
+      "price": 230,
+      "attrs": {
+        "kind": "item",
+        "category": "combos",
+        "includes": "popcorn-cheese,water",
+        "menu_from": "11:00",
+        "menu_to": "16:00",
+        "menu_days": "mon-fri"
+      }
+    },
+    {
+      "id": "addon_cola",
+      "label": "Cola",
+      "price": 100,
+      "attrs": {
+        "kind": "addon"
+      }
+    }
+  ]
+}

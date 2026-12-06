@@ -1,9 +1,12 @@
 import { currentConfig } from "@/core/configStore";
+import { adminContext } from "@/core/adminPage";
 import { isPack, readPlaces } from "@/core/packData";
 import PlacesEditor from "@/modules/admin/PlacesEditor";
 import { Card, Empty, PackTabs, PageHeader } from "@/modules/admin/ui";
 
 export default async function PlacesPage({ searchParams }: { searchParams: Promise<{ pack?: string | string[] }> }) {
+  const ctx = await adminContext("lists.edit");
+  if (!ctx) return <Empty>The lists are shared by every shop of a kind, so only the platform admin changes them.</Empty>;
   const asked = (await searchParams).pack;
   const pack = isPack(asked) ? asked : currentConfig().config.activePack; // the store that is running
 

@@ -6,6 +6,7 @@ import { resolveModes, hasAll } from "@/core/modes";
 import { checkConfig, getPlatform } from "@/core/platform";
 import { RateLimiter, clientId } from "@/core/rateLimit";
 import { liveRuntime } from "@/core/runtime";
+import { configFor, identify, shopKey } from "@/core/shops";
 
 export const dynamic = "force-dynamic";
 
@@ -41,9 +42,13 @@ export async function POST(req: Request) {
   if (!body.success) return NextResponse.json({ error: "invalid_input" }, { status: 400 });
   const { sessionId, lang } = body.data;
 
+  const who = await identify(req);
+  if (!who.ok) return NextResponse.json({ error: who.error }, { status: who.status });
+  const { identity } = who;
+
   let config;
   try {
-    config = checkConfig();
+    config = configFor(identity, () => checkConfig());
   } catch (err) {
     console.error(err);
     return NextResponse.json({ error: "config_invalid" }, { status: 500 });
@@ -63,8 +68,10 @@ export async function POST(req: Request) {
   const { LIVEKIT_URL, LIVEKIT_API_KEY, LIVEKIT_API_SECRET } = process.env as Record<string, string>;
   // One room per customer and language: changing language starts a fresh room, so the agent is dispatched again with the new language.
   const room = `aiva-${sessionId}-${lang}`;
-  // A customer already in a session keeps the pack they started with; a new one gets the active pack.
-  const pack = (await getPlatform().sessions.get(sessionId))?.pack ?? config.activePack;
+  // A customer already in a session keeps the pack they started with; a new one gets the active pack. A session of another shop is not ours to join.
+  const known = await getPlatform().sessions.get(sessionId);
+  if (known && known.state !== "END" && shopKey(known) !== shopKey(identity)) return NextResponse.json({ error: "wrong_shop" }, { status: 403 });
+  const pack = known && shopKey(known) === shopKey(identity) ? known.pack : config.activePack;
 
   const token = new AccessToken(LIVEKIT_API_KEY.trim(), LIVEKIT_API_SECRET.trim(), { identity: `kiosk-${sessionId}`, name: "Kiosk", ttl: TOKEN_TTL });
   token.addGrant({ roomJoin: true, room, canPublish: true, canSubscribe: true, canPublishData: true });
@@ -73,7 +80,7 @@ export async function POST(req: Request) {
     emptyTimeout: 30,
     departureTimeout: 20,
     // mode: "gemini" lets Gemini answer what the rules do not understand (under guardrails); "brain" is the brain alone.
-    agents: [new RoomAgentDispatch({ agentName: AGENT_NAME, metadata: JSON.stringify({ sessionId, lang, pack, mode: modes.capabilities.chat.status === "ok" ? "gemini" : "brain", avatar: modes.avatarVideo, hearing: config.speech.hearing, voice: config.speech.voice, here: config.kioskStation }) })],
+    agents: [new RoomAgentDispatch({ agentName: AGENT_NAME, metadata: JSON.stringify({ sessionId, lang, pack, ...(identity.shopId ? { shop: identity.shopId, kiosk: identity.kioskId } : {}), mode: modes.capabilities.chat.status === "ok" ? "gemini" : "brain", avatar: modes.avatarVideo, hearing: config.speech.hearing, voice: config.speech.voice, here: config.kioskStation }) })],
   });
 
   return NextResponse.json({ url: LIVEKIT_URL.trim(), token: await token.toJwt(), room });

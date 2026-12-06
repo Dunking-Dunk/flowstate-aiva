@@ -36,6 +36,9 @@ export interface CartLine {
 export interface Session {
   id: string;
   pack: string;
+  /** The shop and counter this conversation belongs to. Set by the server from the kiosk's identity, never taken from a browser; missing means the default shop. */
+  shopId?: string;
+  kioskId?: string;
   lang: LangCode;
   state: FlowState;
   slots: Record<string, SlotValue>;
@@ -55,6 +58,9 @@ export interface Session {
 /** What the customer sends to the engine for one turn. */
 export interface TurnInput {
   sessionId: string;
+  /** Set by the server (from the kiosk's device token), never by the request body: a new session starts in this shop. */
+  shopId?: string;
+  kioskId?: string;
   lang: LangCode;
   source: InputSource;
   text?: string; // speech transcript or typed text
@@ -145,6 +151,8 @@ export type BusEnvelope = BusEvent & {
   ts: number;
   pack: string;
   lang: LangCode;
+  shopId?: string;
+  kioskId?: string;
 };
 
 export interface TurnResult {

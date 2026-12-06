@@ -304,6 +304,8 @@ async def entrypoint(ctx: JobContext) -> None:
     if auto:
         lang = "en"  # until the customer speaks: English, then the agent follows what it hears
     pack = meta.get("pack", "ticketing")
+    shop = meta.get("shop", "")  # the shop this counter belongs to; empty for the single-shop install
+    kiosk = meta.get("kiosk", "")
     mode = meta.get("mode", "brain")
     hearing = meta.get("hearing", "sarvam")  # the admin's speech settings, sent with the room token
     voice_pref = meta.get("voice", "sarvam")
@@ -327,9 +329,9 @@ async def entrypoint(ctx: JobContext) -> None:
     ctx.room.register_text_stream_handler(TOPIC_INPUT, lambda r, who: asyncio.create_task(early_input(r, who)))
     asyncio.create_task(model_layer.warm(http))  # the handshake with the model is paid now, not on the customer's first sentence
 
-    brain = Brain(http, session_id, BRAIN_LANGUAGE.get(lang, lang), pack)
+    brain = Brain(http, session_id, BRAIN_LANGUAGE.get(lang, lang), pack, shop, kiosk)
     # the store's own names (so the recogniser expects them) and the assistant's role: fetched together, not one after the other
-    keyterms, early_role = await asyncio.gather(fetch_keyterms(http, pack), role_mod.fetch(http, pack))
+    keyterms, early_role = await asyncio.gather(fetch_keyterms(http, pack, shop), role_mod.fetch(http, pack, shop))
     if early_role is not None and early_role.kind == "guide":
         asyncio.create_task(metro_data.get(http))  # the metro dataset is read before the first question, not during it
     log.info("keyterms for the recogniser: %d", len(keyterms))

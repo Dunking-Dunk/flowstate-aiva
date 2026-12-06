@@ -30,3 +30,7 @@ e2e_picture*.png
 
 # copied from node_modules by scripts/vendor-three.mjs
 apps/web/public/vendor/
+
+# compiled Python
+__pycache__/
+*.pyc
