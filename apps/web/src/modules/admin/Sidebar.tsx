@@ -15,6 +15,7 @@ interface Item {
 const ITEMS: Item[] = [
   { href: "/admin", label: "Overview", hint: "How the shop is doing", show: () => true },
   { href: "/admin/conversations", label: "Conversations", hint: "Every chat, in detail", show: () => true },
+  { href: "/admin/orders", label: "Orders", hint: "What was ordered and paid", show: (c) => c.database },
   { href: "/admin/catalog", label: "What you sell", hint: "Items, prices, what is sold out", show: () => true },
   { href: "/admin/kiosks", label: "Counters", hint: "Pair a screen, see who is online", show: (c) => c.ownShop && c.database },
   { href: "/admin/shop", label: "Shop settings", hint: "Languages, timers, how it sounds", show: (c) => c.ownShop && c.database },

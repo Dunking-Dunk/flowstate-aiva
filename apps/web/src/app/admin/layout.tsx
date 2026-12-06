@@ -45,11 +45,16 @@ export default async function AdminLayout({ children }: { children: ReactNode })
   // Which shop the screens show: a manager's own; the platform admin's is the one they opened (the demo shop until they open another).
   const pool = getPool();
   const opened = jar.get(VIEW_SHOP_COOKIE)?.value;
-  const shopId = actor.role === "shop_manager" ? actor.shopId! : opened || "demo";
+  let shopId = actor.role === "shop_manager" ? actor.shopId! : opened || "demo";
   let shopName = "Demo shop";
   let shops: { id: string; name: string }[] = [];
   if (pool) {
-    if (shopId !== "demo") shopName = (await readOrNull(() => getShop(pool, shopId), "read shop"))?.name ?? shopId;
+    if (shopId !== "demo") {
+      const found = await readOrNull(() => getShop(pool, shopId), "read shop");
+      if (found) shopName = found.name;
+      else if (found === null && actor.role === "platform_admin") shopId = "demo"; // the shop that was open is gone: the demo shop, as the pages do
+      else shopName = shopId;
+    }
     if (actor.role === "platform_admin") shops = ((await readOrNull(() => listShops(pool), "list shops")) ?? []).map((s) => ({ id: s.id, name: s.name }));
   }
 

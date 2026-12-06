@@ -74,7 +74,7 @@ async function select(selector: Selector): Promise<{ shops: ShopRow[]; missing: 
   return { shops, missing };
 }
 
-type Planned = { row: BulkRow; apply?: (who: string) => Promise<void> };
+type Planned = { row: BulkRow; apply?: (who: string) => Promise<void>; /** Named in the selector but not a shop: answered, never recorded (a record needs a shop). */ unknown?: boolean };
 
 /** What the change would do to one shop, and how to do it. */
 async function planOne(shop: ShopRow, change: Change): Promise<Planned> {
@@ -120,7 +120,7 @@ async function planOne(shop: ShopRow, change: Change): Promise<Planned> {
 async function planAll(selector: Selector, change: Change) {
   const { shops, missing } = await select(selector);
   const planned: Planned[] = [];
-  for (const id of missing) planned.push({ row: { shopId: id, name: id, status: "refused", message: "There is no such shop.", before: null, after: null } });
+  for (const id of missing) planned.push({ unknown: true, row: { shopId: id, name: id, status: "refused", message: "There is no such shop.", before: null, after: null } });
   for (const shop of shops) {
     try {
       planned.push(await planOne(shop, change));
@@ -156,7 +156,9 @@ export async function applyBulk(selectorIn: unknown, changeIn: unknown, who: str
   const pool = need();
   const batchId = crypto.randomUUID();
   const rows: BulkRow[] = [];
+  const unknown = new Set<string>();
   for (const p of await planAll(selector, change)) {
+    if (p.unknown) unknown.add(p.row.shopId);
     if (p.row.status !== "will_apply" || !p.apply) {
       rows.push(p.row);
       continue;
@@ -168,12 +170,13 @@ export async function applyBulk(selectorIn: unknown, changeIn: unknown, who: str
       rows.push({ ...p.row, status: "refused", message: (err as Error).message });
     }
   }
-  if (rows.length) {
-    await recordBulk(pool, { id: batchId, actor: who, selector, change, results: rows.map((r) => ({ shopId: r.shopId, status: r.status as "applied" | "unchanged" | "refused", message: r.message, before: r.before, after: r.after })) }).catch((err) => {
+  const recorded = rows.filter((r) => !unknown.has(r.shopId));
+  if (recorded.length) {
+    await recordBulk(pool, { id: batchId, actor: who, selector, change, results: recorded.map((r) => ({ shopId: r.shopId, status: r.status as "applied" | "unchanged" | "refused", message: r.message, before: r.before, after: r.after })) }).catch((err) => {
       // The shops are already changed; the record of it failing must be seen, not hidden.
       throw new Error(`The change was made but could not be recorded: ${(err as Error).message}`);
     });
-    for (const r of rows) if (r.status === "applied") await insertAudit(pool, "config", "bulk.applied", null, { batch: batchId, change: change.type }, Date.now(), { shop: r.shopId, actor: who });
+    for (const r of recorded) if (r.status === "applied") await insertAudit(pool, "config", "bulk.applied", null, { batch: batchId, change: change.type }, Date.now(), { shop: r.shopId, actor: who });
   }
   return { batchId, rows };
 }

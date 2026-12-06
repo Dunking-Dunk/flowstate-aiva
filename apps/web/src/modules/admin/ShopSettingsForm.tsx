@@ -39,16 +39,22 @@ export default function ShopSettingsForm({ shop, effective, kinds, defaults }: {
     e.preventDefault();
     setBusy(true);
     setNote(null);
-    const roles = Object.fromEntries(kinds.map((k) => [k.id, { prompt: prompts[k.id].trim() }]).filter(([, v]) => (v as { prompt: string }).prompt !== ""));
-    const r = await api("/api/admin/shop-settings", "PATCH", {
-      settings: {
-        languages,
-        handsFree,
-        saveConversations,
-        thresholds: { repromptMs: Math.round(Number(reprompt) * 1000), resetMs: Math.round(Number(reset) * 1000) },
-        ...(Object.keys(roles).length ? { roles } : {}),
-      },
-    });
+    // Only what was changed is saved, so a setting left alone keeps following the platform's and the kind's defaults. A cleared manner is sent as empty, which means "the standard one".
+    const settings: Record<string, unknown> = {};
+    if (JSON.stringify([...languages].sort()) !== JSON.stringify([...(effective.languages ?? shop.languages)].sort())) settings.languages = languages;
+    if (handsFree !== (effective.handsFree ?? false)) settings.handsFree = handsFree;
+    if (saveConversations !== (effective.saveConversations ?? true)) settings.saveConversations = saveConversations;
+    const thresholds: Record<string, number> = {};
+    if (Number(reprompt) * 1000 !== (effective.thresholds?.repromptMs ?? defaults.repromptMs)) thresholds.repromptMs = Math.round(Number(reprompt) * 1000);
+    if (Number(reset) * 1000 !== (effective.thresholds?.resetMs ?? defaults.resetMs)) thresholds.resetMs = Math.round(Number(reset) * 1000);
+    if (Object.keys(thresholds).length) settings.thresholds = thresholds;
+    const roles = Object.fromEntries(kinds.filter((k) => prompts[k.id].trim() !== (effective.roles?.[k.id]?.prompt ?? "")).map((k) => [k.id, { prompt: prompts[k.id].trim() }]));
+    if (Object.keys(roles).length) settings.roles = roles;
+    if (Object.keys(settings).length === 0) {
+      setBusy(false);
+      return setNote({ ok: true, text: "Nothing was changed." });
+    }
+    const r = await api("/api/admin/shop-settings", "PATCH", { settings });
     setBusy(false);
     setNote(r.ok ? { ok: true, text: "Saved. The next customer gets it." } : { ok: false, text: r.message });
     if (r.ok) router.refresh();

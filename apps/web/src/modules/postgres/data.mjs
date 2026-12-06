@@ -237,6 +237,17 @@ export async function recordOrder(db, o) {
   }
 }
 
+/** A shop's newest orders with their lines, for the admin's Orders page. */
+export async function listOrders(db, shop, limit = 100) {
+  const orders = (await db.query("select order_id, session_id, pack, total, created_at, paid_at, kiosk_id from orders where shop_id = $1 order by created_at desc, order_id limit $2", [shopOf(shop), limit])).rows;
+  if (!orders.length) return [];
+  const lines = (await db.query("select order_id, position, item_label, qty, unit_price from order_lines where order_id = any($1) order by order_id, position", [orders.map((o) => o.order_id)])).rows;
+  return orders.map((o) => ({
+    orderId: o.order_id, sessionId: o.session_id, pack: o.pack, total: o.total, createdAt: o.created_at, paidAt: o.paid_at, kioskId: o.kiosk_id,
+    lines: lines.filter((l) => l.order_id === o.order_id).map((l) => ({ label: l.item_label, qty: l.qty, unitPrice: l.unit_price })),
+  }));
+}
+
 export async function markPaid(db, orderId, ts) {
   await db.query("update orders set paid_at = $2 where order_id = $1 and paid_at is null", [orderId, when(ts)]);
 }

@@ -217,6 +217,15 @@ describe.skipIf(!URL)("roles on a real database", () => {
       expect(demo.ok).toBe(false);
     });
 
+    it("a shop the platform admin had opened that is gone falls back to the demo shop, but a shop the request names that does not exist is an error", async () => {
+      const { authorize, VIEW_SHOP_COOKIE } = await import("@/core/adminAccess");
+      const stale = await authorize(req("/x", { cookie: `${platform}; ${VIEW_SHOP_COOKIE}=no-longer-here` }), "catalog.read");
+      expect(stale.ok && stale.shop).toBe("demo");
+      const named = await authorize(req("/x?shop=no-longer-here", { cookie: platform }), "catalog.read");
+      expect(named.ok).toBe(false);
+      if (!named.ok) expect(named.response.status).toBe(404);
+    });
+
     it("catalog: each manager edits their own shop's prices, and the other shop and the template are untouched", async () => {
       const catalog = await import("@/app/api/admin/catalog/route");
       const read = async (cookie: string, shop = "") => {

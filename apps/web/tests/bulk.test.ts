@@ -321,6 +321,17 @@ describe.skipIf(!URL)("on a real database", () => {
       expect(list.body.batches[0].results).toHaveLength(4);
     });
 
+    it("naming a shop that does not exist does not stop the batch from being recorded", async () => {
+      const { POST } = await import("@/app/api/admin/bulk/route");
+      const r = await call(POST, "/api/admin/bulk", platform, { selector: { shops: ["bk-b", "ghost-shop"] }, change: { type: "price", pack: "cafe", id: "muffin", price: 99 }, apply: true });
+      expect(r.status, JSON.stringify(r.body)).toBe(200);
+      expect(Object.fromEntries(r.body.rows.map((x: { shopId: string; status: string }) => [x.shopId, x.status]))).toEqual({ "bk-b": "applied", "ghost-shop": "refused" });
+      expect((await db.query("select shop_id from bulk_results where batch_id = $1", [r.body.batchId])).rows.map((x) => x.shop_id)).toEqual(["bk-b"]);
+      expect(await priceOf("bk-b", "muffin")).toBe(99);
+      const route = await import("@/app/api/admin/bulk/[id]/route");
+      expect((await route.POST(req("/x", { cookie: platform, body: { shopId: "bk-b" } }), { params: Promise.resolve({ id: r.body.batchId }) })).status).toBe(200);
+    });
+
     it("doing it again says 'unchanged' and records nothing as applied", async () => {
       const { POST } = await import("@/app/api/admin/bulk/route");
       const r = await call(POST, "/api/admin/bulk", platform, { selector: { shops: ["bk-a"] }, change: price199, apply: true });
@@ -509,6 +520,13 @@ describe.skipIf(!URL)("on a real database", () => {
       expect(await historyCount()).toBe(before);
     });
 
+    it("an id that is not allowed is reported as a problem, not a crash", async () => {
+      const r = await importCsv(mgr, { pack: "cafe", csv: "id,label,price\nBad Id,Thing,50\n", confirm: true });
+      expect(r.status).toBe(200);
+      expect(r.body.saved).toBe(false);
+      expect(r.body.problems[0]).toMatch(/row 2 \(Thing\): the id "Bad Id" is not allowed/);
+    });
+
     it("'replace' makes the menu exactly the file, but not without the item the add-on offer needs", async () => {
       const lines = "id,label,price,kind\nlatte,Latte,170,item\n";
       const prev = await importCsv(mgr, { pack: "cafe", csv: lines, mode: "replace" });
@@ -605,6 +623,22 @@ describe.skipIf(!URL)("on a real database", () => {
       expect((await call(route.GET, "/api/admin/onboarding?shop=bk-a", mgr)).status).toBe(403);
       expect((await call(route.GET, "/api/admin/onboarding?shop=demo", platform)).status).toBe(400);
       expect((await call(route.GET, "/api/admin/onboarding?shop=ob-a", platform)).status).toBe(200);
+    });
+  });
+
+  describe("orders", () => {
+    it("a shop sees its own orders, with their lines and whether they were paid, and no other shop's", async () => {
+      const pool = (globalThis as { __aivaPg?: pg.Pool }).__aivaPg!;
+      const base = { sessionId: "s-ord", pack: "cafe", total: 250, ts: Date.now() };
+      await data.recordOrder(pool, { ...base, orderId: "ord-a1", shopId: "bk-a", lines: [{ label: "Latte", qty: 2, unitPrice: 100 }, { label: "Brownie", qty: 1, unitPrice: 50 }] });
+      await data.recordOrder(pool, { ...base, orderId: "ord-b1", shopId: "bk-b", lines: [{ label: "Tea", qty: 1, unitPrice: 250 }] });
+      await data.markPaid(pool, "ord-a1", Date.now());
+      const a = await data.listOrders(pool, "bk-a");
+      expect(a.map((o) => o.orderId)).toEqual(["ord-a1"]);
+      expect(a[0]).toMatchObject({ total: 250, lines: [{ label: "Latte", qty: 2 }, { label: "Brownie", qty: 1 }] });
+      expect(a[0].paidAt).not.toBeNull();
+      expect((await data.listOrders(pool, "bk-b"))[0].paidAt).toBeNull();
+      expect(await data.listOrders(pool, "bk-c")).toEqual([]);
     });
   });
 

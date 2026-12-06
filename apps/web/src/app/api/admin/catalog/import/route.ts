@@ -39,7 +39,10 @@ export async function POST(req: Request) {
       const known = (await readShopCatalog(access.shop, pack)).file.items;
       const read = itemsFromCsv(csv, known);
       if (read.problems.length) return NextResponse.json({ saved: false, problems: read.problems, plan: null });
-      incoming = read.items.map((i) => CatalogItemSchema.parse(i));
+      const checked = read.items.map((i) => CatalogItemSchema.safeParse(i));
+      const bad = checked.flatMap((c, n) => (c.success ? [] : [`row ${n + 2} (${read.items[n].label}): ${c.error.issues.map((x) => (x.path[0] === "id" ? `the id "${read.items[n].id}" is not allowed, use lowercase words joined by - or _` : x.message)).join("; ")}`]));
+      if (bad.length) return NextResponse.json({ saved: false, problems: bad, plan: null });
+      incoming = checked.flatMap((c) => (c.success ? [c.data] : []));
     }
     const { plan, saved } = await importShopItems(access.shop, pack, incoming, mode, access.who, confirm);
     return NextResponse.json({ saved, problems: plan.problems, plan });

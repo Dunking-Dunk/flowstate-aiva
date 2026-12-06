@@ -76,8 +76,13 @@ export async function authorizeWith(creds: Credentials, permission: Permission, 
   } else {
     shop = named || opened || DEFAULT_SHOP;
     if (kind === "shop") {
-      const exists = await shopExists(shop);
+      let exists = await shopExists(shop);
       if (exists === undefined) return refuse(503, "shop_unavailable");
+      // A shop opened earlier (the cookie) may be gone since: that falls back to the demo shop. A shop the request itself names that does not exist is an error.
+      if (!exists && !named && opened) {
+        shop = DEFAULT_SHOP;
+        exists = true;
+      }
       if (!exists) return refuse(404, "unknown_shop");
     }
   }

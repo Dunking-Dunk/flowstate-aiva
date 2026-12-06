@@ -147,3 +147,15 @@ export function setOnboardingFlag(db: Db, shopId: string, key: string, value: bo
 export function onboardingFacts(db: Db, shopId: string): Promise<{ kiosks: number; paired: number; turns: number; signedIn: number; menuEdits: number }>;
 export function lastTouch(db: Db, shop: string, pack: string): Promise<Map<string, { change: string; after: Record<string, unknown> | null; by: string }>>;
 export function setTemplateVersion(db: Db, id: string, version: number): Promise<void>;
+
+export interface OrderView {
+  orderId: string;
+  sessionId: string;
+  pack: string;
+  total: number;
+  createdAt: Date;
+  paidAt: Date | null;
+  kioskId: string | null;
+  lines: { label: string; qty: number; unitPrice: number }[];
+}
+export function listOrders(db: Db, shop: string, limit?: number): Promise<OrderView[]>;
