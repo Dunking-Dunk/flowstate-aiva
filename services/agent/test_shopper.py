@@ -6,6 +6,8 @@ import role as role_mod
 import sales
 import shopper
 
+os.environ["AIVA_REPLY_WORDING"] = "model"  # most checks below are about the model's own words; the default (the store's line at once) has its own test
+
 ITEMS = [
     {"id": "nova55", "label": "Nova 55", "price": 52990, "attrs": {"kind": "tv", "brand": "Nova", "size": 55, "panel": "QLED", "hz": 120, "sound_w": 40, "os": "Google TV", "stock": True}},
     {"id": "kiran55", "label": "Kiran 55", "price": 41990, "attrs": {"kind": "tv", "brand": "Kiran", "size": 55, "panel": "LED", "hz": 60, "sound_w": 20, "os": "Google TV", "stock": True}},
@@ -239,6 +241,38 @@ def test_the_way_is_drawn_from_the_metro_data_and_the_model_may_only_repeat_it()
     led, _ = _metro_go(wrong)
     assert not led.own_words and led.reply == METRO.route_text("central", "guindy", "en")  # the dataset's own sentences are said instead
     assert led.route is not None  # and the card is still shown
+
+
+def test_a_way_that_starts_at_a_named_station_starts_there_not_at_the_kiosk():
+    reply = "From Koyambedu, take the Green Line. The fare is Rs 20."
+    model = _Model([[{"functionCall": {"name": "route_info", "args": {"station": "guindy", "from_station": "Koyambedu"}}}], [{"text": reply}]])
+    led, brain = _metro_go(model, "I want to go to Koyambedu metro to Guindy")
+    assert led.route["from"] == "Koyambedu" and led.route["to"] == "Guindy" and led.route["fare"] == METRO.fare("koyambedu", "guindy")
+    assert led.route["steps"][0]["text"].startswith("From Koyambedu,") and "From here" not in led.route["steps"][0]["text"]
+    assert "set" not in [f["ui"]["action"] for f in brain.sent]  # no destination was set for a trip that does not begin at this kiosk
+    assert METRO.route_text("koyambedu", "guindy", "en", True).startswith("From Koyambedu,")
+    assert METRO.route_text("central", "guindy", "en").startswith("From here,")  # without a named start it is still the kiosk
+    bad = _Model([[{"functionCall": {"name": "route_info", "args": {"station": "guindy", "from_station": "Atlantis"}}}], [{"text": "Sorry, I could not find that station."}]])
+    refused = _metro_go(bad, "Atlantis to Guindy")[0]
+    assert refused is None or refused.route is None  # an unknown start shows no route
+
+
+def test_by_default_the_store_line_is_spoken_after_one_model_call():
+    os.environ.pop("AIVA_REPLY_WORDING", None)
+    try:
+        model = _Model([[{"functionCall": {"name": "route_info", "args": {"station": "guindy"}}}], [{"text": "never asked for"}]])
+        led, _ = _metro_go(model)
+        assert led.fast and not led.own_words and led.why == "store_line" and led.reply == METRO.route_text("central", "guindy", "en")
+        assert len(model.sent) == 1 and led.route["to"] == "Guindy"  # the second call, the model's wording, was not made
+        refused = _Model([[{"functionCall": {"name": "route_info", "args": {"station": "x-nowhere"}}}], [{"text": "Sorry, I could not find that station."}]])
+        led, _ = _metro_go(refused, "how do I get to Nowhere")
+        assert len(refused.sent) == 2  # a tool that failed still lets the model recover
+        os.environ["AIVA_REPLY_WORDING"] = "model"
+        model = _Model([[{"functionCall": {"name": "route_info", "args": {"station": "guindy"}}}], [{"text": "Take the Blue Line towards Chennai International Airport for 9 stops to Guindy. The fare is Rs 30."}]])
+        led, _ = _metro_go(model)
+        assert led.own_words and not led.fast and len(model.sent) == 2
+    finally:
+        os.environ["AIVA_REPLY_WORDING"] = "model"
 
 
 def test_a_station_that_is_not_open_yet_is_said_so_and_sent_nowhere():

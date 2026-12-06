@@ -1,3 +1,4 @@
+import { sharedMap } from "@/core/shared";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { z } from "zod";
@@ -37,7 +38,7 @@ export interface PackBundle {
   upsell: UpsellFile;
 }
 
-const cache = new Map<string, PackBundle>();
+const cache = sharedMap<string, PackBundle>("engine_packs");
 
 function readJson(dir: string, packId: string, file: string): unknown {
   return JSON.parse(readFileSync(path.join(dir, "vertical", packId, file), "utf8"));

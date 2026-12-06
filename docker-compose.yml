@@ -52,6 +52,20 @@ services:
       DEEPGRAM_API_KEY: ${DEEPGRAM_API_KEY:-}
       # The voice for Hindi and Tamil (first choice; Gemini is the backup). Either name works in .env.
       SARVAM_API_KEY: ${SARVAM_API_KEY:-${SARVAM_KEY:-}}
+      # How Sarvam speaks (all optional; scripts/voice_samples.py lets you listen first): the model and speaker, one language at a time with _HI / _TA / _EN, and the delivery.
+      SARVAM_TTS_MODEL: ${SARVAM_TTS_MODEL:-}
+      SARVAM_SPEAKER: ${SARVAM_SPEAKER:-}
+      SARVAM_TTS_MODEL_EN: ${SARVAM_TTS_MODEL_EN:-}
+      SARVAM_SPEAKER_EN: ${SARVAM_SPEAKER_EN:-}
+      SARVAM_TTS_MODEL_HI: ${SARVAM_TTS_MODEL_HI:-}
+      SARVAM_SPEAKER_HI: ${SARVAM_SPEAKER_HI:-}
+      SARVAM_TTS_MODEL_TA: ${SARVAM_TTS_MODEL_TA:-}
+      SARVAM_SPEAKER_TA: ${SARVAM_SPEAKER_TA:-}
+      SARVAM_PACE: ${SARVAM_PACE:-}
+      SARVAM_TEMPERATURE: ${SARVAM_TEMPERATURE:-}
+      SARVAM_PITCH: ${SARVAM_PITCH:-}
+      SARVAM_LOUDNESS: ${SARVAM_LOUDNESS:-}
+      SARVAM_PREPROCESS: ${SARVAM_PREPROCESS:-}
       # Only used when 'Open conversation (Gemini)' is switched on in the admin: Gemini answers what the rules do not understand.
       LLM_PROVIDER: ${LLM_PROVIDER:-}
       LLM_API_KEY: ${LLM_API_KEY:-}
@@ -63,6 +77,8 @@ services:
       OPENROUTER_MODEL: ${OPENROUTER_MODEL:-}
       OPENROUTER_FALLBACKS: ${OPENROUTER_FALLBACKS:-}
       OPENROUTER_DATA_COLLECTION: ${OPENROUTER_DATA_COLLECTION:-}
+      # Speed: "store" (default) speaks the store's own line right after the tools ran; "model" asks the model to word it first (about half a second slower).
+      AIVA_REPLY_WORDING: ${AIVA_REPLY_WORDING:-}
       # The photoreal face renderer (profile avatar). Empty = the drawn face. With it:  AVATAR_RENDERER_URL=http://avatar:8010
       AVATAR_RENDERER_URL: ${AVATAR_RENDERER_URL:-}
     restart: unless-stopped

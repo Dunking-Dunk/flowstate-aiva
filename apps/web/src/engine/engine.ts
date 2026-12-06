@@ -598,7 +598,7 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
   // they are treated exactly like the rules' own, so the confidence and confirmation rules still apply.
   // Any failure falls back to the rules' answer and is reported as `module.degraded`.
   if (
-    u && opts.llm && !input.partial && !input.system && input.source !== "tap" && !b.staff && !b.pending &&
+    u && opts.llm && !input.noLlm && !input.partial && !input.system && input.source !== "tap" && !b.staff && !b.pending &&
     (["IDLE", ...PRE_PAY] as FlowState[]).includes(s.state) &&
     u.updates.length === 0 && u.intents.intents.length === 0
   ) {

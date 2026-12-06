@@ -61,6 +61,7 @@ export interface TurnInput {
   sttConfidence?: number; // may be missing or unreliable in some browsers
   tap?: { kind: "option" | "chip" | "button"; value: string };
   partial?: boolean; // true for speech.partial (drives live BROWSE search)
+  noLlm?: boolean; // true when the live agent has already asked its model: the engine does not ask a second one (a slow, duplicate call)
   /** An action from the voice assistant: it shows the customer what they asked for. The same things a tap or a question can do, never payment. */
   ui?: UiAction;
   /** Idle-timer events sent by the screen (Part 2); the brain decides the reply (Part 1). */

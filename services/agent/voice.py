@@ -149,8 +149,63 @@ _STYLE = {
 # 1.1-1.5 s to the first audio (Gemini takes about 3 s), and it really speaks Tamil. Gemini stays as the backup (and as the only voice when
 # there is no Sarvam key). The key is read from SARVAM_API_KEY, or SARVAM_KEY.
 SARVAM_LANGUAGE = {"en": "en-IN", "hi": "hi-IN", "hinglish": "hi-IN", "ta": "ta-IN", "thanglish": "ta-IN"}
-SARVAM_MODEL = os.environ.get("SARVAM_TTS_MODEL", "bulbul:v3")
-SARVAM_SPEAKER = os.environ.get("SARVAM_SPEAKER", "ritu")  # a woman's voice, to match the 3D assistant (v3 speakers work in every language; shubh is a male one)
+SARVAM_MODEL = os.environ.get("SARVAM_TTS_MODEL", "").strip() or "bulbul:v3"  # docker compose passes an unset variable as an empty one: that means "the default"
+SARVAM_SPEAKER = os.environ.get("SARVAM_SPEAKER", "").strip() or "ritu"  # a woman's voice, to match the 3D assistant (v3 speakers work in every language; shubh is a male one)
+
+
+# Turn taking is by silence only: Silero VAD hears sound and quiet, not words, so it works the same in English, Hindi and Tamil. The price: a steady noise (a fan,
+# a TV, a busy counter) keeps it "speaking" and the sentence is never closed, until the kiosk mutes the microphone. This is the safety net: when the recogniser's text
+# has stopped changing for a while but the VAD still says "speaking", the turn is closed on the text we have.
+STALL_S = float(os.environ.get("AIVA_STALL_S", "").strip() or 1.8)
+
+
+def stalled_turn(user_state: str, interim: str, last_text_at: float, now: float, stall_s: float = STALL_S) -> bool:
+    """True when the customer's turn should be closed now: the VAD says they are still speaking, there is text, and the text has not changed for stall_s seconds."""
+    return user_state == "speaking" and bool(interim.strip()) and last_text_at > 0 and now - last_text_at >= stall_s
+
+
+def _number(name: str, low: float, high: float) -> float | None:
+    """A voice setting from the environment, or None (Sarvam's own default) when it is missing, not a number, or outside what Sarvam accepts."""
+    try:
+        v = float(os.environ.get(name, "").strip())
+    except ValueError:
+        return None
+    return v if low <= v <= high else None
+
+
+# The voices chosen by ear (6 December): the newer bulbul:v4-flash for English and Hindi (more natural, and about a third faster to produce), the older bulbul:v3 for
+# Tamil, because v4-flash has no woman's voice in Tamil. SARVAM_TTS_MODEL_* and SARVAM_SPEAKER_* in .env override these, one language at a time.
+DEFAULT_VOICES = {
+    "EN": ("bulbul:v4-flash", "simran_en_customer"),
+    "HI": ("bulbul:v4-flash", "ritu_hi_customer_warm"),
+}
+
+
+def sarvam_settings(lang: str) -> dict:
+    """How Sarvam speaks one language. SARVAM_TTS_MODEL and SARVAM_SPEAKER are the defaults; SARVAM_TTS_MODEL_HI / _SPEAKER_HI (also _EN, _TA) override them for one
+    language, because bulbul:v4-flash voices belong to one language each (and has no woman's voice in Tamil), while bulbul:v3 voices speak every language.
+    SARVAM_PACE (0.5 to 2), SARVAM_TEMPERATURE (0.01 to 1: lower is steadier, higher more expressive), SARVAM_PITCH (-0.5 to 0.5), SARVAM_LOUDNESS (0.1 to 2.5)
+    and SARVAM_PREPROCESS=true (reads numbers and English words out) are optional; try them with scripts/voice_samples.py."""
+    short = {"hinglish": "HI", "thanglish": "TA"}.get(lang, lang.upper())
+    default_model, default_speaker = DEFAULT_VOICES.get(short, (SARVAM_MODEL, SARVAM_SPEAKER))
+    if os.environ.get("SARVAM_TTS_MODEL", "").strip() or os.environ.get("SARVAM_SPEAKER", "").strip():
+        default_model, default_speaker = SARVAM_MODEL, SARVAM_SPEAKER  # one model for everything was asked for in .env: it wins over the built-in choice
+    model = os.environ.get(f"SARVAM_TTS_MODEL_{short}", "").strip() or default_model
+    speaker = os.environ.get(f"SARVAM_SPEAKER_{short}", "").strip()
+    if not speaker:  # the default speaker belongs to the default model: with another model, its own default is used instead
+        speaker = default_speaker if model == default_model else ""
+    out: dict = {"model": model}
+    if speaker:
+        out["speaker"] = speaker
+    for key, name, low, high in (("pace", "SARVAM_PACE", 0.5, 2.0), ("temperature", "SARVAM_TEMPERATURE", 0.01, 1.0), ("pitch", "SARVAM_PITCH", -0.5, 0.5), ("loudness", "SARVAM_LOUDNESS", 0.1, 2.5)):
+        v = _number(name, low, high)
+        if v is not None:
+            out[key] = v
+    if os.environ.get("SARVAM_PREPROCESS", "").strip().lower() in ("1", "true", "yes", "on"):
+        out["enable_preprocessing"] = True
+    return out
+
+
 SAMPLE_RATE = 24000  # the same for every voice, so a fallback does not change the pitch of the stream
 
 
@@ -189,10 +244,9 @@ def _gemini(lang: str):
 def _sarvam(lang: str):
     return sarvam.TTS(
         target_language_code=SARVAM_LANGUAGE[lang],
-        model=SARVAM_MODEL,
-        speaker=SARVAM_SPEAKER,
         speech_sample_rate=SAMPLE_RATE,
         api_key=sarvam_key(),
+        **sarvam_settings(lang),
     )
 
 

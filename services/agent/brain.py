@@ -3,9 +3,12 @@ from __future__ import annotations
 
 import logging
 import os
+import time
 from typing import Any
 
 import aiohttp
+
+import llm
 
 log = logging.getLogger("aiva.brain")
 
@@ -27,13 +30,19 @@ class Brain:
 
     async def turn(self, **fields: Any) -> dict[str, Any] | None:
         """POST /api/turn. Returns the TurnResult, or None when the brain could not answer (the caller says nothing wrong)."""
-        body = {"sessionId": self.session_id, "lang": self.lang, **fields}
+        # The agent has its own model (the one that leads the screen): the app must not ask a second one when its rules find nothing. That duplicate call
+        # went to a key that may be wrong or slow, and added 1.5 to 4 s to turns the rules could not read (mostly Hindi and Tamil).
+        body = {"sessionId": self.session_id, "lang": self.lang, **({"noLlm": True} if llm.configured() else {}), **fields}
+        started = time.monotonic()
         try:
             async with self.http.post(f"{ENGINE_URL}/api/turn", json=body, timeout=aiohttp.ClientTimeout(total=8)) as r:
                 if r.status != 200:
                     log.warning("brain answered %s", r.status)
                     return None
-                return await r.json()
+                out = await r.json()
+                if time.monotonic() - started > 0.8:
+                    log.info("timing: the app's /api/turn took %.2f s", time.monotonic() - started)  # a slow engine step is a slow turn, whatever the model does
+                return out
         except Exception as e:  # network, timeout, bad JSON: never crash the room
             log.warning("brain unreachable: %s", e)
             return None
@@ -41,6 +50,7 @@ class Brain:
 
 async def understood(http: aiohttp.ClientSession, text: str, lang: str, pack: str) -> bool:
     """Did the rules find anything in this sentence? On any doubt (an error, a timeout) say yes, so the brain answers as always."""
+    started = time.monotonic()
     try:
         async with http.post(
             f"{ENGINE_URL}/api/agent/understand",
@@ -50,8 +60,12 @@ async def understood(http: aiohttp.ClientSession, text: str, lang: str, pack: st
         ) as r:
             if r.status != 200:
                 return True
-            return bool((await r.json()).get("understood", True))
+            out = bool((await r.json()).get("understood", True))
+            if time.monotonic() - started > 0.8:
+                log.info("timing: the app's /api/agent/understand took %.2f s", time.monotonic() - started)
+            return out
     except Exception:
+        log.info("timing: the app's /api/agent/understand failed after %.2f s", time.monotonic() - started)
         return True
 
 

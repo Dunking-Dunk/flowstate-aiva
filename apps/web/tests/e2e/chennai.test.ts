@@ -86,7 +86,7 @@ describe("Chennai Metro pack: real stations, official fares", () => {
     const r2 = await turn("s_up2", "Guindy");
     expect(r2.view.chips.some((c) => c.slot === "destination" && c.value === "Guindy")).toBe(true);
     const t = await turn("s_up3", "Tickets to Thirumayilai", "ta");
-    expect(t.reply.text).toContain("இன்னும் திறக்கப்படவில்லை");
+    expect(t.reply.text).toContain("இன்னும் திறக்கல");
   });
 
   it("lists every open station in the catalog, and a station card sets the destination", async () => {

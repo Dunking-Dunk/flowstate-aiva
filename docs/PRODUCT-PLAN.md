@@ -99,6 +99,8 @@ Still to do: measure the browser side with real timings; start the room as the c
 
 Expected result after A0 to A5, to be confirmed by the harness: rule and tool turns near 1 s to first sound, advice and question turns near 1.5 s with an acknowledgement.
 
+**A6 result so far (6 December): not measured, blocked by the key.** Google's live-audio documentation (checked 6 December) confirms what the plan assumed: one WebSocket, 16 kHz audio in and 24 kHz audio out, function calling, about 70 languages (Hindi and Tamil are not named on the overview page, so check the capabilities page). The overview page shows one model name, `gemini-4-live`, and no retirement date; the older 13 December 2026 retirement note was not found again, so look at the model list when testing. **Test not run:** the Gemini key in `.env` is rejected by Google ("API key not valid"), and OpenRouter does not offer the live-audio protocol. To run it we need one valid Google key with billing. Recipe, 1 to 2 days: send 20 recorded questions (English, Hindi, Tamil) and record time to first audio byte, whether the tool call is right, and the Hindi and Tamil quality. **Go only if** p50 is under 0.8 s **and** the words can be checked before they are heard (for example the model only calls tools and our own store lines are spoken, so the model never speaks free text). Otherwise drop it and keep the pipeline.
+
 ### B. Tier 1 as the product, offline mode as the safety net (M)
 
 | Level | Happens when | What the customer gets | Status |
@@ -231,6 +233,42 @@ Design: one design system (shadcn/ui on Tailwind is already in use), mobile-firs
 | **2. The manager's product** | A shop can run it | F (Today, Staff calls with real alerts, Catalog, Conversations), D (Q&A and the unanswered loop), E (wizard, draft and publish) |
 | **3. Polish and trust** | Feels finished | F (Insights, Kiosks, Usage), D documents, G (alerts, staging, offline shop copy, capacity), **I (free web search pack)** when the TV pack is a priority |
 | **4. Pilot** | Prove it in a shop | one real store, real payments (H), weekly review of the unanswered list and the slow turns |
+
+**Phase 0 status (6 December).**
+
+| Item | Status |
+|---|---|
+| A0 timings | agent logs `timing:` lines per stage; **replay harness built** (`scripts/replay.py`, `make replay`): sends the labelled sentences through the real pipeline and prints first-sound and on-screen p50 and p95 per language. First baseline below. |
+| A1 paid, fast model | done through OpenRouter (billing on, lead model and two fallbacks, 3 s limit, circuit breaker); the Gemini key itself is no longer valid and is not needed |
+| CI | `.github/workflows/ci.yml`: web types, web tests and build, every agent test, compose files parse. Runs on pull requests and on `main`. |
+| `LICENSE` | added as "all rights reserved" (the safe default for a public repository); `THIRD-PARTY-NOTICES.md` lists what is bundled and what to check before selling. **Team to confirm the owner name and the final licence.** |
+| A6 spike | blocked: needs a valid Google key (see A6) |
+| Database host | **team decision**, see below |
+
+**First baseline (6 December, typed sentences, OpenRouter lead model, before any phase 1 change; 60 sentences).**
+
+| Language | n | first sound p50 | p95 | on screen p50 | p95 | within 1 s |
+|---|---|---|---|---|---|---|
+| English | 42 | 1.63 s | 2.06 s | 1.11 s | 1.48 s | 14% |
+| Hindi | 9 | 2.04 s | 2.61 s | 1.22 s | 2.11 s | 0% |
+| Tamil | 9 | 1.73 s | 3.74 s | 1.12 s | 2.92 s | 0% |
+| All | 60 | **1.66 s** | 2.55 s | 1.12 s | 1.85 s | 10% |
+
+Two things this shows. (1) The voice starts about **0.5 s after the answer is on screen**: that gap is the speech service, so it is part of the budget and an acknowledgement clip is the way to hide it. (2) The screen answer takes about 1.1 s because a tool turn makes **two model calls** (choose the tool, then word the answer). Typed sentences only: speech recognition adds to this on real speech. The raw run is kept in `data/bench/` (not committed).
+
+**Phase 1 progress (6 December), measured with the replay harness on the same 60 typed sentences.**
+
+| Change | First sound, all languages, median | Note |
+|---|---|---|
+| Baseline | 1.66 s | two model calls per tool turn |
+| Speak the store's line after the tool (one model call; `AIVA_REPLY_WORDING=model` undoes it) | 1.08 s | on screen 0.58 s |
+| App no longer asks its own second model (`noLlm`) and builds its word lists at start-up, shared by every route | 1.13 s median, Hindi and Tamil slow turns mostly gone | the rules took 1.2 to 4.8 s the first time each language was used, and froze the app meanwhile |
+| Sarvam `bulbul:v4-flash` voices for English and Hindi (v3 stays for Tamil) | English 1.06 s in a 5-sentence check | v4-flash makes the same clip about a third faster |
+
+Still slow: about 3 of 60 sentences take 3 to 11 s, always a turn where the model chose no tool and the app's rules answered. During those turns both app calls stall together (`/api/agent/understand` times out at 2 s, then `/api/turn` takes 4 to 8 s), so the app's event loop is blocked. Suspects, not yet proven: synchronous log writes to the `data/` folder, which is a Windows bind mount on this laptop (the live Linux server would not have that), or CPU contention during the test. Next step: log the app's event-loop delay, and run the test with `data/` on a Docker volume.
+Also built: the turn-end safety net (VAD only, no word model: it closes a turn when the text stops changing for 1.8 s but the detector still hears sound), everyday spoken Tamil for the metro pack and the route sentences (a native speaker should read it; the ticketing and TV packs still have the formal wording), and per-language Sarvam voice settings.
+
+**Database host (needs a decision, nothing built yet).** What we need is small: one Postgres, India region, a few thousand rows a month, cached in the app so a turn never waits on it. My search on 6 December did not confirm which providers offer a Mumbai region on a free plan, so check these pages before choosing: Neon, Supabase, and AWS RDS or Lightsail in `ap-south-1`. One result lists ClickHouse's managed Postgres at about 23 US dollars a month in Mumbai. Suggestion: start with whichever of Neon or Supabase shows a Mumbai region on its own pricing page (free while we build), and move to a paid plan at the pilot. The code stays the same because it is plain Postgres. Not the timetable app's database.
 
 Split for three people: **(1)** the one-second pipeline and reliability (A, B, G); **(2)** data, accounts and settings (C, E); **(3)** the manager's screens and knowledge base (F, D).
 The speed work has its own owner from day one: it is the product's main promise and the least certain part.

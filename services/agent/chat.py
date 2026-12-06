@@ -101,8 +101,9 @@ LANGUAGE_NAME = {
     "en": "English",
     "hi": "Hindi in Devanagari script",
     "hinglish": "Hinglish: Hindi written in Latin letters, the way people text it",
-    "ta": "Tamil in Tamil script",
-    "thanglish": "Thanglish: Tamil written in Latin letters",
+    # Everyday speech, not textbook language: the formal written Tamil (நீங்கள், வேண்டும், செல்ல, அல்லது) sounds like a newsreader at a counter.
+    "ta": "everyday spoken Tamil of Chennai, in Tamil script: நீங்க, வேணும், போகணும், இல்லன்னா, endings like -ங்க, and common English words (டிக்கெட், ஸ்டேஷன், லைன், ஆட்டோ) written in Tamil script as people say them; never formal or literary written Tamil",
+    "thanglish": "Thanglish: everyday spoken Chennai Tamil written in Latin letters, the way young people text it (neenga, venum, ponum, illa na, -nga endings), with words like ticket, station and line left in English",
 }
 PLACE = {
     "ticketing": "a metro ticket counter (stations, single, return and day-pass tickets)",

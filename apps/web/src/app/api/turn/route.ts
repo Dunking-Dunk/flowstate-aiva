@@ -20,6 +20,7 @@ const TurnInputSchema = z.object({
   sttConfidence: z.number().optional(),
   tap: z.object({ kind: z.enum(["option", "chip", "button"]), value: z.string().max(100) }).optional(),
   partial: z.boolean().optional(),
+  noLlm: z.boolean().optional(),
   ui: z
     .discriminatedUnion("action", [
       z.object({

@@ -1,0 +1,37 @@
+# Third-party notices
+
+What this product bundles or depends on, and what each licence allows. Checked 6 December 2026 from the files in this repository and the
+projects' own pages. **Not legal advice.** Read the real terms before a paid deployment; the "Before selling" list at the end is what still has to be done.
+
+## Bundled in the repository
+
+| Component | Where | Licence | Commercial use |
+|---|---|---|---|
+| TalkingHead (met4citizen) | `apps/web/public/talkinghead/` (its `LICENSE` is kept there) | MIT | yes, keep the notice |
+| three.js | copied from `node_modules` into `apps/web/public/vendor/three` by `apps/web/scripts/vendor-three.mjs` | MIT | yes |
+| `brunette.glb` avatar (Ready Player Me, via TalkingHead) | `apps/web/public/avatars/` (see `NOTICE.md` there) | CC BY-NC 4.0 | **no**: replace it first |
+| Chennai Metro station and fare data | `packs/vertical/chennai-metro/`, built by `scripts/build_chennai_metro.py` | fares and hours: official CMRL documents; station order and interchanges: Wikipedia (CC BY-SA 4.0); names and places: curated by us (see the `_about` note in `dataset.json`) | credit Wikipedia where its data is shown, and confirm CMRL's terms on reuse of fares and timetable before a paid deployment |
+
+## Libraries installed from npm and PyPI
+
+Not copied into the repository; installed by `npm ci` and `pip install`. Main ones: Next.js, React, `livekit-client`, `livekit-server-sdk`, Zod,
+Tailwind CSS (all MIT or Apache-2.0); `livekit-agents` and its plugins for Deepgram, Silero, Google, OpenAI and Sarvam (Apache-2.0); `aiohttp`,
+`httpx`, `pillow`, `aiortc` (permissive licences: BSD, MIT or HPND). The exact versions are in `apps/web/package-lock.json` and
+`services/agent/requirements.txt`. Run a licence report (for example `npx license-checker --production`) before a release and keep the output.
+
+## Services this product calls (their terms apply to us as customers)
+
+| Service | Used for | What to check before selling |
+|---|---|---|
+| LiveKit (Cloud or self-hosted) | the voice room | plan limits, minutes price, data location |
+| Sarvam | Hindi and Tamil speech in and out | commercial use, price per character and per second, data retention |
+| Deepgram | English speech to text (optional) | same |
+| OpenRouter and the model providers behind it | the assistant's wording and tool choice | we send `data_collection: deny`; confirm the chosen providers honour it, and whether customer speech may go to a third party at all |
+| Google Gemini (direct, optional) | same, without the router | paid tier terms (the free tier may use inputs for training) |
+
+## Before selling
+
+1. Replace `brunette.glb` with an avatar that may be used commercially.
+2. Read the commercial terms of every service in the table above and write down the price per conversation.
+3. Keep this file, the MIT notice in `apps/web/public/talkinghead/LICENSE`, and a licence report of the installed libraries with every release.
+4. Decide the licence of our own code. `LICENSE` is "all rights reserved" for now, which is the safe default.
