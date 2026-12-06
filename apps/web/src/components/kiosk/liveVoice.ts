@@ -33,6 +33,8 @@ export type LiveConnectResult = { ok: true } | { ok: false; reason: string };
 
 const CONNECT_TIMEOUT_MS = 5000;
 const AGENT_WAIT_MS = 8000;
+/** After the agent appears in the room it still needs about a second to start listening; wait for its first status, but never longer than this. */
+const READY_WAIT_MS = 4000;
 
 type RoomT = import("livekit-client").Room;
 
@@ -95,7 +97,12 @@ export class LiveVoice {
         });
       listen("aiva.turn", (d: { result: TurnResult; spoken: boolean }) => handlers.onTurn(d.result, d.spoken));
       listen("aiva.caption", (d: { text: string; final: boolean }) => handlers.onCaption(d.text, d.final));
-      listen("aiva.status", (d: { state: string }) => handlers.onState(d.state));
+      let agentReady: () => void = () => {};
+      const ready = new Promise<void>((resolve) => (agentReady = resolve));
+      listen("aiva.status", (d: { state: string }) => {
+        agentReady();
+        handlers.onState(d.state);
+      });
       listen("aiva.language", (d: { lang: string }) => handlers.onLanguage(d.lang));
 
       // The talking face publishes its voice and its picture as two tracks of one participant. They go into ONE MediaStream that the
@@ -144,6 +151,8 @@ export class LiveVoice {
       for (const p of room.remoteParticipants.values()) if (isAgent(p.identity)) agentSeen();
       // Wait for the agent, as promised above: if it never joins (dispatch failed), speech would go nowhere.
       await Promise.race([this.agentHere, new Promise((_, reject) => setTimeout(() => reject(new Error("agent_not_in_room")), AGENT_WAIT_MS))]);
+      // In the room is not the same as ready: speech spoken before it starts listening would be lost. An older agent sends no status: then do not wait on it.
+      await Promise.race([ready, new Promise<void>((resolve) => setTimeout(resolve, READY_WAIT_MS))]);
       if (cancelled()) {
         await room.disconnect().catch(() => {});
         return { ok: false, reason: "cancelled" };

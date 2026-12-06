@@ -163,6 +163,7 @@ def test_a_long_answer_is_cut_at_a_sentence_end_not_thrown_away():
     long = "One. Two. Three. Four. Five."
     assert shopper._trim(long) == "One. Two. Three."
     assert shopper._trim("Short.") == "Short."
+    assert shopper._trim(long, shopper.METRO_LIMITS) == "One. Two."  # the metro guide speaks at most two short sentences
 
 
 def _go_with_screen(model, text, last_result):

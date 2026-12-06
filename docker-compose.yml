@@ -17,6 +17,9 @@ services:
       LLM_PROVIDER: ${LLM_PROVIDER:-}
       LLM_API_KEY: ${LLM_API_KEY:-}
       LLM_MODEL: ${LLM_MODEL:-}
+      # The language model through OpenRouter instead of Google directly: LLM_ROUTER=openrouter and the key. See services/agent/llm.py.
+      LLM_ROUTER: ${LLM_ROUTER:-}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
       LIVEKIT_URL: ${LIVEKIT_URL:-}
       LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-}
       LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-}
@@ -53,6 +56,13 @@ services:
       LLM_PROVIDER: ${LLM_PROVIDER:-}
       LLM_API_KEY: ${LLM_API_KEY:-}
       LLM_MODEL: ${LLM_MODEL:-}
+      # The language model through OpenRouter (LLM_ROUTER=openrouter): the lead model, its fallbacks, and whether providers that keep data are allowed.
+      # Empty means the defaults in services/agent/llm.py (google/gemini-3.5-flash-lite, then openai/gpt-4.1-mini, then deepseek/deepseek-v4-flash; deny).
+      LLM_ROUTER: ${LLM_ROUTER:-}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      OPENROUTER_MODEL: ${OPENROUTER_MODEL:-}
+      OPENROUTER_FALLBACKS: ${OPENROUTER_FALLBACKS:-}
+      OPENROUTER_DATA_COLLECTION: ${OPENROUTER_DATA_COLLECTION:-}
       # The photoreal face renderer (profile avatar). Empty = the drawn face. With it:  AVATAR_RENDERER_URL=http://avatar:8010
       AVATAR_RENDERER_URL: ${AVATAR_RENDERER_URL:-}
     restart: unless-stopped

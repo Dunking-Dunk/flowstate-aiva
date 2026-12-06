@@ -118,6 +118,17 @@ describe("which keys are not set, by name, for the admin and the kiosk", () => {
     expect(off.attention).toBe(true);
   });
 
+  it("an OpenRouter key counts as the language model, and the pop-up names it", () => {
+    const env = { ...livekit, ...sarvam, LLM_ROUTER: "openrouter", OPENROUTER_API_KEY: "or-secret" };
+    expect(states(env).gemini).toBe("set");
+    expect(setup(env).keys.find((k) => k.id === "gemini")?.name).toBe("OpenRouter");
+    expect(setup(env).summary).toBe("Tier 1: live voice is on.");
+    expect(JSON.stringify(setup(env))).not.toContain("or-secret");
+    expect(resolveModes(env, base, everything).capabilities.chat.status).toBe("ok");
+    // a key without the switch is not enough: the agent would still call Google, and fail
+    expect(states({ ...livekit, ...sarvam, OPENROUTER_API_KEY: "or-secret" }).gemini).toBe("missing");
+  });
+
   it("open conversation comes on by itself with a Gemini key", () => {
     expect(resolveModes({ ...livekit, ...sarvam, ...gemini }, base, everything).capabilities.chat.status).toBe("ok");
   });

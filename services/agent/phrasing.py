@@ -21,7 +21,8 @@ from collections import deque
 
 import aiohttp
 
-import llm_status
+import llm
+import llm_status  # noqa: F401
 
 import chat
 from role import Role, style_block
@@ -152,9 +153,7 @@ async def rephrase(
     http: aiohttp.ClientSession, canonical: str, said: str, memory: Memory, lang: str, pack: str, guide: bool = False, role: Role | None = None, advice: bool = False
 ) -> tuple[str | None, str]:
     """The model's wording of `canonical`, or None with the reason (the brain's own line is then spoken). Never raises."""
-    key = os.environ.get("LLM_API_KEY", "").strip()
-    model = os.environ.get("LLM_MODEL", "").strip()
-    if not key or not model:
+    if not llm.configured():
         return None, "no_key"
     if not canonical.strip():
         return None, "nothing_to_say"
@@ -178,19 +177,12 @@ async def rephrase(
         "contents": [{"role": "user", "parts": [{"text": json.dumps(payload, ensure_ascii=False)}]}],
         "generationConfig": {"temperature": 0.7, "maxOutputTokens": 160, "responseMimeType": "application/json", "responseSchema": SCHEMA},
     }
+    data, why = await llm.generate(http, body, TIMEOUT_S)
+    if data is None:
+        return None, why
     try:
-        async with http.post(
-            chat.GEMINI_URL.format(model=model),
-            json=body,
-            headers={"x-goog-api-key": key},
-            timeout=aiohttp.ClientTimeout(total=TIMEOUT_S),
-        ) as r:
-            if r.status != 200:
-                llm_status.note(r.status)
-                return None, f"http_{r.status}"  # the body is never logged: it may echo the request
-            data = await r.json()
         candidate = str(json.loads(data["candidates"][0]["content"]["parts"][0]["text"]).get("reply", "")).strip()
-    except Exception as e:  # noqa: BLE001 - timeout, network, a reply of the wrong shape
+    except Exception as e:  # noqa: BLE001 - a reply of the wrong shape
         return None, type(e).__name__
     ok, why = acceptable(canonical, candidate, lang, *(GUIDE_LIMITS if guide or advice else ()))
     return (candidate, "ok") if ok else (None, f"guard:{why}")

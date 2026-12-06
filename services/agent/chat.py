@@ -21,14 +21,15 @@ from dataclasses import dataclass, field
 
 import aiohttp
 
-import llm_status
+import llm
+import llm_status  # noqa: F401  (kept for callers that read it through chat)
 
 from role import Role, style_block
 from sales import FOCUS, Shop, clean_need, clean_topic
 
 log = logging.getLogger("aiva.chat")
 
-GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+GEMINI_URL = llm.GEMINI_URL
 ROUTER_TIMEOUT_S = 5.0
 MAX_CHARS = 220
 MAX_SENTENCES = 2
@@ -184,9 +185,7 @@ async def route(
     """Ask Gemini whether this is small talk. Never raises: every failure is 'forward', so the brain answers."""
     if has_personal_data(text):
         return Routed("forward", why="personal")  # checked first: nothing personal is ever sent to the model
-    key = os.environ.get("LLM_API_KEY", "").strip()
-    model = os.environ.get("LLM_MODEL", "").strip()
-    if not key or not model:
+    if not llm.configured():
         return Routed("forward", why="no_key")
     place = role.place if role and role.place else PLACE.get(pack, "a kiosk")
     can_explain = bool(role and role.has("explain") and role.web_enabled)
@@ -201,19 +200,12 @@ async def route(
         "contents": [{"role": "user", "parts": [{"text": json.dumps({"customer_said": text[:300], "kiosk_just_asked": question}, ensure_ascii=False)}]}],
         "generationConfig": {"temperature": 0.3, "maxOutputTokens": 220, "responseMimeType": "application/json", "responseSchema": SCHEMA},
     }
+    data, why = await llm.generate(http, body, ROUTER_TIMEOUT_S)
+    if data is None:
+        return Routed("forward", why=why)
     try:
-        async with http.post(
-            GEMINI_URL.format(model=model),
-            json=body,
-            headers={"x-goog-api-key": key},
-            timeout=aiohttp.ClientTimeout(total=ROUTER_TIMEOUT_S),
-        ) as r:
-            if r.status != 200:
-                llm_status.note(r.status)
-                return Routed("forward", why=f"http_{r.status}")  # the body is never logged: it may echo the request
-            data = await r.json()
         parsed = json.loads(data["candidates"][0]["content"]["parts"][0]["text"])
-    except Exception as e:  # timeout, network, a reply of the wrong shape
+    except Exception as e:  # a reply of the wrong shape
         return Routed("forward", why=type(e).__name__)
     if parsed.get("kind") == "guide" and catalog:
         allowed = {line.split(" | ")[0] for line in catalog.splitlines()}
