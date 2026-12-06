@@ -116,7 +116,7 @@ export default function Overview({
                 <p className={quiet}>Nothing recorded yet.</p>
               )}
             </Card>
-            <Card title="Where it struggled" note="Fix these first: add a spelling under Places and choices, or ask a clearer question.">
+            <Card title="Where it struggled" note="Fix these first: add a spelling under What the assistant understands, or ask a clearer question.">
               {stats.struggled.length ? (
                 <Table head={["Detail", "Needed buttons", "Corrected"]}>
                   {stats.struggled.map((s) => (

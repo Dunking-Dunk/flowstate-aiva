@@ -117,6 +117,7 @@ export interface ViewModel {
   cart: CartLine[];
   total: number;
   options?: Option[]; // tappable options after 2 misses
+  ask?: Option[]; // the answers that fit the question being asked now (the budget steps, the kinds on offer), to tap instead of saying
   compare?: CompareTable;
   banner?: "reprompt" | "reset_soon" | "staff_requested" | "demo_payment";
   paymentQr?: string; // DEMO string only; the QR cannot take money

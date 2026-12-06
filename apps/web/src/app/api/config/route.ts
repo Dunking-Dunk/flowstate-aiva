@@ -24,7 +24,9 @@ export async function GET(req: Request) {
     const settings = { hearing: config.speech.hearing, voice: config.speech.voice, gemini: config.modules["agent.gemini"]?.enabled !== false };
     const pin = shownPin();
     const admin = { protected: adminProtected(), ...(pin ? { pin } : {}) };
-    return NextResponse.json({ tenant, activePack, languages, turnMode, handsFree, thresholds, faceStill: faceStillOn, avatar, settings, admin, ...(who.identity.shop ? { shopName: who.identity.shop.name } : {}) });
+    // The starter prices of a template are invented: the screen says "Demo data" until the shop's manager has looked the menu over (the checklist step), and always on the demo install.
+    const demo = !who.identity.shop || who.identity.shop.onboarding?.menuReviewed !== true;
+    return NextResponse.json({ tenant, activePack, languages, turnMode, handsFree, thresholds, faceStill: faceStillOn, avatar, settings, admin, demo, ...(who.identity.shop ? { shopName: who.identity.shop.name } : {}) });
   } catch (err) {
     console.error(err);
     return NextResponse.json({ error: "config_invalid" }, { status: 500 });

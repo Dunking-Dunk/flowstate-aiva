@@ -31,6 +31,11 @@ const SAMPLES: Record<string, Record<"en" | "hi" | "hinglish", string[]>> = {
     hi: ["सेंट्रल के लिए दो टिकट", "एयरपोर्ट का एक टिकट"],
     hinglish: ["Do ticket chahiye, Central tak", "Ek ticket Airport ka"],
   },
+  "home-appliances": {
+    en: ["A fridge under 30 thousand", "I need a mixer grinder"],
+    hi: ["30 हज़ार तक का फ्रिज", "मुझे मिक्सर चाहिए"],
+    hinglish: ["30 hazaar tak ka fridge", "Mujhe mixer grinder chahiye"],
+  },
   "tv-retail": {
     en: ["I want a 55 inch TV under 50k", "50 inch TV for cricket"],
     hi: ["55 इंच का टीवी, बजट 50 हज़ार", "क्रिकेट के लिए 50 इंच"],
@@ -331,7 +336,24 @@ export function PromptScreen({
     <div className="flex flex-col gap-6">
       <Chips view={view} t={t} onTap={onTap} />
       <h2 className="m-0 text-4xl font-bold leading-tight portrait:text-6xl">{text}</h2>
-      <SuggestionCards samples={samples} label={t.trySaying} onSay={onSay} />
+      {view.ask?.length ? (
+        <div className="flex flex-col gap-3">
+          <span className={eyebrow}>{t.tapOne}</span>
+          <div className="grid grid-cols-3 gap-3 portrait:grid-cols-1">
+            {view.ask.map((o) => (
+              <button
+                key={o.id}
+                onClick={() => onTap("option", o.id)}
+                className="flex min-h-[88px] items-center justify-center rounded-2xl border-[1.5px] border-gray-300 bg-white px-5 py-3 text-center text-2xl font-semibold hover:border-blue-600 portrait:min-h-[120px] portrait:text-4xl"
+              >
+                {o.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : (
+        <SuggestionCards samples={samples} label={t.trySaying} onSay={onSay} />
+      )}
     </div>
   );
 }

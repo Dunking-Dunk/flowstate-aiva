@@ -16,7 +16,7 @@ export interface SetupConfig {
   admin?: { protected: boolean; pin?: string };
 }
 
-const PACKS: Record<string, string> = { "chennai-metro": "Chennai Metro guide", "tv-retail": "TV sales agent", ticketing: "Demo metro counter" };
+const PACKS: Record<string, string> = { "chennai-metro": "Chennai Metro guide", "tv-retail": "TV showroom", ticketing: "Demo metro counter", cafe: "Cafe counter", "cinema-snacks": "Cinema snack counter", "home-appliances": "Home appliances showroom" };
 const SPEECH: Record<string, string> = { sarvam: "Sarvam", deepgram: "Deepgram", auto: "Mixed (Deepgram and Sarvam)" };
 const STATE = {
   set: { text: "Set", tone: "bg-emerald-100 text-emerald-800" },

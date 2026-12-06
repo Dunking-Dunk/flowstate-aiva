@@ -55,7 +55,7 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
           All conversations
         </Link>
       </p>
-      <PageHeader
+      <PageHeader scope="shop"
         title={convo.firstSaid || "Conversation"}
         subtitle={`${packName(convo.pack)} · ${LANGUAGE[convo.lang] ?? convo.lang} · ${when(convo.startedAt)} IST · lasted ${span(convo.lastAt - convo.startedAt)}`}
         actions={<Badge tone={OUTCOME_TONE[convo.outcome] ?? "soft"}>{convo.outcome}</Badge>}

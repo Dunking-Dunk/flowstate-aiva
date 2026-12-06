@@ -13,7 +13,7 @@ export default async function TeamPage() {
   const people = await listUsers(pool, ctx.shop);
   return (
     <>
-      <PageHeader title="Team" subtitle="Who can sign in to this shop's admin. Switching someone off signs them out at once." />
+      <PageHeader scope="shop" title="Team" subtitle="Who can sign in to this shop's admin. Switching someone off signs them out at once." />
       <TeamConsole
         shopName={shop?.name ?? ctx.shop}
         you={ctx.actor.email}

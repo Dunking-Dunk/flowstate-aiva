@@ -366,7 +366,7 @@ export async function pairKiosk(db, code) {
 export async function kioskByToken(db, token) {
   const r = (
     await db.query(
-      `select k.*, s.name as shop_name, s.vertical, s.status as shop_status, s.languages, s.timezone, s.currency, s.settings as shop_settings, s.template_version
+      `select k.*, s.name as shop_name, s.vertical, s.status as shop_status, s.languages, s.timezone, s.currency, s.settings as shop_settings, s.template_version, s.tags, s.onboarding
        from kiosks k join shops s on s.id = k.shop_id where k.token_hash = $1`,
       [sha256(String(token ?? ""))],
     )
@@ -374,7 +374,7 @@ export async function kioskByToken(db, token) {
   if (!r) return null;
   return {
     kiosk: kioskRow(r),
-    shop: { id: r.shop_id, name: r.shop_name, vertical: r.vertical, status: r.shop_status, languages: r.languages, timezone: r.timezone, currency: r.currency, settings: r.shop_settings, templateVersion: r.template_version },
+    shop: { id: r.shop_id, name: r.shop_name, vertical: r.vertical, status: r.shop_status, languages: r.languages, timezone: r.timezone, currency: r.currency, settings: r.shop_settings, templateVersion: r.template_version, tags: r.tags ?? [], onboarding: r.onboarding ?? {} },
   };
 }
 

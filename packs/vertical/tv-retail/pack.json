@@ -1,6 +1,6 @@
 {
   "id": "tv-retail",
-  "name": "Sales agent",
+  "name": "TV showroom",
   "role": "sales",
   "place": "a television showroom",
   "summary": "Helps a customer choose a TV: it decides what the screen shows (the whole list, a comparison, one TV, the cart) while talking, recommends and compares from the store's catalog, offers one add-on, and can explain a term (OLED, 120 Hz) from trusted websites.",

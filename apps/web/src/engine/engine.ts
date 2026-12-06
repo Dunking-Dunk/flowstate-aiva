@@ -84,6 +84,8 @@ interface Brain {
   expecting?: string;
   optionsFor?: string;
   options?: Option[];
+  /** `options` are the answers to the question just asked, not a recovery from a miss: they are shown as choices under the question. */
+  asked?: boolean;
   cards: Card[];
   compare?: CompareTable;
   compareCards?: Card[];
@@ -224,7 +226,8 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
     chips: chipsFor(specs, s.slots, lang),
     cart: s.cart,
     total: total(),
-    options: b.options?.length ? b.options : undefined,
+    options: b.options?.length && !b.asked ? b.options : undefined,
+    ask: b.options?.length && b.asked ? b.options : undefined,
     compare: s.state === "COMPARE" ? b.compare : undefined,
     banner: b.staff ? "staff_requested" : b.reprompt ? "reprompt" : s.state === "PAY" ? "demo_payment" : undefined,
     paymentQr: s.state === "PAY" ? b.qr : undefined,
@@ -240,6 +243,13 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
   const finish = async (reply: string, remember = true): Promise<TurnResult> => {
     // "Repeat" and the end of a staff call say the last real answer, not the reprompt or the staff line.
     if (remember) b.lastReply = reply;
+    // Asking for a detail: show the answers that fit it, to tap. (Not when options are already shown to recover from a miss.)
+    b.asked = false;
+    if (s.state === "DISCOVER" && !b.staff && !b.options?.length) {
+      const slot = missingRequired(flow.slots, s.slots)[0];
+      const list = slot ? askChoices(slot) : [];
+      if (slot && list.length) { b.optionsFor = slot; b.options = list; b.asked = true; }
+    }
     if (!input.system) s.lastActivity = now();
     s.meta = { ...s.meta, brain: b };
     await ports.sessions.set(s);
@@ -322,6 +332,14 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
     }
     const list = spec.options ?? (spec.type === "count" ? [1, 2, 3, 4] : spec.type === "number" ? spec.allowed?.slice(0, 3) : undefined) ?? [];
     return list.map((n) => ({ id: String(n), label: displayValue(spec, n, lang) }));
+  };
+
+  /** The answers to show under a question: every kind on offer (up to eight), the steps of a number or an amount. A long list (the stations of a metro) is not shown: those are picked by name. */
+  const askChoices = (slot: string): Option[] => {
+    const spec = specs.slots[slot];
+    if (!spec || spec.type === "entity") return [];
+    if (spec.type === "choice") return spec.values.filter((v) => !v.closed).slice(0, 8).map((v) => ({ id: v.id, label: plainValue(spec, v.id, lang) }));
+    return optionsFor(slot);
   };
 
   /** For an unusual number (a 57 inch TV, 12 tickets): the nearest sensible values. */

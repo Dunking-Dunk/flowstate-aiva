@@ -32,6 +32,10 @@ const hint = "mt-1 text-sm text-[#5B6270]";
 const inr = (n: number) => `₹${n.toLocaleString("en-IN")}`;
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
 const HIDDEN = new Set(["kind", "stock", "pack", "menu_from", "menu_to", "menu_days", "includes"]);
+/** Keys the table does not spell out as "key: value" (the item is still saved with all of them). */
+const TABLE_HIDDEN = new Set(["category", "summary", "brand", "warranty_years"]);
+/** "washing-machine" -> "Washing machine", "tv" -> "TV". */
+const pretty = (id: string) => (id.length <= 3 ? id.toUpperCase() : (id.charAt(0).toUpperCase() + id.slice(1)).replace(/[-_]/g, " "));
 const isMod = (k: string) => /^mod_[a-z0-9]+_[a-z0-9][a-z0-9-]*$/.test(k);
 const shown = (k: string) => !HIDDEN.has(k) && !isMod(k);
 const DAYS = [
@@ -78,6 +82,9 @@ function summary(item: Item): string[] {
 
 export default function CatalogEditor({ pack, items, edited, kinds }: { pack: string; items: Item[]; edited: boolean; kinds: string[] }) {
   const router = useRouter();
+  const [only, setOnly] = useState<string>(""); // a kind to show on its own ("" is all)
+  const categories = [...new Set(items.map((i) => (i.attrs.kind === "addon" ? "" : String(i.attrs.category ?? ""))).filter(Boolean))];
+  const shownItems = !only ? items : only === "addon" ? items.filter((i) => i.attrs.kind === "addon") : items.filter((i) => String(i.attrs.category ?? "") === only);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [asking, setAsking] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -249,6 +256,15 @@ export default function CatalogEditor({ pack, items, edited, kinds }: { pack: st
         </form>
       )}
 
+      {categories.length > 1 && (
+        <div role="group" aria-label="Show one kind" className="mb-3 flex flex-wrap gap-2">
+          {[["", "All", items.length], ...categories.map((c) => [c, pretty(c), items.filter((i) => String(i.attrs.category ?? "") === c).length]), ...(items.some((i) => i.attrs.kind === "addon") ? [["addon", "Add-ons", items.filter((i) => i.attrs.kind === "addon").length]] : [])].map(([id, name, n]) => (
+            <button key={String(id)} type="button" aria-pressed={only === id} onClick={() => setOnly(String(id))} className={`rounded-full border-[1.5px] px-3.5 py-1.5 text-sm font-semibold ${only === id ? "border-[#111111] bg-[#111111] text-white" : "border-[#D5D8DE] bg-white"}`}>
+              {name} <span className={only === id ? "text-white/70" : "text-[#5B6270]"}>{n}</span>
+            </button>
+          ))}
+        </div>
+      )}
       <div className="overflow-x-auto rounded-[18px] border-[1.5px] border-[#D5D8DE] bg-white">
         <table className="w-full min-w-[640px] border-collapse text-left text-[15px]">
           <thead>
@@ -259,7 +275,7 @@ export default function CatalogEditor({ pack, items, edited, kinds }: { pack: st
             </tr>
           </thead>
           <tbody>
-            {items.map((item) => {
+            {shownItems.map((item) => {
               const addon = item.attrs.kind === "addon";
               const out = item.attrs.stock === false;
               return (
@@ -270,8 +286,16 @@ export default function CatalogEditor({ pack, items, edited, kinds }: { pack: st
                   </td>
                   <td className="border-b border-[#E4E6EB] px-4 py-3 tabular-nums">{inr(item.price)}</td>
                   <td className="border-b border-[#E4E6EB] px-4 py-3 text-sm text-[#5B6270]">
-                    <span className="mr-2 rounded-md bg-[#F4F5F7] px-2 py-0.5 font-semibold text-[#111111]">{addon ? "add-on" : String(item.attrs.kind ?? "")}</span>
-                    {Object.entries(item.attrs).filter(([k]) => shown(k)).map(([k, v]) => `${k}: ${v}`).join(" · ")}
+                    <span className="mr-2 rounded-md bg-[#F4F5F7] px-2 py-0.5 font-semibold text-[#111111]">{addon ? "add-on" : item.attrs.category ? pretty(String(item.attrs.category)) : String(item.attrs.kind ?? "")}</span>
+                    {typeof item.attrs.summary === "string" && item.attrs.summary ? (
+                      <>
+                        {item.attrs.summary}
+                        {item.attrs.brand ? ` · ${item.attrs.brand}` : ""}
+                        {item.attrs.warranty_years ? ` · ${item.attrs.warranty_years} yr warranty` : ""}
+                      </>
+                    ) : (
+                      Object.entries(item.attrs).filter(([k]) => shown(k) && !TABLE_HIDDEN.has(k)).map(([k, v]) => `${k}: ${v}`).join(" · ")
+                    )}
                     {summary(item).map((t) => (
                       <span key={t} className="ml-2 inline-block rounded-md border border-[#D5D8DE] px-2 py-0.5 text-[#111111]">{t}</span>
                     ))}
