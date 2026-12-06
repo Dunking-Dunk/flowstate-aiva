@@ -1,0 +1,237 @@
+// Every SQL statement the app and the `db` script use, in one plain JavaScript file so both can import it (the script runs without a build step).
+// `db` is a pg Pool or Client. Nothing here is called on a customer's turn except through the adapters, which write behind and never wait.
+import fs from "node:fs";
+import path from "node:path";
+
+// A Pool hands out a connection per call; a transaction needs one connection all the way through. A Client or PoolClient is used as it is.
+const isPool = (db) => typeof db.totalCount === "number" && typeof db.connect === "function";
+
+const LOCK = 727274; // one number for "somebody is migrating", so two app copies starting together do not both do it
+
+/** Applies the .sql files of `dir` that have not run yet, in name order, each in its own transaction. Returns the names it applied. */
+export async function migrate(db, dir, log = () => {}) {
+  const client = isPool(db) ? await db.connect() : db;
+  const release = client !== db;
+  try {
+    await client.query("select pg_advisory_lock($1)", [LOCK]);
+    await client.query("create table if not exists schema_migrations (name text primary key, applied_at timestamptz not null default now())");
+    const done = new Set((await client.query("select name from schema_migrations")).rows.map((r) => r.name));
+    const files = fs.readdirSync(dir).filter((f) => f.endsWith(".sql")).sort();
+    const applied = [];
+    for (const file of files) {
+      if (done.has(file)) continue;
+      const sql = fs.readFileSync(path.join(dir, file), "utf8");
+      try {
+        await client.query("begin");
+        await client.query(sql);
+        await client.query("insert into schema_migrations (name) values ($1)", [file]);
+        await client.query("commit");
+      } catch (err) {
+        await client.query("rollback").catch(() => {});
+        throw new Error(`migration ${file} failed: ${err.message}`);
+      }
+      log(`applied ${file}`);
+      applied.push(file);
+    }
+    return applied;
+  } finally {
+    await client.query("select pg_advisory_unlock($1)", [LOCK]).catch(() => {});
+    if (release) client.release();
+  }
+}
+
+export async function migrationStatus(db, dir) {
+  const files = fs.readdirSync(dir).filter((f) => f.endsWith(".sql")).sort();
+  const has = (await db.query("select to_regclass('schema_migrations') as t")).rows[0].t;
+  const done = new Set(has ? (await db.query("select name from schema_migrations")).rows.map((r) => r.name) : []);
+  return files.map((name) => ({ name, applied: done.has(name) }));
+}
+
+// --- catalog ---------------------------------------------------------------------------------------------------------------------------------
+
+/** JSON with the keys of every object in sorted order: Postgres (jsonb) stores keys in its own order, so a plain comparison would call equal things different. */
+export const canonical = (v) =>
+  JSON.stringify(v, (_k, x) => (x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : x));
+const same = (a, b) => canonical(a) === canonical(b);
+
+/** Are two catalog items (label, price, attrs) the same thing? */
+export const sameItem = (a, b) => same({ l: a.label, p: a.price, a: a.attrs ?? {} }, { l: b.label, p: b.price, a: b.attrs ?? {} });
+
+/**
+ * Makes the database's catalog of `file.pack` equal to `file` ({ pack, demo, note, currency, items }), and writes a catalog_history row for every item that
+ * was added, changed or removed. Safe to run again: nothing changed means no rows written. Returns the counts.
+ */
+export async function syncCatalog(db, file, { by = "admin" } = {}) {
+  const client = isPool(db) ? await db.connect() : db;
+  const release = client !== db;
+  const counts = { added: 0, changed: 0, deleted: 0, same: 0 };
+  try {
+    await client.query("begin");
+    await client.query(
+      `insert into catalog_packs (pack, demo, note, currency) values ($1, $2, $3, $4)
+       on conflict (pack) do update set demo = excluded.demo, note = excluded.note, currency = excluded.currency`,
+      [file.pack, file.demo !== false, file.note ?? "", file.currency ?? "INR"],
+    );
+    const old = new Map((await client.query("select id, label, price, attrs from catalog_items where pack = $1 for update", [file.pack])).rows.map((r) => [r.id, r]));
+    let position = 0;
+    for (const item of file.items) {
+      const before = old.get(item.id);
+      old.delete(item.id);
+      const after = { id: item.id, label: item.label, price: item.price, attrs: item.attrs ?? {} };
+      const kind = !before ? "added" : sameItem(before, after) ? null : "changed";
+      await client.query(
+        `insert into catalog_items (pack, id, label, price, attrs, position) values ($1, $2, $3, $4, $5, $6)
+         on conflict (pack, id) do update set label = excluded.label, price = excluded.price, attrs = excluded.attrs, position = excluded.position,
+           updated_at = case when catalog_items.label is distinct from excluded.label or catalog_items.price is distinct from excluded.price or catalog_items.attrs is distinct from excluded.attrs then now() else catalog_items.updated_at end`,
+        [file.pack, item.id, item.label, item.price, JSON.stringify(after.attrs), position++],
+      );
+      if (!kind) {
+        counts.same++;
+        continue;
+      }
+      counts[kind]++;
+      await client.query(
+        "insert into catalog_history (pack, item_id, change, old_price, new_price, before, after, changed_by) values ($1, $2, $3, $4, $5, $6, $7, $8)",
+        [file.pack, item.id, kind, before?.price ?? null, after.price, before ? JSON.stringify(before) : null, JSON.stringify(after), by],
+      );
+    }
+    for (const [id, before] of old) {
+      counts.deleted++;
+      await client.query("delete from catalog_items where pack = $1 and id = $2", [file.pack, id]);
+      await client.query(
+        "insert into catalog_history (pack, item_id, change, old_price, new_price, before, after, changed_by) values ($1, $2, 'deleted', $3, null, $4, null, $5)",
+        [file.pack, id, before.price, JSON.stringify(before), by],
+      );
+    }
+    await client.query("commit");
+    return counts;
+  } catch (err) {
+    await client.query("rollback").catch(() => {});
+    throw err;
+  } finally {
+    if (release) client.release();
+  }
+}
+
+/** The catalog of a pack as the same object the catalog.json file parses to, or null when the database has none. */
+export async function loadCatalogFile(db, pack) {
+  const meta = (await db.query("select demo, note, currency from catalog_packs where pack = $1", [pack])).rows[0];
+  if (!meta) return null;
+  const items = (await db.query("select id, label, price, attrs from catalog_items where pack = $1 order by position, id", [pack])).rows;
+  if (!items.length) return null;
+  return { pack, demo: meta.demo, note: meta.note, currency: meta.currency, items: items.map((r) => ({ id: r.id, label: r.label, price: r.price, attrs: r.attrs })) };
+}
+
+/** A cheap fingerprint of a pack's catalog: changes when any item is added, changed or removed. Lets a cache check for news without reading every row. */
+export async function catalogVersion(db, pack) {
+  const r = (await db.query("select count(*)::int as n, coalesce(max(extract(epoch from updated_at)), 0)::float8 as t, coalesce(sum(price), 0)::bigint as p from catalog_items where pack = $1", [pack])).rows[0];
+  return `${r.n}:${r.t}:${r.p}`;
+}
+
+// --- sessions --------------------------------------------------------------------------------------------------------------------------------
+
+export async function saveSession(db, session, ttlMs) {
+  await db.query(
+    `insert into sessions (id, pack, data, saved_at, expires_at) values ($1, $2, $3, now(), now() + ($4 || ' milliseconds')::interval)
+     on conflict (id) do update set pack = excluded.pack, data = excluded.data, saved_at = now(), expires_at = excluded.expires_at`,
+    [session.id, session.pack ?? "", JSON.stringify(session), String(Math.round(ttlMs))],
+  );
+}
+
+export async function loadSession(db, id) {
+  const r = await db.query("select data from sessions where id = $1 and expires_at > now()", [id]);
+  return r.rows[0]?.data ?? null;
+}
+
+export async function deleteSession(db, id) {
+  await db.query("delete from sessions where id = $1", [id]);
+}
+
+export async function extendSession(db, id, ttlMs) {
+  await db.query("update sessions set expires_at = now() + ($2 || ' milliseconds')::interval where id = $1", [id, String(Math.round(ttlMs))]);
+}
+
+export async function sweepSessions(db) {
+  return (await db.query("delete from sessions where expires_at <= now()")).rowCount;
+}
+
+// --- what happened ---------------------------------------------------------------------------------------------------------------------------
+
+const when = (ts) => new Date(typeof ts === "number" ? ts : Date.now());
+
+/** `onlyNew` (the import): a row that is already there (same session, time, kind, words and reply) is not written again, so the import can run any time. */
+export async function insertTurn(db, r, { onlyNew = false } = {}) {
+  await db.query(
+    `insert into turns (ts, session_id, pack, lang, kind, said, confidence, tap, reply, state, chips, cards, options, cart, total, events, banner)
+     select $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17
+     where not ($18 and exists (select 1 from turns t where t.session_id = $2 and t.ts = $1 and t.kind = $5 and t.said is not distinct from $6 and t.reply = $9))`,
+    [
+      when(r.ts), r.sessionId, r.pack, r.lang, r.kind, r.said ?? null, r.confidence ?? null, r.tap ?? null, r.reply ?? "", r.state,
+      JSON.stringify(r.chips ?? []), JSON.stringify(r.cards ?? []), JSON.stringify(r.options ?? []), JSON.stringify(r.cart ?? []),
+      Math.round(r.total ?? 0), JSON.stringify(r.events ?? []), r.banner ?? null, onlyNew,
+    ],
+  );
+}
+
+/** One bus event or funnel record (what a line of events.jsonl holds). */
+export async function insertEvent(db, e, { onlyNew = false } = {}) {
+  const { sessionId, ts, pack, lang, type, ...payload } = e;
+  await db.query(
+    `insert into events (ts, session_id, pack, lang, type, payload) select $1, $2, $3, $4, $5, $6::jsonb
+     where not ($7 and exists (select 1 from events x where x.session_id = $2 and x.ts = $1 and x.type = $5 and x.payload = $6::jsonb))`,
+    [when(ts), sessionId ?? "", pack ?? "", lang ?? "", type, JSON.stringify(payload), onlyNew],
+  );
+}
+
+export async function insertAudit(db, source, what, pack, detail, ts, { onlyNew = false } = {}) {
+  await db.query(
+    `insert into audit_log (ts, source, what, pack, detail) select $1, $2, $3, $4, $5::jsonb
+     where not ($6 and exists (select 1 from audit_log a where a.ts = $1 and a.source = $2 and a.what = $3 and a.pack is not distinct from $4 and a.detail = $5::jsonb))`,
+    [when(ts), source, what, pack ?? null, JSON.stringify(detail ?? {}), onlyNew],
+  );
+}
+
+export async function insertSettings(db, what, keys, override, ts, { onlyNew = false } = {}) {
+  await db.query(
+    `insert into settings_versions (created_at, what, changed_keys, override) select $1, $2, $3, $4::jsonb
+     where not ($5 and exists (select 1 from settings_versions v where v.what = $2 and v.override = $4::jsonb))`,
+    [when(ts), what, keys ?? [], JSON.stringify(override ?? {}), onlyNew],
+  );
+}
+
+export async function recordOrder(db, o) {
+  const client = isPool(db) ? await db.connect() : db;
+  const release = client !== db;
+  try {
+    await client.query("begin");
+    await client.query(
+      "insert into orders (order_id, session_id, pack, total, created_at) values ($1, $2, $3, $4, $5) on conflict (order_id) do nothing",
+      [o.orderId, o.sessionId, o.pack, Math.round(o.total), when(o.ts)],
+    );
+    let i = 0;
+    for (const l of o.lines ?? []) {
+      await client.query(
+        "insert into order_lines (order_id, position, item_label, qty, unit_price) values ($1, $2, $3, $4, $5) on conflict do nothing",
+        [o.orderId, i++, l.label, l.qty, l.unitPrice],
+      );
+    }
+    await client.query("commit");
+  } catch (err) {
+    await client.query("rollback").catch(() => {});
+    throw err;
+  } finally {
+    if (release) client.release();
+  }
+}
+
+export async function markPaid(db, orderId, ts) {
+  await db.query("update orders set paid_at = $2 where order_id = $1 and paid_at is null", [orderId, when(ts)]);
+}
+
+export async function recordHandoff(db, h, { onlyNew = false } = {}) {
+  await db.query(
+    `insert into handoffs (session_id, pack, lang, requested_at) select $1, $2, $3, $4
+     where not ($5 and exists (select 1 from handoffs x where x.session_id = $1 and x.requested_at = $4))`,
+    [h.sessionId, h.pack, h.lang, when(h.ts), onlyNew],
+  );
+}

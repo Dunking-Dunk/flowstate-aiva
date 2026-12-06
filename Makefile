@@ -6,7 +6,7 @@
 # the command shown next to each target in README.md.
 
 .DEFAULT_GOAL := help
-.PHONY: help setup env dev test typecheck check build test-agent replay up keys up-basic up-voice up-all db psql down restart logs ps health seed reset-settings clean
+.PHONY: help setup env dev test typecheck check build test-agent replay up keys up-basic up-voice up-all db psql db-import db-check down restart logs ps health seed reset-settings clean
 
 # OrbStack installs docker here; harmless when the folder does not exist.
 export PATH := $(HOME)/.orbstack/bin:$(PATH)
@@ -55,11 +55,17 @@ replay: ## Time sentences through the live pipeline (needs the voice agent runni
 	docker compose cp scripts/bench_cases.json agent:/tmp/bench_cases.json
 	docker compose exec -T agent python /tmp/replay.py --cases /tmp/bench_cases.json $(ARGS)
 
-db: ## Start a local Postgres in Docker (127.0.0.1:5432; nothing in the app uses it yet)
+db: ## Start a local Postgres in Docker (127.0.0.1:5432). The app uses it when DATABASE_URL is set (see db/README.md)
 	docker compose --profile db up -d --wait db
 
 psql: ## Open a psql prompt in the local Postgres (make db first)
 	docker compose exec db sh -c 'psql -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"'
+
+db-import: ## Create the tables and copy packs/ and data/ into the local Postgres (safe to run again)
+	cd $(WEB) && npm run db:import
+
+db-check: ## Compare the files with the local Postgres
+	cd $(WEB) && npm run db:check
 
 up: ## Start in Docker: Tier 1 (live voice) if the keys are set, otherwise Tier 0 (no keys needed)
 	@sh scripts/up.sh

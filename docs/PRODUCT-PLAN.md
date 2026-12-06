@@ -227,7 +227,7 @@ Design: one design system (shadcn/ui on Tailwind is already in use), mobile-firs
 
 | Phase | Goal | Contents |
 |---|---|---|
-| **0. This week** | Know the real numbers and stop the errors | A0 timings and replay harness, A1 billed Gemini key, **A6 spike**, CI, `LICENSE`, decide database host |
+| **0. This week** | Know the real numbers and stop the errors | A0 timings and replay harness, A1 billed Gemini key, **A6 spike**, CI, `LICENSE`, database (local container done) |
 | **1. The one-second pipeline** | Reach the target | A1 to A5, B (levels and the production switch) |
 | **1b. Foundations (in parallel)** | Data survives and can be shared | C (database, caches), accounts and roles |
 | **2. The manager's product** | A shop can run it | F (Today, Staff calls with real alerts, Catalog, Conversations), D (Q&A and the unanswered loop), E (wizard, draft and publish) |
@@ -243,7 +243,7 @@ Design: one design system (shadcn/ui on Tailwind is already in use), mobile-firs
 | CI | `.github/workflows/ci.yml`: web types, web tests and build, every agent test, compose files parse. Runs on pull requests and on `main`. |
 | `LICENSE` | added as "all rights reserved" (the safe default for a public repository); `THIRD-PARTY-NOTICES.md` lists what is bundled and what to check before selling. **Team to confirm the owner name and the final licence.** |
 | A6 spike | blocked: needs a valid Google key (see A6) |
-| Database host | **team decision**, see below |
+| Database | local Postgres container built and wired in (see below); hosted provider chosen at the pilot |
 
 **First baseline (6 December, typed sentences, OpenRouter lead model, before any phase 1 change; 60 sentences).**
 
@@ -268,7 +268,22 @@ Two things this shows. (1) The voice starts about **0.5 s after the answer is on
 Still slow: about 3 of 60 sentences take 3 to 11 s, always a turn where the model chose no tool and the app's rules answered. During those turns both app calls stall together (`/api/agent/understand` times out at 2 s, then `/api/turn` takes 4 to 8 s), so the app's event loop is blocked. Suspects, not yet proven: synchronous log writes to the `data/` folder, which is a Windows bind mount on this laptop (the live Linux server would not have that), or CPU contention during the test. Next step: log the app's event-loop delay, and run the test with `data/` on a Docker volume.
 Also built: the turn-end safety net (VAD only, no word model: it closes a turn when the text stops changing for 1.8 s but the detector still hears sound), everyday spoken Tamil for the metro pack and the route sentences (a native speaker should read it; the ticketing and TV packs still have the formal wording), and per-language Sarvam voice settings.
 
-**Database host (needs a decision, nothing built yet).** What we need is small: one Postgres, India region, a few thousand rows a month, cached in the app so a turn never waits on it. My search on 6 December did not confirm which providers offer a Mumbai region on a free plan, so check these pages before choosing: Neon, Supabase, and AWS RDS or Lightsail in `ap-south-1`. One result lists ClickHouse's managed Postgres at about 23 US dollars a month in Mumbai. Suggestion: start with whichever of Neon or Supabase shows a Mumbai region on its own pricing page (free while we build), and move to a paid plan at the pilot. The code stays the same because it is plain Postgres. Not the timetable app's database.
+**Database (decided 6 December: a Postgres container to start with; the hosted provider is chosen at the pilot).** Built on branch `feat/postgres-data-layer`, described in `db/README.md`:
+
+| Piece | State |
+|---|---|
+| Local Postgres 16 in Docker (`make db`), opt-in profile | done |
+| SQL migrations (`db/migrations`), applied by the app at start-up with retries, or by `npm run db:migrate` | done: catalog (items, history), sessions, turns, events, orders and lines, handoffs, settings versions, audit log |
+| Step 1, adapters behind the ports: `PostgresSessionStore` (memory is the hot copy, Postgres written behind, read only after a restart) and a Postgres catalog (loaded into memory, background revalidation, files as fallback) | done |
+| Step 2, import from `packs/` and `data/` (`make db-import`), safe to run any time | done |
+| Step 3, write to both (turns, events, orders, payments, staff calls, catalog changes with history, settings, audit) and compare (`make db-check`) | done, runs whenever `DATABASE_URL` is set |
+| Step 4, switch reads: the turn's catalog with `CATALOG_SOURCE=postgres` | done for the catalog; sessions already read the database after a restart; the admin pages and the agent's `/api/agent/*` routes still read the files |
+| Step 5, admin reads in SQL, daily rollups | not started |
+| Step 6, backups with point-in-time recovery and one tested restore | not started (comes with the hosted provider) |
+| Accounts (orgs, stores, kiosks, users), knowledge base, stations and places in SQL | not started (C, D, E) |
+
+A database that is down, slow or full never reaches a customer: calls have short limits and a failure opens a 15-second circuit. 17 tests run against a real Postgres (`tests/postgres.test.ts`; CI has a Postgres service for them).
+**Still to choose, at the pilot:** the hosted provider. The plan's earlier suggestion stands: check whether Neon or Supabase shows a Mumbai region on its own pricing page (free while building), or AWS RDS or Lightsail in `ap-south-1`; the code is plain Postgres, so only `DATABASE_URL` changes. Not the timetable app's database.
 
 Split for three people: **(1)** the one-second pipeline and reliability (A, B, G); **(2)** data, accounts and settings (C, E); **(3)** the manager's screens and knowledge base (F, D).
 The speed work has its own owner from day one: it is the product's main promise and the least certain part.
