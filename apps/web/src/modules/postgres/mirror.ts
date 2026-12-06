@@ -4,7 +4,7 @@ import { maskRecord, type LogRecord } from "@/modules/analytics/records";
 import type { CartLine } from "@/core/types";
 import { forgetCatalog } from "./catalog";
 import { insertAudit, insertEvent, insertSettings, insertTurn, markPaid, recordHandoff, recordOrder, syncCatalog } from "./data.mjs";
-import { getPool, inBackground } from "./pool";
+import { getPool, guarded, inBackground } from "./pool";
 
 /**
  * The second copy: what the app writes to its files is also written to Postgres, in the background, when DATABASE_URL is set (step 3 of the migration
@@ -12,13 +12,27 @@ import { getPool, inBackground } from "./pool";
  * Records are masked exactly as before they go to the file: a phone number or an email never reaches the database either.
  */
 
+/**
+ * Writes about one session's order must happen in the order they were made: "paid" must not run before the order row exists (taps can arrive within
+ * the same millisecond). One chain per session; each link never throws (guarded), and the chain forgets the session when it is empty.
+ */
+const chains = new Map<string, Promise<void>>();
+function inOrder(sessionId: string, work: () => Promise<unknown>, what: string): void {
+  if (!getPool()) return;
+  const next = (chains.get(sessionId) ?? Promise.resolve()).then(() => guarded(work, what));
+  chains.set(sessionId, next);
+  void next.then(() => {
+    if (chains.get(sessionId) === next) chains.delete(sessionId);
+  });
+}
+
 export function mirrorEvent(record: LogRecord): void {
   const pool = getPool();
   if (!pool || record.type === "speech.partial") return;
   const masked = maskRecord(record) as unknown as Record<string, unknown>;
   inBackground(() => insertEvent(pool, masked), "write event");
-  if (record.type === "payment.success") inBackground(() => markPaid(pool, record.orderId, record.ts), "mark paid");
-  if (record.type === "handoff.requested") inBackground(() => recordHandoff(pool, { sessionId: record.sessionId, pack: record.pack, lang: record.lang, ts: record.ts }), "write handoff");
+  if (record.type === "payment.success") inOrder(record.sessionId, () => markPaid(pool, record.orderId, record.ts), "mark paid");
+  if (record.type === "handoff.requested") inOrder(record.sessionId, () => recordHandoff(pool, { sessionId: record.sessionId, pack: record.pack, lang: record.lang, ts: record.ts }), "write handoff");
 }
 
 export function mirrorTurn(record: TurnRecord): void {
@@ -31,7 +45,7 @@ export function mirrorOrder(order: { orderId: string; sessionId: string; pack: s
   const pool = getPool();
   if (!pool) return;
   const lines = order.cart.map((l) => ({ label: l.label, qty: l.qty, unitPrice: l.unitPrice }));
-  inBackground(() => recordOrder(pool, { ...order, lines, ts: Date.now() }), "write order");
+  inOrder(order.sessionId, () => recordOrder(pool, { ...order, lines, ts: Date.now() }), "write order");
 }
 
 /** The admin changed the catalog: the database's copy is made equal to the file's, with a history row for each item that changed. */

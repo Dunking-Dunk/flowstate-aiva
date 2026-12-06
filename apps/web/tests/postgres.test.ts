@@ -230,6 +230,21 @@ describe.skipIf(!URL)("postgres data layer", () => {
     });
   });
 
+  describe("orders written in the same instant", () => {
+    it("a payment that follows its order immediately is still recorded against it, and a staff call after it too", async () => {
+      vi.resetModules();
+      const { mirrorOrder, mirrorEvent } = await import("@/modules/postgres/mirror");
+      const cart = [{ id: "nova55", label: "Nova 55", qty: 1, unitPrice: 49_500 }] as never;
+      for (let i = 0; i < 5; i++) {
+        const sessionId = `s-race-${i}`;
+        mirrorOrder({ orderId: `o-race-${i}`, sessionId, pack: "tv-retail", total: 49_500, cart }); // nothing awaited in between: the payment follows at once
+        mirrorEvent({ type: "payment.success", orderId: `o-race-${i}`, sessionId, pack: "tv-retail", lang: "en", ts: Date.now() });
+      }
+      expect(await until(async () => (await db.query("select 1 from orders where order_id like 'o-race-%' and paid_at is not null")).rowCount === 5)).toBe(true);
+      expect((await db.query("select count(*)::int n from order_lines where order_id like 'o-race-%'")).rows[0].n).toBe(5);
+    });
+  });
+
   describe("the admin's edits", () => {
     it("a price change, a removal and a settings change reach the database with their history", async () => {
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aiva-pg-admin-"));
@@ -255,7 +270,7 @@ describe.skipIf(!URL)("postgres data layer", () => {
       expect((await db.query("select count(*)::int n from audit_log where source = 'pack' and pack = 'tv-retail'")).rows[0].n).toBeGreaterThanOrEqual(3);
       settings.saveConfigPatch({ thresholds: { maxQuestions: 2 } });
       expect(await until(async () => (await db.query("select 1 from settings_versions where what = 'changed' and override @> '{\"thresholds\": {\"maxQuestions\": 2}}'")).rowCount === 1)).toBe(true);
-      expect((await db.query("select 1 from audit_log where source = 'config' and what = 'changed'")).rowCount).toBeGreaterThanOrEqual(1);
+      expect(await until(async () => ((await db.query("select 1 from audit_log where source = 'config' and what = 'changed'")).rowCount ?? 0) >= 1)).toBe(true); // written in parallel with the settings row
     }, 30_000);
   });
 
@@ -277,13 +292,16 @@ describe.skipIf(!URL)("postgres data layer", () => {
       expect(first.view.cards.map((c) => c.id)).toContain("return");
       await turn("", { source: "tap", text: undefined, tap: { kind: "option", value: "return" } });
       await turn("yes");
-      expect(await until(async () => Number((await db.query("select count(*) from turns where session_id = 's_app_pg'")).rows[0].count) >= 3)).toBe(true);
+      // paid in the very next instant, before the order row can have been written: the payment must still be recorded against the order
+      await turn("", { source: "tap", text: undefined, tap: { kind: "button", value: "pay_success" } });
+      expect(await until(async () => Number((await db.query("select count(*) from turns where session_id = 's_app_pg'")).rows[0].count) >= 4)).toBe(true);
       expect((await db.query("select said from turns where session_id = 's_app_pg' order by ts, id")).rows[0].said).toBe("two tickets to Egmore");
       expect(Number((await db.query("select count(*) from events where session_id = 's_app_pg'")).rows[0].count)).toBeGreaterThan(0);
       expect(await until(async () => (await db.query("select data->>'state' as state from sessions where id = 's_app_pg'")).rows[0]?.state !== undefined)).toBe(true);
       expect(await until(async () => (await db.query("select 1 from orders where session_id = 's_app_pg'")).rowCount === 1)).toBe(true);
       const lines = (await db.query("select item_label, qty from order_lines l join orders o using (order_id) where o.session_id = 's_app_pg'")).rows;
       expect(lines).toEqual([{ item_label: "Return journey", qty: 2 }]);
+      expect(await until(async () => (await db.query("select 1 from orders where session_id = 's_app_pg' and paid_at is not null")).rowCount === 1)).toBe(true);
       delete process.env.CATALOG_SOURCE;
     }, 30_000);
   });
