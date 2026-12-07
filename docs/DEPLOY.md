@@ -161,4 +161,5 @@ To undo what a visitor changed: delete `/root/aiva/data/config.override.json` an
 
 - Steps marked here are the plan; record on the server what was actually run.
 - Portrait and phone layouts have not been checked with the Help and Admin buttons.
-- `brunette.glb` (the 3D avatar) is licensed for non-commercial use only.
+- The 3D avatar has not been timed loading over the venue's or the server's connection (`mpfb.glb` about 35 MB, `avaturn.glb` about 14 MB).
+- The demo face `avaturn.glb` is not in git (non-commercial). For a server to show it, copy the file to `apps/web/public/avatars/` there before building the app; otherwise it shows `mpfb.glb`.

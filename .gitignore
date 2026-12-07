@@ -34,3 +34,6 @@ apps/web/public/vendor/
 # compiled Python
 __pycache__/
 *.pyc
+
+# the demo face: licensed for non-commercial use only, so it stays on this computer (see apps/web/public/avatars/NOTICE.md)
+apps/web/public/avatars/avaturn.glb

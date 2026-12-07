@@ -1,7 +1,10 @@
 # Avatar attribution
 
-`brunette.glb` is the example avatar of the TalkingHead project (https://github.com/met4citizen/TalkingHead). It was created at
-Ready Player Me (https://readyplayer.me/) and is free to all developers for **non-commercial use only**, under CC BY-NC 4.0
-(https://creativecommons.org/licenses/by-nc/4.0/). Credit: Ready Player Me, via the TalkingHead project.
+`mpfb.glb` is an example avatar of the TalkingHead project (https://github.com/met4citizen/TalkingHead). It was made in Blender with the
+MPFB extension (MakeHuman) and is published there as **CC0** (https://creativecommons.org/publicdomain/zero/1.0/): it may be used,
+changed and sold with, and needs no credit.
 
-Replace it with an avatar you may use commercially before any commercial deployment (see the README).
+`avaturn.glb` is **not in this repository** (see `.gitignore`). It is another TalkingHead example, made with Avaturn (https://avaturn.me/),
+for **non-commercial use only**; commercial use means agreeing terms with Avaturn. Put the file here, before the app is built, to show that
+face on a demo kiosk; without it the kiosk shows `mpfb.glb`. Download:
+https://github.com/met4citizen/TalkingHead/blob/main/avatars/avaturn.glb
