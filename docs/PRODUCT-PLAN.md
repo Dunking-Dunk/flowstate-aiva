@@ -19,7 +19,7 @@ Effort is S (about 1 to 3 days), M (about a week), L (more than a week) for one 
 | Model code | All four model calls in the agent are written for Google's API | Switching to OpenRouter needs a model layer, not a setting |
 | Payment, receipts | Demo QR and simulated WhatsApp | Cannot take a real order |
 | Quality | 619 web tests and agent tests, but **no CI**, no staging, no error tracking, no licence file | Every release is by hand |
-| Licences | `brunette.glb` (the 3D avatar) is non-commercial only | **Blocks any paid use** until replaced |
+| Licences | `brunette.glb` (the 3D avatar) was non-commercial only (replaced by the CC0 `mpfb.glb` on 8 December) | Blocked paid use until replaced |
 
 What already helps: the engine uses **ports** (`CatalogPort`, `SessionStore`, payment, notify), so storage can change without touching the conversation logic. Prices, fares and payment are already code-owned, never the model's. The agent already falls back to the store's own line when the model fails.
 
@@ -216,7 +216,7 @@ Design: one design system (shadcn/ui on Tailwind is already in use), mobile-firs
 
 ### H. Selling and legal (M)
 
-- **Replace the 3D avatar** (`brunette.glb`, non-commercial only) with a commercially licensed one.
+- **Replace the 3D avatar** (`brunette.glb`, non-commercial only) with a commercially licensed one. Done 8 December: `mpfb.glb` (CC0).
 - Read the **commercial terms** of LiveKit, Sarvam and the chosen model provider; add a `LICENSE` file and third-party notices.
 - **Real payment:** a UPI provider (for example Razorpay or Cashfree) in place of the demo module, then real receipts over the WhatsApp Business API. Payment stays out of the model's reach.
 - **Inventory:** CSV first, then a connector for the shop's billing or POS software.

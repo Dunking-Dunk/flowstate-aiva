@@ -9,7 +9,8 @@ projects' own pages. **Not legal advice.** Read the real terms before a paid dep
 |---|---|---|---|
 | TalkingHead (met4citizen) | `apps/web/public/talkinghead/` (its `LICENSE` is kept there) | MIT | yes, keep the notice |
 | three.js | copied from `node_modules` into `apps/web/public/vendor/three` by `apps/web/scripts/vendor-three.mjs` | MIT | yes |
-| `brunette.glb` avatar (Ready Player Me, via TalkingHead) | `apps/web/public/avatars/` (see `NOTICE.md` there) | CC BY-NC 4.0 | **no**: replace it first |
+| `mpfb.glb` avatar (made with MPFB, via TalkingHead) | `apps/web/public/avatars/` (see `NOTICE.md` there) | CC0 | yes |
+| `avaturn.glb` demo face (Avaturn, via TalkingHead); **not in the repository** | only on a computer where someone put the file | non-commercial | **no**: remove the file, or agree terms with Avaturn |
 | Chennai Metro station and fare data | `packs/vertical/chennai-metro/`, built by `scripts/build_chennai_metro.py` | fares and hours: official CMRL documents; station order and interchanges: Wikipedia (CC BY-SA 4.0); names and places: curated by us (see the `_about` note in `dataset.json`) | credit Wikipedia where its data is shown, and confirm CMRL's terms on reuse of fares and timetable before a paid deployment |
 
 ## Libraries installed from npm and PyPI
@@ -31,7 +32,6 @@ Tailwind CSS (all MIT or Apache-2.0); `livekit-agents` and its plugins for Deepg
 
 ## Before selling
 
-1. Replace `brunette.glb` with an avatar that may be used commercially.
-2. Read the commercial terms of every service in the table above and write down the price per conversation.
-3. Keep this file, the MIT notice in `apps/web/public/talkinghead/LICENSE`, and a licence report of the installed libraries with every release.
-4. Decide the licence of our own code. `LICENSE` is "all rights reserved" for now, which is the safe default.
+1. Read the commercial terms of every service in the table above and write down the price per conversation.
+2. Keep this file, the MIT notice in `apps/web/public/talkinghead/LICENSE`, and a licence report of the installed libraries with every release.
+3. Decide the licence of our own code. `LICENSE` is "all rights reserved" for now, which is the safe default.
