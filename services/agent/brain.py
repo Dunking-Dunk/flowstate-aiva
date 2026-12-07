@@ -55,6 +55,20 @@ class Brain:
             return None
 
 
+async def read_by_rules(http: aiohttp.ClientSession, text: str, lang: str, pack: str) -> set[str]:
+    """The details the rules read in this sentence ("destination", "passengers"). Empty on any doubt."""
+    try:
+        async with http.post(
+            f"{ENGINE_URL}/api/agent/understand",
+            json={"text": text[:500], "lang": lang, "pack": pack},
+            headers={"Authorization": f"Bearer {_secret()}"},
+            timeout=aiohttp.ClientTimeout(total=2),
+        ) as r:
+            return {str(s) for s in (await r.json()).get("slots", [])} if r.status == 200 else set()
+    except Exception:  # noqa: BLE001
+        return set()
+
+
 async def understood(http: aiohttp.ClientSession, text: str, lang: str, pack: str) -> bool:
     """Did the rules find anything in this sentence? On any doubt (an error, a timeout) say yes, so the brain answers as always."""
     started = time.monotonic()

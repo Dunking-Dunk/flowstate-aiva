@@ -30,6 +30,7 @@ import llm_status  # noqa: F401
 import chat
 import phrasing
 import sales
+import webexplain
 from brain import Brain
 from metro import Metro
 from role import Role
@@ -41,45 +42,118 @@ BUDGET_S = 14.0
 CALL_TIMEOUT_S = 8.0  # the lighter Gemini models can take 5 to 7 s under load
 MAX_CHARS = 380
 MAX_SENTENCES = 3
+# A salesperson has something to say: the answer, the reason that matters to this customer, one suggestion. Three sentences cut that off.
+SALES_LIMITS = (460, 4)  # about 25 seconds of speech at the very most
+
+def store_line_first(selling: bool = False) -> bool:
+    """After the tools ran: say the store's own line at once (one model call, about half a second sooner), or let the model word it. The metro counter takes the
+    store's line; a salesperson speaks for itself, because the store's lines ("Here are 3 that fit") sell nothing. AIVA_REPLY_WORDING=store|model forces one."""
+    setting = os.environ.get("AIVA_REPLY_WORDING", "").strip().lower()
+    return setting == "store" if setting in ("store", "model") else not selling
+
+# What a customer says when they want to know something, as against answering the store's question.
+_ASKING = re.compile(
+    r"\b(?:what|why|which|how|difference|better|tell me|explain|does (?:it|this|that)|is (?:it|this|that|there)|do i (?:really )?(?:need|want)|should i|waste|worth|warranty)\b"
+    r"|क्या|क्यों|कौन|कैसे|என்ன|ஏன்|எது|எப்படி",
+    re.IGNORECASE,
+)
+_YES_FIRST = re.compile(r"^\W*(?:yes|yeah|yep|ok|okay|sure|haan|ha|aama)\b", re.IGNORECASE)
 
 
-def store_line_first() -> bool:
-    """After the tools ran, say the store's own line at once (one model call per turn) instead of asking the model to word it (a second call, about half a second
-    more before the first sound). AIVA_REPLY_WORDING=model brings the model's own wording back."""
-    return os.environ.get("AIVA_REPLY_WORDING", "store").strip().lower() != "model"
+_YES_NO_FIRST = re.compile(r"^\W*(?:yes|yeah|yep|ok|okay|sure|no|nope|haan|ha|nahi|aama|illa|हाँ|हां|नहीं|ஆமா|இல்ல)", re.IGNORECASE)
+
+
+def is_yes_or_no(text: str) -> bool:
+    return _YES_NO_FIRST.search((text or "").strip()) is not None
+
+
+def is_asking(text: str) -> bool:
+    """A question by its words, or by its question mark (unless it opens with a yes: "yes, go ahead?")."""
+    x = (text or "").strip()
+    return _ASKING.search(x) is not None or (x.endswith("?") and not _YES_FIRST.search(x))
+
+
+# "yes, add the jar": more than a yes, so the rules (which would read only the yes and go on to payment) must not be the ones to take it
+_ADDING = re.compile(r"\b(?:add|include|also|as well)\b|जोड़|भी दे|சேர்", re.IGNORECASE)
+
+
+def is_adding(text: str) -> bool:
+    return _ADDING.search(text or "") is not None
+
+
+def store_asks(line: str) -> str:
+    """What the store is asking in its line: from its first question to the end ("Add a jar for ₹599? Yes or no?"), else its last sentence."""
+    sentences = [s for s in phrasing._SENTENCE_END.split((line or "").strip()) if s.strip()]
+    first = next((i for i, s in enumerate(sentences) if phrasing._QUESTION.search(s)), len(sentences) - 1)
+    if first > 0 and len(sentences[first].split()) <= 3:
+        first -= 1  # "An extra jar for ₹599 more. Yes or no?": the question means nothing without the sentence before it
+    return " ".join(sentences[first:]) if sentences else ""
+
+
+# "seventy-five watt" for 750 gets past a check of digits, so a salesperson's big numbers must be written as digits
+_SPELLED = re.compile(r"\b(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|lakh|crore)\b", re.IGNORECASE)
+
+
+def _plain_words(sentence: str) -> set[str]:
+    return set(re.findall(r"\w+", re.sub(r"\brs\b|₹", " ", sentence.lower())))
+
+
+def claims_an_add_that_is_not_there(said: str, cart: list[str], extras: list[str]) -> bool:
+    """"I have added the jar" is spoken only when the jar is in the cart."""
+    if not re.search(r"\b(?:i have added|i've added|i added|added (?:the|it|this|that|your|an?)\b|(?:is|now) in your (?:cart|order))", said, re.IGNORECASE):
+        return False
+    if not cart:
+        return True
+    low = said.lower()
+    return any(label.split()[-1].lower() in low and label not in cart for label in extras)
+
+
+def then_ask(answer: str, question: str) -> str:
+    """The answer, followed by the store's own pending question and no other: the customer's next "yes" is read against that one."""
+    asked = [w for w in (_plain_words(s) for s in phrasing._SENTENCE_END.split(question) if s.strip()) if len(w) > 3]
+    repeats = lambda s: any(len(_plain_words(s) & w) >= 0.8 * len(w) for w in asked)  # noqa: E731 - the model saying the offer itself, which follows anyway
+    kept = [s for s in phrasing._SENTENCE_END.split(answer.strip()) if s.strip() and not phrasing._QUESTION.search(s) and not repeats(s)]
+    return " ".join([*kept, question]).strip() if question else " ".join(kept)
 
 # The metro guide is spoken at a counter and its details are on the route card: a reply of 11 seconds made the customer wait for all of it.
 METRO_LIMITS = (260, 2)
 
-RULES = """- If the customer asks to see something, call the matching tool instead of describing it: show it, then say a few words about it.
+RULES = """- If the customer asks to see something, call the matching tool instead of describing it: show it, then talk about it.
 - If they only chat, ask for a person or staff, or give a phone number, email or name, call no tool.
-- Never state a price, fare, stop count, size or feature from memory: only what the tools returned or the screen shows. Never invent a brand, station, offer, discount or warranty.
+- Never state a price, fare, stop count, size or feature from memory: only what {source}. Never invent a brand, station, offer, discount or warranty.
 - You never take payment and never say anything is booked, paid, confirmed or free. After a purchase tool the store asks the customer to confirm.
 - After the tool result, say {length}. At most one question. No lists, no markdown, no emoji.{style}
 
 Tools return {{"ok", "store_says", "screen"}}. store_says is the store's own line; screen has the state, the cards (id, name, price, details), the comparison and the cart."""
 
-SALES_SYSTEM = """You are AIVA, the sales assistant at {place}, talking with a customer who is looking at the kiosk screen. You decide what the screen shows by calling tools; the store's system runs them. You speak aloud, so be warm, short and natural, like a person at the counter.
+SALES_SYSTEM = """You are AIVA, the salesperson at {place}, talking with a customer who is looking at the kiosk screen. You decide what the screen shows by calling tools; the store's system runs them. You speak aloud: warm and natural, like a good salesperson who knows these products well.
 
 Language: {language}. Use the customer's language and script.
 
 How to work:
-- To list TVs call show_catalog (all, or a size, brand, panel, budget). To return to the list call back_to_list.
-- To look at ONE TV ("tell me about the Nova 55", "more about it", "what is its sound like", "is it good for cricket") call focus with that TV's id, then explain it in a few words from its details (size, panel, refresh rate, sound, OS, warranty, price). Do not compare when the customer asked about one TV.
-- To compare call compare with two to four ids, only when the customer asks to compare, for a difference, or which is better between named TVs ("compare the Nova 55, Kiran 55 and Aura 55").
-- show_extras lists accessories (soundbar, wall mount...); add_extra adds one to what the customer already chose.
-- "Only the 55 inch ones", "under 50000", "just the Nova" are requests to SEE: call show_catalog with the filter, not set_details.
-- Only when the customer describes what they need and wants your help choosing ("a 55 inch for cricket, budget 60000"), call set_details with just what they said (allowed values only), and then show_catalog for what fits so the screen is never empty.
-- Call add_to_cart only when the customer clearly chose that TV ("I'll take it", "add the Nova 55"). The store then asks them to confirm.
+- Understand what they mean, not only the words. "The costliest one", "your highest price", "something cheaper", "the 750 watt one", "which is good for chopping vegetables", "enough for four people" are all things you work out from the product list below. Pick the product or products, SHOW them (focus for one, show_items for a few, compare when they want a difference), and answer the question.
+- To list a whole kind, or filter by brand or budget, call show_catalog. To return to the list call back_to_list.
+- To look at ONE product call focus with its id. Do not compare when they asked about one.
+- To compare call compare with two to four ids.
+- When they tell you what they need, call set_details with only what they said, and then show what fits so the screen is never empty.
+- Call add_to_cart only when they clearly chose that product ("I'll take it", "add that one"), and add_extra only when they clearly said yes to that extra. A question is never a choice. The store then asks them to confirm.
+- Write every number in digits (750 watt, Rs 4,990), never in words. Of a warranty say only the years in the list, never what it covers.
+- While they are looking at one kind of product, "the most expensive", "the cheapest" or "the best one" means of that kind. When they ask about price, say the price.
+- show_extras lists accessories; add_extra adds one to what they already chose.
+- Sell like a person: give the reason that matters for how THEY will use it. When it truly helps, mention one better or cheaper choice, or an extra, once. If you do not know how they will use it, ask, but never ask again something already asked in `earlier`. If they say no, drop it. If the shop has nothing that fits, say so honestly and offer the nearest thing.
+- If they ask why they would need an extra the store offered, explain what it is useful for, and then ask the store's question again.{lookup}
 """ + RULES + """
 
-The catalog (id | name | size | panel | refresh rate | sound | OS | price), in stock only:
+Products in stock (id | name | price | details), cheapest first:
 {catalog}
 
 Extras you may offer (id | name | price):
 {extras}
 
 Details you may set with set_details: {details}"""
+
+LOOK_UP_RULE = """
+- For product knowledge that is not in the list below (what a feature means, what matters for a use, how much power a task needs, whether an extra is worth having), call look_up first, then answer in your own words and name the website it came from. Never use it for our prices or stock."""
 
 METRO_SYSTEM = """You are AIVA, the assistant at {place}, talking with a customer who is looking at the kiosk screen. This kiosk is at {here_name} station. You decide what the screen shows by calling tools; the store's system runs them. You speak aloud, so be warm, short and natural, like a helpful local at the station.
 
@@ -106,29 +180,42 @@ def _decl(name: str, description: str, props: dict | None = None, required: list
     return d
 
 
-SALES_DECLS = [
-    _decl(
-        "show_catalog",
-        "Show TVs on the screen: all of them, or only those matching the filters. Use for 'show me everything', a size, a brand or a budget.",
-        {
-            "size": {"type": "INTEGER", "description": "screen size in inches"},
-            "max_price": {"type": "INTEGER", "description": "most the customer wants to pay, in rupees"},
-            "brand": {"type": "STRING"},
-            "panel": {"type": "STRING", "description": "LED, QLED or similar"},
-        },
-    ),
-    _decl("compare", "Put two to four TVs side by side on the screen. Only when the customer asks to compare TVs.", {"ids": {"type": "ARRAY", "items": {"type": "STRING"}, "description": "two to four TV ids"}}, ["ids"]),
-    _decl("focus", "Show ONE TV on its own with all its details. Use this when the customer asks about one TV.", {"id": {"type": "STRING"}}, ["id"]),
-    _decl("back_to_list", "Go back from a comparison or one TV to the list."),
-    _decl("add_to_cart", "Choose this TV for the customer (only when they clearly said they want it). The store then offers an add-on and asks them to confirm.", {"id": {"type": "STRING"}}, ["id"]),
-    _decl(
-        "set_details",
-        "Record what the customer said they need. Only include what they actually said.",
-        {"size": {"type": "INTEGER"}, "budget": {"type": "INTEGER", "description": "in rupees"}, "use_case": {"type": "STRING"}},
-    ),
-    _decl("show_extras", "Show the accessories and extras on the screen."),
-    _decl("add_extra", "Add an extra (from the extras list) to the TV the customer already chose.", {"id": {"type": "STRING"}}, ["id"]),
-]
+LOOK_UP_DECL = _decl(
+    "look_up",
+    "Look up general product knowledge on trusted websites: what a feature means, what suits a use, why an extra helps. Not our prices or stock.",
+    {"question": {"type": "STRING", "description": "a few words, for example 'mixer grinder wattage for chopping vegetables'"}},
+    ["question"],
+)
+
+
+def sales_declarations(shop: sales.Shop, details: dict, look_up: bool) -> list[dict]:
+    """The tools, described from what this shop actually sells (its kinds of product and the details the engine accepts)."""
+    categories = sorted({str(i["attrs"]["category"]) for i in shop.items.values() if i["attrs"].get("category")})
+    ids = {"type": "ARRAY", "items": {"type": "STRING"}}
+    listing: dict = {"max_price": {"type": "INTEGER", "description": "most the customer wants to pay, in rupees"}, "brand": {"type": "STRING"}}
+    if categories:
+        listing["category"] = {"type": "STRING", "enum": categories}
+    if any(i["attrs"].get("size") for i in shop.items.values()):
+        listing["size"] = {"type": "INTEGER", "description": "screen size in inches"}
+        listing["panel"] = {"type": "STRING", "description": "LED, QLED or similar"}
+    says: dict = {}
+    for slot, spec in (details or {}).items():
+        values = spec.get("values")
+        says[slot] = {"type": "STRING", "enum": values} if values else {"type": "INTEGER", **({"description": "in rupees"} if spec.get("type") == "money" else {})}
+    out = [
+        _decl("show_catalog", "Show products on the screen: all of them, or only those matching the filters.", listing),
+        _decl("show_items", "Show exactly these products, the ones you picked out for the customer.", {"ids": {**ids, "description": "product ids, best first"}}, ["ids"]),
+        _decl("compare", "Put two to four products side by side. Only when the customer wants a comparison or a difference.", {"ids": {**ids, "description": "two to four product ids"}}, ["ids"]),
+        _decl("focus", "Show ONE product on its own with all its details.", {"id": {"type": "STRING"}}, ["id"]),
+        _decl("back_to_list", "Go back from a comparison or one product to the list."),
+        _decl("add_to_cart", "Choose this product for the customer (only when they clearly said they want it). The store then offers an add-on and asks them to confirm.", {"id": {"type": "STRING"}}, ["id"]),
+        _decl("show_extras", "Show the accessories and extras on the screen."),
+        _decl("add_extra", "Add an extra (from the extras list) to the product the customer already chose.", {"id": {"type": "STRING"}}, ["id"]),
+    ]
+    if says:
+        out.append(_decl("set_details", "Record what the customer said they need. Only include what they actually said.", says))
+    return out + ([LOOK_UP_DECL] if look_up else [])
+
 
 METRO_DECLS = [
     _decl(
@@ -221,6 +308,8 @@ class Ctx:
     view: dict
     lang: str
     last_result: dict | None = None  # the engine's latest result in this conversation (for tools that explain without changing state)
+    http: aiohttp.ClientSession | None = None  # for a tool that asks the web
+    said: str = ""  # the customer's sentence, to check a choice against it
 
 
 def _refused(why: str) -> Outcome:
@@ -235,40 +324,51 @@ async def _engine(ctx: Ctx, action: dict | None) -> dict | None:
 
 
 class SalesTools:
-    declarations = SALES_DECLS
-
     def __init__(self, shop: sales.Shop, role: Role) -> None:
         self.shop, self.role = shop, role
         self.extras = {i["id"]: i for i in role.items if (i.get("attrs") or {}).get("kind") == "addon" and (i.get("attrs") or {}).get("stock") is not False}
+        self.can_look_up = role.has("explain") and role.web_enabled and bool(role.sources) and webexplain.available()
+        self.declarations = sales_declarations(shop, role.details, self.can_look_up)
 
     def system(self, role: Role, lang: str, style: str) -> str:
         extras = "\n".join(f"{i['id']} | {i['label']} | Rs {int(i['price'])}" for i in self.extras.values()) or "none"
         return SALES_SYSTEM.format(
-            length="at most two or three short sentences about what is now on screen",
+            length="two or three natural sentences, about 50 words at most, when they ask something or want advice, and one or two when they only asked to see or add something. If store_says ends with a question, end with that question",
+            source="is in the product list below, the screen or a tool result",
+            lookup=LOOK_UP_RULE if self.can_look_up else "",
             place=role.place or "a television showroom", language=chat.LANGUAGE_NAME.get(lang, "English"), style=style,
-            catalog=self.shop.for_model(), extras=extras, details=describe_details(role.details),
+            catalog=self.shop.rows(), extras=extras, details=describe_details(role.details),
         )
 
     def facts_for(self, said: str) -> str:
-        """The catalogue rows of the TVs and extras the reply names, so a spec or price quoted for the TV it belongs to is a fact (any other number is not)."""
+        """The catalogue rows of the products the reply names (in full, or as "Orbit 1000"), so a spec or price quoted for the product it belongs to is a fact."""
         low = said.lower()
-        rows = [f"{i['label']} {i.get('price')} " + " ".join(str(v) for v in (i.get("attrs") or {}).values()) for i in [*self.shop.items.values(), *self.extras.values()] if i["label"].lower() in low]
+        named = lambda label: label.lower() in low or " ".join(label.lower().split()[:2]) in low  # noqa: E731
+        rows = [f"{i['label']} {i.get('price')} " + " ".join(f"{k} {v}" for k, v in (i.get("attrs") or {}).items()) for i in [*self.shop.items.values(), *self.extras.values()] if named(i["label"])]
         return " ".join(rows)
 
     def names(self) -> set[str]:
-        out = {i["label"].lower() for i in [*self.shop.items.values(), *self.extras.values()]} | {str(i["attrs"].get("brand", "")).lower() for i in self.shop.items.values()}
-        return {w for n in out for w in n.split()} | out
+        words: set[str] = {"inverter", "indian", "chennai", "sir", "madam"}
+        for i in [*self.shop.items.values(), *self.extras.values()]:
+            words.add(i["label"].lower())
+            for value in [i["label"], *(i.get("attrs") or {}).values()]:
+                words |= {w.strip("·,.()").lower() for w in str(value).split()}
+        return words
 
     def action(self, name: str, args: dict) -> dict | None:
         """The engine action for a tool call, or None if the model's arguments make no sense (nothing is sent)."""
         ident = lambda v: v if isinstance(v, str) and v in self.shop.items else None  # noqa: E731 - only ids from the in-stock list
+        if name == "show_items":
+            picked = [ident(i) for i in args["ids"]] if isinstance(args.get("ids"), list) else []
+            found = list(dict.fromkeys(i for i in picked if i))[:30]
+            return {"action": "list", "filters": {"ids": found}} if found else None
         if name == "show_catalog":
             f = {}
             if isinstance(args.get("size"), (int, float)):
                 f["size"] = int(args["size"])
             if isinstance(args.get("max_price"), (int, float)) and args["max_price"] > 0:
                 f["maxPrice"] = int(args["max_price"])
-            for k in ("brand", "panel"):
+            for k in ("brand", "panel", "category"):
                 if isinstance(args.get(k), str) and 0 < len(args[k].strip()) <= 40:
                     f[k] = args[k].strip()
             return {"action": "list", **({"filters": f} if f else {})}
@@ -290,15 +390,48 @@ class SalesTools:
             i = args.get("id")
             return {"action": "extra", "id": i} if isinstance(i, str) and i in self.extras else None
         if name == "set_details":
-            slots = {k: args[k] for k in ("size", "budget", "use_case") if isinstance(args.get(k), (str, int, float)) and not isinstance(args.get(k), bool)}
+            allowed = tuple(self.role.details) or ("size", "budget", "use_case")
+            slots = {k: args[k] for k in allowed if isinstance(args.get(k), (str, int, float)) and not isinstance(args.get(k), bool)}
             return {"action": "set", "slots": slots} if slots else None
         return None
 
     async def call(self, name: str, args: dict, ctx: Ctx) -> Outcome:
+        if name == "look_up":
+            return await self._look_up(args, ctx)
+        if name == "add_to_cart" and (others := self.not_what_they_said(args.get("id"), ctx.said)):
+            return Outcome({"ok": False, "store_says": f"They said {', '.join(others[0])}, which that product is not. Products that are: {', '.join(others[1])}. If there is one, add it; if several, show_items them and ask which."})
         result = await _engine(ctx, self.action(name, args))
+        if name == "set_details" and result is not None:
+            # The rules ask a heard budget back ("is that right?"). A salesperson just shows what fits: the screen must not be left empty or waiting.
+            view = result.get("view", {})
+            if not view.get("cards") or any(o.get("id") in ("yes", "no") for o in view.get("options") or []):
+                shown = {str(self.shop.items[c["id"]]["attrs"].get("category") or "") for c in ctx.view.get("cards", []) if c.get("id") in self.shop.items}
+                category = args.get("category") or (shown.pop() if len(shown) == 1 else None)
+                filters = {**({"category": str(category)} if category else {}), **({"maxPrice": int(args["budget"])} if isinstance(args.get("budget"), (int, float)) else {})}
+                if filters:
+                    result = await _engine(ctx, {"action": "list", "filters": filters}) or result
         if result is None:
             return _refused("nothing was shown")
         return Outcome(screen_facts(result, self.shop), result=result, say=result.get("reply", {}).get("text", ""))
+
+    def not_what_they_said(self, item_id: object, said: str) -> tuple[list[str], list[str]] | None:
+        """"This 750 watt one" must not become the 1000 watt one that is on screen. When the sentence names a spec some product has (a wattage, a size, litres)
+        and the chosen one has not: (those numbers, the ids that have them), else None."""
+        specs = {iid: {str(v) for k, v in i["attrs"].items() if isinstance(v, int) and not isinstance(v, bool) and v >= 10} for iid, i in self.shop.items.items()}
+        named = set(re.findall(r"\d+", said or "")) & set().union(*specs.values()) if specs else set()
+        if not named or item_id not in specs or named <= specs[item_id]:
+            return None
+        return sorted(named), [iid for iid, has in specs.items() if named <= has]
+
+    async def _look_up(self, args: dict, ctx: Ctx) -> Outcome:
+        question = str(args.get("question", ""))
+        if not self.can_look_up or ctx.http is None or chat.has_personal_data(question):
+            return _refused("the web cannot be asked")
+        said, why = await webexplain.explain(ctx.http, question, ctx.lang, self.role.sources)
+        log.info("web look-up: %s", "answered from a trusted site" if said else f"nothing ({why})")
+        if not said:
+            return Outcome({"ok": False, "store_says": "No trusted website answered. Answer from the product details only, and invent nothing."})
+        return Outcome({"ok": True, "web_says": said}, say=said, local=True)
 
 
 # --- metro ----------------------------------------------------------------------------------------------------------------------------------
@@ -315,6 +448,7 @@ class MetroTools:
         stations = "\n".join(f"{sid} | {s['name']} | {', '.join(s['lines'])}" for sid, s in m.stations.items())
         return METRO_SYSTEM.format(
             length="ONE or TWO short sentences, about 25 words in all: the headline only (where to go, how far, the fare). The screen shows the details, and a long answer keeps the customer waiting",
+            source="the tools returned or the screen shows",
             place=role.place or "a Chennai Metro ticket counter", here_name=m.stations.get(self.here, {}).get("name", "Chennai Central"),
             language=chat.LANGUAGE_NAME.get(lang, "English"), style=style, stations=stations, places=m.catalog_for_model(),
         )
@@ -408,7 +542,7 @@ class MetroTools:
 
 # What only the store may promise. "offer" as a verb ("the Lumen offers a sharper picture") is ordinary speech; an offer, a deal or a discount is a promise.
 _CLAIMS = re.compile(
-    r"\b(?:booked|confirmed|paid|ordered|discounts?|cashback|coupons?|emi|exchange|free|guarantee\w*|warranty|delivery|delivered|installation|on sale|sale price|limited[- ]time"
+    r"\b(?:booked|confirmed|paid|ordered|discounts?|cashback|coupons?|emi|exchange|free|guarantee\w*|warranty|manufacturing|defects?|delivery|delivered|installation|on sale|sale price|limited[- ]time"
     r"|(?:special|great|best|exclusive|today's|festival)\s+(?:offers?|deals?)|(?:an?|the|this)\s+(?:offer|deal))\b",
     re.IGNORECASE,
 )
@@ -437,7 +571,7 @@ def reply_ok(text: str, facts: str, names: set[str], lang: str, limits: tuple[in
         if not before or before[-1] in ".!?।":
             continue  # a capital at the start of a sentence is grammar, not a name
         w = m.group().lower()
-        if w not in low_facts and w not in names and w not in {"aiva", "tv", "tvs"}:
+        if w not in low_facts and w not in names and w not in {"aiva", "tv", "tvs", "ac"}:
             return False, "unknown_name"
     if len(phrasing._QUESTION.findall(x)) > 1:
         return False, "too_many_questions"
@@ -456,7 +590,8 @@ def reply_ok(text: str, facts: str, names: set[str], lang: str, limits: tuple[in
 class Led:
     """What happened: the engine's result (what the screen shows now), the words to say, and where they came from."""
 
-    def __init__(self, result: dict, reply: str, own_words: bool, why: str, route: dict | None = None, fast: bool = False) -> None:
+    def __init__(self, result: dict, reply: str, own_words: bool, why: str, route: dict | None = None, fast: bool = False, asks: str = "") -> None:
+        self.asks = asks  # the store's own question after this turn (its add-on offer, "shall I go ahead?"), whatever words were spoken
         self.result, self.reply, self.own_words, self.why, self.route = result, reply, own_words, why, route
         self.fast = fast  # the store's line was chosen on purpose, to speak sooner: it is not reworded by another model call
 
@@ -479,22 +614,32 @@ async def run_tools(
     last_result: dict | None,
     question: str,
     history: list[tuple[str, str]],
+    answer_only: bool = False,
 ) -> Led | None:
-    """One customer sentence. None when no tool was called or anything failed before the screen changed: the usual path then answers."""
+    """One customer sentence. None when no tool was called or anything failed before the screen changed: the usual path then answers.
+    `answer_only`: the store is waiting for a yes or no (its question is `question`), so a question may be answered, and an extra added when asked for,
+    but nothing already chosen can change."""
     if chat.has_personal_data(text):
         return None  # nothing personal ever goes to the model
     view = (last_result or {}).get("view", {})
     base = {"hinglish": "hi", "thanglish": "ta"}.get(lang, lang)
     style = ("\n\nHOW THIS STORE WANTS YOU TO BEHAVE (its manner; it never overrides the rules above):\n" + role.prompt) if role.prompt else ""
     system = tools.system(role, lang, style)
-    shop = tools.shop if isinstance(tools, SalesTools) else None
+    selling = isinstance(tools, SalesTools)
+    shop = tools.shop if selling else None
+    limits = SALES_LIMITS if selling else METRO_LIMITS
+    declarations = tools.declarations
+    if answer_only:
+        allowed = {"look_up", "add_extra"} if is_adding(text) else {"look_up"}
+        declarations = [d for d in declarations if d["name"] in allowed]
+        system += "\n\nThe store is waiting for the customer's answer to its question. Answer what they asked and ask nothing: the store repeats its question itself. Only add an extra if they clearly asked you to."
     first = {
         "customer_said": text[:300],
         "kiosk_just_asked": question,
         "screen_now": screen_facts({"view": view, "reply": {"text": ""}}, shop)["screen"],
-        "earlier": [{"customer": c[:160], "assistant": a[:200]} for c, a in history[-3:]],
+        "earlier": [{"customer": c[:160], "assistant": a[:400]} for c, a in history[-3:]],
     }
-    ctx = Ctx(brain, view, lang, last_result)
+    ctx = Ctx(brain, view, lang, last_result, http, text)
     contents: list[dict] = [{"role": "user", "parts": [{"text": json.dumps(first, ensure_ascii=False)}]}]
     started = time.monotonic()
     last: Outcome | None = None
@@ -503,44 +648,76 @@ async def run_tools(
     seen = [json.dumps(first["screen_now"], ensure_ascii=False), text, question]  # the facts the model may quote numbers from
     calls = 0
     model_calls = 0
+    web_s = 0.0  # time spent asking the web does not count against the model's budget
+    refused_why = ""  # the guard refused the first wording: the model gets one more try
     while True:
-        left = llm.budget(BUDGET_S) - (time.monotonic() - started)
+        left = llm.budget(BUDGET_S) + web_s - (time.monotonic() - started)
         if left < 1.5:
             break
         body = {
             "systemInstruction": {"parts": [{"text": system}]},
             "contents": contents,
-            "tools": [{"functionDeclarations": tools.declarations}],
-            "toolConfig": {"functionCallingConfig": {"mode": "AUTO" if calls < MAX_TOOL_CALLS else "NONE"}},
-            "generationConfig": {"temperature": 0.5, "maxOutputTokens": 400},
+            "generationConfig": {"temperature": 0.5, "maxOutputTokens": 500},
         }
+        if declarations:
+            body["tools"] = [{"functionDeclarations": declarations}]
+            body["toolConfig"] = {"functionCallingConfig": {"mode": "AUTO" if calls < MAX_TOOL_CALLS else "NONE"}}
         data = await _gemini(http, body, min(CALL_TIMEOUT_S, left))
         try:
             content = data["candidates"][0]["content"]  # type: ignore[index]
             parts = content.get("parts", [])
         except Exception:  # noqa: BLE001
-            return _finish(last, result, route, "model_failed")
+            return _finish(last, result, route, f"guard:{refused_why}" if refused_why else "model_failed")
         model_calls += 1
         asked = [p["functionCall"] for p in parts if "functionCall" in p]
         done = True  # every tool of this round worked (a refused one lets the model recover with a second call)
         if not asked:
-            limits = METRO_LIMITS if isinstance(tools, MetroTools) else None
             said = _trim("".join(p.get("text", "") for p in parts).strip(), limits)
-            if last is None and last_result is None:
+            first_screen = last is None and last_result is None
+            if first_screen and not (selling and is_asking(text)):
                 return None  # no tool and no screen yet: the rules greet and start the conversation
             ok, why = reply_ok(said, " ".join(seen) + " " + tools.facts_for(said), tools.names(), base, limits)
+            if ok and selling and _SPELLED.search(said) and not _SPELLED.search(text):
+                ok, why = False, "numbers_in_words"
+            if ok and selling:
+                cart = [str(line.get("label")) for line in (result or {}).get("view", {}).get("cart", [])]
+                if claims_an_add_that_is_not_there(said, cart, [str(i["label"]) for i in tools.extras.values()]):
+                    ok, why = False, "claims_an_add_that_did_not_happen"
+            if ok and last is not None and last.result is not None and (result or {}).get("view", {}).get("state") == "UPSELL" and not phrasing._QUESTION.search(said):
+                ok, why = False, "dropped_offer"  # the add-on the store just offered must still be asked
+            if not ok and not refused_why and said:
+                refused_why = why
+                log.info("shopper: wording refused (%s), asking once more", why)
+                contents.append(content)
+                contents.append({"role": "user", "parts": [{"text": json.dumps({"your_reply_cannot_be_spoken": why, "say_it_again": "Use only names, numbers and claims found in the product list, the screen or the tool results. Same language."})}]})
+                continue
+            if answer_only and (last is None or last.result is None):
+                said = then_ask(said, question)
             if last is None:
-                # nothing to change on screen: a plain answer to a question about it (advice, small talk), under the same guard
-                return Led(_with_reply(result, said), said, True, "ok", None) if ok else None
+                # nothing to change on screen: a plain answer to a question (advice, small talk), under the same guard
+                if not ok:
+                    return None
+                if result is None:
+                    result = await brain.turn(source="typed", ui={"action": "back"})  # a first sentence that was a question: the products go on screen under the answer
+                return Led({**_with_reply(result, said), "events": []}, said, True, "ok", None)
             if ok:
-                return Led(_with_reply(result, said), said, True, "ok", route)
+                asks = store_asks(last.result["reply"]["text"]) if last.result else ""
+                return Led(_with_reply(result, said), said, True, "ok", route, asks=asks)
             return _finish(last, result, route, f"guard:{why}")
         contents.append(content)  # the model's own turn, as it came (it carries what Gemini needs to continue)
         responses = []
         for fc in asked:
             calls += 1
             name, args = fc.get("name", ""), fc.get("args") or {}
-            out = await tools.call(name, args, ctx) if calls <= MAX_TOOL_CALLS else _refused("too many tools in one turn")
+            asked_at = time.monotonic()
+            if calls > MAX_TOOL_CALLS:
+                out = _refused("too many tools in one turn")
+            elif name not in {d["name"] for d in declarations}:
+                out = _refused("that tool is not available now")  # a model can name a tool it was not offered: a question must never fill the cart
+            else:
+                out = await tools.call(name, args, ctx)
+            if name == "look_up":
+                web_s += time.monotonic() - asked_at
             if out.result is not None:
                 result = out.result
                 ctx.last_result, ctx.view = result, result.get("view", {})
@@ -552,15 +729,17 @@ async def run_tools(
             log.info("shopper tool: %s -> %s", name, (out.result or {}).get("view", {}).get("state") or ("explained" if out.local else "refused"))
             responses.append({"functionResponse": {"name": name, "response": out.facts}})
             done = done and (out.result is not None or out.local)
-        if result is None and route is not None:
+        if result is None and (route is not None or (selling and last is not None)):
             # the first thing in a conversation was an explanation: the screen needs something under the route card
             result = await brain.turn(source="typed", ui={"action": "back"})
             ctx.last_result = result
-        if done and last is not None and store_line_first():
+        # The total before payment is always the store's own words, exactly.
+        exact = last is not None and last.result is not None and (result or {}).get("view", {}).get("state") == "CONFIRM"
+        if done and last is not None and (exact or store_line_first(selling)):
             line = last.say or (result or {}).get("reply", {}).get("text", "")
             if line:
                 log.info("shopper: the store's line is spoken at once (%.2f s, %d model call%s)", time.monotonic() - started, model_calls, "" if model_calls == 1 else "s")
-                return Led(_with_reply(result, line), line, False, "store_line", route, fast=True)
+                return Led(_with_reply(result, line), line, False, "store_line", route, fast=True, asks=store_asks(line) if last.result else "")
         contents.append({"role": "user", "parts": responses})
     return _finish(last, result, route, "out_of_time")
 
@@ -587,7 +766,7 @@ def _finish(last: Outcome | None, result: dict | None, route: dict | None, why: 
     if last is None:
         return None
     line = last.say or (result or {}).get("reply", {}).get("text", "")
-    return Led(_with_reply(result, line), line, False, why, route)
+    return Led(_with_reply(result, line), line, False, why, route, asks=store_asks(line) if last.result else "")
 
 
 async def run(

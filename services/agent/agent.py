@@ -32,7 +32,7 @@ import role as role_mod
 import sales
 import shopper
 import webexplain
-from brain import Brain, fetch_keyterms, heartbeat_loop, log_chat, understood
+from brain import Brain, fetch_keyterms, heartbeat_loop, log_chat, read_by_rules, understood
 from voice import BRAIN_LANGUAGE, SIDE_TALK_ON, detect_language, sarvam_key, side_talk, speaks, stalled_turn, stt_for, to_native_script, tts_for
 
 VERSION = "0.1.0"
@@ -127,6 +127,7 @@ class BrainAgent(Agent):
         self.last_result: dict | None = None
         self.memory = phrasing.Memory()  # what the agent said recently, so it can vary its wording
         self.flow_question = ""  # the last real question of the ticket flow, not a "sorry, say it again" repair prompt
+        self.store_question = ""  # the last thing the store itself asked (its offer, "shall I go ahead?")
         self.role: role_mod.Role | None = None  # the pack's assistant: its manner (admin-editable), tools and sources
         self.history: list[tuple[str, str]] = []  # what the customer said and the assistant answered, last few turns, for the model that drives the screen
         self.here = "central"  # the station this kiosk stands in (admin setting): the guide gives routes and fares from here
@@ -156,6 +157,8 @@ class BrainAgent(Agent):
                 return {**result, "ignored": why}
         if result is not None:
             self.last_turn_at = time.monotonic()
+            if not fields.get("partial") and result.get("view", {}).get("banner") not in ("reprompt", "staff_requested"):
+                self.store_question = shopper.store_asks(result["reply"]["text"])  # the store's words, before any rewording
             result = await self.say_in_own_words(result, fields)
             if fields.get("text") and not fields.get("partial"):
                 self.remember_turn(str(fields["text"]), result["reply"]["text"])
@@ -179,7 +182,7 @@ class BrainAgent(Agent):
         if self.mode != "gemini" or not role or not role.has("screen"):
             return None
         if role.kind == "sales":
-            shop = sales.Shop(role)
+            shop = sales.Shop(role, sales.SELLABLE)
             if not shop:
                 return None
             tools: shopper.SalesTools | shopper.MetroTools = shopper.SalesTools(shop, role)
@@ -189,15 +192,34 @@ class BrainAgent(Agent):
                 return None
             tools = shopper.MetroTools(metro, self.here, self.lang)
         view = (self.last_result or {}).get("view", {})
-        if view.get("state") in ("CONFIRM", "PAY", "BILL", "END"):
+        state = view.get("state")
+        if state in ("PAY", "BILL", "END"):
             return None
-        if any(o.get("id") in ("yes", "no") for o in view.get("options") or []):
-            return None  # an open yes/no question: the rules read the answer
-        if view.get("state") == "UPSELL" and len(text.split()) < 4:
+        if state == "UPSELL" and len(text.split()) < 4 and not shopper.is_asking(text):
             return None  # "yes", "no thanks": the add-on offer is answered by the rules
+        # The store is waiting for a yes or no (or the customer asked something about its offer): the rules read an answer,
+        # and a question is answered without touching the screen, so nothing chosen is lost.
+        open_question = any(o.get("id") in ("yes", "no") for o in view.get("options") or [])
+        if open_question and state not in ("CONFIRM", "UPSELL"):
+            # "Did you mean Egmore?": a yes or a no is for the rules; anything else is a new sentence, and the model takes it as usual
+            if shopper.is_yes_or_no(text) and not shopper.is_asking(text):
+                return None
+            open_question = False
+        waiting = state == "CONFIRM" or open_question
+        # "Okay, I will take the Zest one" while an extra is on offer is about the product, not a yes to the extra.
+        about_product = state == "UPSELL" and role.kind == "sales" and any(str(i["attrs"].get("brand") or "").lower() in text.lower() for i in tools.shop.items.values() if i["attrs"].get("brand"))
+        if waiting and not (about_product or shopper.is_asking(text) or shopper.is_adding(text)):
+            return None
+        answer_only = waiting or (state == "UPSELL" and (about_product or shopper.is_asking(text)))
+        if role.kind != "sales" and not shopper.is_asking(text) and " from " not in f" {text.lower()} ":
+            # "2 tickets to Egmore": the rules read both every time, the model dropped one of them about half the time
+            if {"destination", "passengers"} <= await read_by_rules(self.http, text, self.brain.lang, self.brain.pack):
+                return None
         question = self.flow_question or (chat.last_sentence(self.last_result["reply"]["text"]) if self.last_result else "")
+        if answer_only:
+            question = self.store_question or question
         began = time.monotonic()
-        led = await shopper.run_tools(self.http, self.brain, role, tools, text, self.lang, self.last_result, question, self.history)
+        led = await shopper.run_tools(self.http, self.brain, role, tools, text, self.lang, self.last_result, question, self.history, answer_only)
         if led is None:
             log.info("timing: the model-led screen passed after %.2f s (no tool, so the rules answer)", time.monotonic() - began)
             return None
@@ -213,6 +235,8 @@ class BrainAgent(Agent):
         if led.route:
             shown = {**shown, "view": {**shown.get("view", {}), "route": led.route}}  # the way, drawn as a card from the metro data
         self.last_result = shown
+        if led.asks:
+            self.store_question = led.asks
         if shown.get("view", {}).get("banner") not in ("reprompt", "staff_requested"):
             self.flow_question = chat.last_sentence(reply)
         self.remember_turn(text, reply)

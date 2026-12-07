@@ -21,7 +21,8 @@ export async function POST(req: Request) {
   if (!body.success || !isPack(body.data.pack)) return NextResponse.json({ error: "invalid_input" }, { status: 400 });
   try {
     const u = understand(body.data.text, { lang: body.data.lang, slots: loadPack(body.data.pack).slots });
-    return NextResponse.json({ understood: u.updates.length > 0 || u.intents.intents.length > 0 });
+    // `slots`: which details were read (never their values), so the agent can leave a complete order ("2 tickets to Egmore") to the rules.
+    return NextResponse.json({ understood: u.updates.length > 0 || u.intents.intents.length > 0, slots: u.updates.map((s) => s.slot) });
   } catch (err) {
     console.error(err);
     return NextResponse.json({ error: "understand_failed" }, { status: 500 });

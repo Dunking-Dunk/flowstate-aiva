@@ -34,6 +34,19 @@ async function boot() {
 const ids = (r: TurnResult) => r.view.cards.map((c) => c.id);
 
 describe("home appliances", () => {
+  it("the assistant can show one kind, or exactly the products it picked out", async () => {
+    const { session } = await boot();
+    const { POST } = await import("@/app/api/turn/route");
+    const show = async (filters: Record<string, unknown>): Promise<TurnResult> => {
+      const body = JSON.stringify({ sessionId: session(), lang: "en", source: "typed", ui: { action: "list", filters } });
+      return (await POST(new Request("http://x/api/turn", { method: "POST", body }))).json();
+    };
+    const mixers = await show({ category: "mixer" });
+    expect(ids(mixers).length).toBe(4);
+    expect(ids(mixers).every((id) => id.startsWith("mixer-"))).toBe(true);
+    expect(ids(await show({ ids: ["mixer-orbit-1000", "no-such-thing", "mixer-zest-750"] }))).toEqual(["mixer-orbit-1000", "mixer-zest-750"]);
+  });
+
   it("a fridge under 40 thousand shows fridges only, all within the budget, cheapest first", async () => {
     const { send, session } = await boot();
     const r = await send(session(), "a fridge under 40000");

@@ -201,9 +201,9 @@ extras (soundbar, wall mount, streaming stick...). **If Gemini has run out of re
 falls back to the rules; the admin's Settings page now says so when the agent sees a 429.
 Besides that, it works like a person at the counter: asked "which TV for a small bedroom?" or "is the 55 or 65 better for my hall?", Gemini
 picks one or two in-stock TVs and which details matter, and the sentences and prices come from the catalog. "What is OLED versus QLED?" can be
-answered from trusted websites (an allowlist in `pack.json`): Gemini uses Google Search, and the answer is spoken only if a source it used is on the list,
-names the site aloud, and has no prices, offers, links or buy-advice. That needs a Gemini plan that includes Google Search grounding; without it the
-assistant simply does not answer from the web.
+answered from trusted websites (an allowlist in `pack.json`). With `LLM_ROUTER=openrouter` the search is OpenRouter's (limited to those sites, under one US cent
+a lookup, about 2.5 s); otherwise it is Google Search grounding, which needs a Gemini plan that includes it. The answer is used only if a source it cited is on
+the list, and it has no prices, offers, links or brand names. A sales assistant also looks things up while it sells ("how many watts to chop vegetables?").
 
 **What leaves the machine.** With live voice on, audio goes through LiveKit to Sarvam (or Deepgram, if chosen in the admin) and the reply text goes to Sarvam to be spoken. With a
 language model on, sentences the rules are unsure of go to that provider. With open conversation on, **any
