@@ -650,6 +650,14 @@ async def run_tools(
     model_calls = 0
     web_s = 0.0  # time spent asking the web does not count against the model's budget
     refused_why = ""  # the guard refused the first wording: the model gets one more try
+
+    def nothing_to_say() -> Led | None:
+        """While the store waits for a yes, its question is simply asked again. The rules must not get this sentence: they read "1000 watts" as a budget
+        and empty the cart. Otherwise None, and the usual path answers."""
+        if answer_only and question and result is not None:
+            return Led({**_with_reply(result, question), "events": []}, question, False, "asked_again", fast=True)
+        return None
+
     while True:
         left = llm.budget(BUDGET_S) + web_s - (time.monotonic() - started)
         if left < 1.5:
@@ -667,7 +675,7 @@ async def run_tools(
             content = data["candidates"][0]["content"]  # type: ignore[index]
             parts = content.get("parts", [])
         except Exception:  # noqa: BLE001
-            return _finish(last, result, route, f"guard:{refused_why}" if refused_why else "model_failed")
+            return _finish(last, result, route, f"guard:{refused_why}" if refused_why else "model_failed") or nothing_to_say()
         model_calls += 1
         asked = [p["functionCall"] for p in parts if "functionCall" in p]
         done = True  # every tool of this round worked (a refused one lets the model recover with a second call)
@@ -692,11 +700,13 @@ async def run_tools(
                 contents.append({"role": "user", "parts": [{"text": json.dumps({"your_reply_cannot_be_spoken": why, "say_it_again": "Use only names, numbers and claims found in the product list, the screen or the tool results. Same language."})}]})
                 continue
             if answer_only and (last is None or last.result is None):
-                said = then_ask(said, question)
+                # the length limit is for the answer AND the store's question together: shorten the answer, never lose it
+                theirs = len([x for x in phrasing._SENTENCE_END.split(question) if x.strip()])
+                said = then_ask(_trim(said, (limits[0] - len(question) - 1, max(1, limits[1] - theirs))), question)
             if last is None:
                 # nothing to change on screen: a plain answer to a question (advice, small talk), under the same guard
                 if not ok:
-                    return None
+                    return nothing_to_say()
                 if result is None:
                     result = await brain.turn(source="typed", ui={"action": "back"})  # a first sentence that was a question: the products go on screen under the answer
                 return Led({**_with_reply(result, said), "events": []}, said, True, "ok", None)
@@ -741,7 +751,7 @@ async def run_tools(
                 log.info("shopper: the store's line is spoken at once (%.2f s, %d model call%s)", time.monotonic() - started, model_calls, "" if model_calls == 1 else "s")
                 return Led(_with_reply(result, line), line, False, "store_line", route, fast=True, asks=store_asks(line) if last.result else "")
         contents.append({"role": "user", "parts": responses})
-    return _finish(last, result, route, "out_of_time")
+    return _finish(last, result, route, "out_of_time") or nothing_to_say()
 
 
 def _trim(text: str, limits: tuple[int, int] | None = None) -> str:

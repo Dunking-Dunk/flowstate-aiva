@@ -413,6 +413,25 @@ def test_only_the_stores_question_follows_an_answer_and_yes_add_it_is_not_just_y
     assert shopper.is_adding("yes add the jar") and shopper.is_adding("haan, jar bhi add karo") and not shopper.is_adding("yes please")
 
 
+def test_while_the_store_waits_a_long_answer_is_shortened_and_a_bad_one_repeats_the_question():
+    offer = "An extra chutney jar for 599 more. Yes or no?"
+
+    def waiting(turns):
+        os.environ["LLM_API_KEY"], os.environ["LLM_MODEL"] = "k", "m"
+        brain = _Brain()
+        try:
+            led = asyncio.run(shopper.run_tools(_Model(turns), brain, ROLE, shopper.SalesTools(SHOP, ROLE), "do I really need 1000 watts?", "en", SCREEN, offer, [], True))  # type: ignore[arg-type]
+        finally:
+            os.environ.pop("LLM_API_KEY", None)
+            os.environ.pop("LLM_MODEL", None)
+        assert brain.sent == []  # whatever happens, the cart is left alone
+        return led
+
+    assert waiting([[{"text": "No. It is more than you need. A smaller one is fine. Save the money."}]]).reply == f"No. It is more than you need. {offer}"
+    bad = [[{"text": "It is only Rs 99 today."}], [{"text": "It is only Rs 98 today."}]]
+    assert waiting(bad).reply == offer and waiting([]).reply == offer  # refused twice, or no model at all
+
+
 def test_a_tool_that_was_not_offered_does_nothing():
     model = _Model([[{"functionCall": {"name": "add_to_cart", "args": {"id": "nova55"}}}], [{"text": "It has a 120 Hz panel. Shall I go ahead?"}]])
     os.environ["LLM_API_KEY"], os.environ["LLM_MODEL"] = "k", "m"
