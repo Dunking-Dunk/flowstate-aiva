@@ -15,7 +15,13 @@ import time
 import aiohttp
 from livekit import rtc
 from livekit.agents import Agent, AgentServer, AgentSession, JobContext, JobProcess, cli, llm
+from livekit.agents.voice import room_io
 from livekit.plugins import silero
+
+try:  # Krisp noise removal (LiveKit Cloud). Not in requirements.txt: only used where it is installed AND switched on. A plugin must be imported here, on the main thread.
+    from livekit.plugins import noise_cancellation
+except ImportError:
+    noise_cancellation = None
 
 import avatar as avatar_worker
 import chat
@@ -27,7 +33,7 @@ import sales
 import shopper
 import webexplain
 from brain import Brain, fetch_keyterms, heartbeat_loop, log_chat, understood
-from voice import BRAIN_LANGUAGE, detect_language, sarvam_key, speaks, stalled_turn, stt_for, to_native_script, tts_for
+from voice import BRAIN_LANGUAGE, SIDE_TALK_ON, detect_language, sarvam_key, side_talk, speaks, stalled_turn, stt_for, to_native_script, tts_for
 
 VERSION = "0.1.0"
 AGENT_NAME = os.environ.get("LIVEKIT_AGENT_NAME", "").strip() or "aiva"  # the name the token asks LiveKit to dispatch (apps/web/src/app/api/livekit-token); must match the app
@@ -43,8 +49,35 @@ TOPIC_STATUS = "aiva.status"  # agent -> kiosk: { state: "listening"|"thinking"|
 log = logging.getLogger("aiva.agent")
 
 
+def room_start_options(env=None) -> dict:
+    """Extra options for starting the session. AIVA_NOISE_CANCEL=bvc removes other voices and noise before anything hears the microphone; =nc removes noise only."""
+    env = os.environ if env is None else env
+    kind = str(env.get("AIVA_NOISE_CANCEL", "")).strip().lower()
+    if kind not in ("bvc", "nc"):
+        return {}
+    if noise_cancellation is None:
+        log.warning("AIVA_NOISE_CANCEL is set but livekit-plugins-noise-cancellation is not installed: no noise removal")
+        return {}
+    chosen = noise_cancellation.BVC() if kind == "bvc" else noise_cancellation.NC()
+    log.info("noise removal: %s", kind)
+    return {"room_options": room_io.RoomOptions(audio_input=room_io.AudioInputOptions(noise_cancellation=chosen))}
+
+
+def vad_options(env=None) -> dict:
+    """Silero's settings from the environment (unset = Silero's own defaults): a higher activation threshold hears far-away voices less, a longer silence waits longer before closing a turn.
+    scripts/crowd_bench.py measures what each does in a noisy room before it is kept."""
+    env = os.environ if env is None else env
+    out: dict = {}
+    for name, var in (("activation_threshold", "AIVA_VAD_ACTIVATION"), ("min_silence_duration", "AIVA_VAD_SILENCE"), ("min_speech_duration", "AIVA_VAD_MIN_SPEECH"), ("deactivation_threshold", "AIVA_VAD_DEACTIVATION")):
+        try:
+            out[name] = float(str(env.get(var, "")).strip())
+        except ValueError:
+            continue
+    return out
+
+
 def prewarm(proc: JobProcess) -> None:
-    proc.userdata["vad"] = silero.VAD.load()  # loaded once per process, before any customer arrives
+    proc.userdata["vad"] = silero.VAD.load(**vad_options())  # loaded once per process, before any customer arrives
 
 
 server = AgentServer(setup_fnc=prewarm)
@@ -98,6 +131,7 @@ class BrainAgent(Agent):
         self.history: list[tuple[str, str]] = []  # what the customer said and the assistant answered, last few turns, for the model that drives the screen
         self.here = "central"  # the station this kiosk stands in (admin setting): the guide gives routes and fares from here
         self.voice_pref = "sarvam"  # the admin's choice of who speaks: sarvam | auto | deepgram
+        self.last_turn_at: float | None = None  # when the last turn was answered (monotonic), to tell a scrap of noise right after it from a new request
         self.voice_failed = False  # the agent's voice broke (a quota, an outage): the kiosk's own voice reads from then on
 
     def spoken(self) -> bool:
@@ -113,7 +147,15 @@ class BrainAgent(Agent):
     async def respond(self, **fields) -> dict | None:
         """One turn through the brain; the whole result goes to the kiosk so cards, chips and cart update."""
         result = await self.brain.turn(**fields)
+        if result is not None and SIDE_TALK_ON and fields.get("source") == "voice" and not fields.get("partial"):
+            understood = not any(e.get("type") == "speech.not_understood" for e in result.get("events", []))
+            since = None if self.last_turn_at is None else time.monotonic() - self.last_turn_at
+            why = side_talk(len(str(fields.get("text", "")).split()), understood, since)
+            if why:  # most likely people talking to each other: no "sorry" spoken, none shown
+                log.info("turn left unanswered (%s): %s", why, str(fields.get("text", ""))[:80])
+                return {**result, "ignored": why}
         if result is not None:
+            self.last_turn_at = time.monotonic()
             result = await self.say_in_own_words(result, fields)
             if fields.get("text") and not fields.get("partial"):
                 self.remember_turn(str(fields["text"]), result["reply"]["text"])
@@ -291,6 +333,8 @@ class BrainAgent(Agent):
             fields["sttConfidence"] = round(confidence, 3)
         result = await self.respond(**fields)
         log.info("timing: the assistant took %.2f s to answer by the store's rules (spoken)", time.monotonic() - started)
+        if result and result.get("ignored"):
+            return
         if result and result["reply"]["text"]:
             yield result["reply"]["text"]
 
@@ -472,7 +516,7 @@ async def entrypoint(ctx: JobContext) -> None:
 
     inbox["fn"] = on_input
 
-    await session.start(agent=agent, room=ctx.room)
+    await session.start(agent=agent, room=ctx.room, **room_start_options())
     if want_avatar:
         # The face: a second participant plays the agent's voice with moving video. If it cannot start, the agent simply keeps
         # speaking directly and the kiosk keeps its drawn face.

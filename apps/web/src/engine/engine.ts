@@ -489,6 +489,7 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
   /** Nothing in the utterance was understood. */
   const miss = async (missing: string[]): Promise<TurnResult> => {
     s.misses++;
+    events.push({ type: "speech.not_understood" }); // the voice side may stay quiet when this was other people talking, not the customer
     if (s.misses >= 2) {
       if (s.state === "BROWSE" && b.cards.length) {
         b.options = b.cards.map((c) => ({ id: c.id, label: c.title }));
@@ -872,6 +873,7 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
         const missing = missingRequired(flow.slots, s.slots);
         return finish(missing[0] && hasReply(replies, `ask_${missing[0]}`) ? say(`ask_${missing[0]}`) : (b.lastReply?.trim().split(/(?<=[.!?।])\s+/).pop() ?? say("greet")));
       }
+      events.push({ type: "speech.not_understood" }); // the voice side may stay quiet when this was other people talking, not the customer
       return finish(say("sorry"));
     }
     return afterSlots({ accepted, held: heldList[0] ?? null, rest: heldList.slice(1), matched: true });

@@ -63,6 +63,33 @@ def fit_keyterms(terms: list[str], code: str) -> list[str]:
 SARVAM_STT_MODEL = os.environ.get("SARVAM_STT_MODEL", "saaras:v4")
 
 
+# Sarvam's own speech detector (it decides which sound is a voice before it is transcribed) can be made stricter for a noisy counter. Each is unset by default, which is
+# Sarvam's own default; scripts/crowd_bench.py measures what a setting does before it is kept. Names without AIVA_SARVAM_ are Sarvam's parameter names.
+SARVAM_VAD_ENV = {
+    "high_vad_sensitivity": ("AIVA_SARVAM_HIGH_SENSITIVITY", "bool"),
+    "positive_speech_threshold": ("AIVA_SARVAM_POSITIVE", "float"),
+    "negative_speech_threshold": ("AIVA_SARVAM_NEGATIVE", "float"),
+    "min_speech_frames": ("AIVA_SARVAM_MIN_FRAMES", "int"),
+    "first_turn_min_speech_frames": ("AIVA_SARVAM_FIRST_FRAMES", "int"),
+    "start_speech_volume_threshold": ("AIVA_SARVAM_VOLUME", "float"),
+}
+
+
+def sarvam_vad_options(env=None) -> dict:
+    """The speech-detector settings of Sarvam that the environment sets (a value that does not parse is ignored)."""
+    env = os.environ if env is None else env
+    out: dict = {}
+    for name, (var, kind) in SARVAM_VAD_ENV.items():
+        raw = str(env.get(var, "")).strip()
+        if not raw:
+            continue
+        try:
+            out[name] = raw.lower() in ("1", "true", "yes") if kind == "bool" else (int(raw) if kind == "int" else float(raw))
+        except ValueError:
+            continue
+    return out
+
+
 def sarvam_terms(keyterms: list[str]) -> list[str] | None:
     """The store's own names for Sarvam's recogniser (saaras:v4 takes up to 50): Latin and Devanagari, which it spells in those scripts."""
     terms = fit_keyterms(keyterms, "hi")[:50]
@@ -71,7 +98,7 @@ def sarvam_terms(keyterms: list[str]) -> list[str] | None:
 
 def _auto_stt(keyterms: list[str] | None = None):
     """Auto language: Sarvam's recogniser hears English, Hindi and Tamil (and more) and says which one it heard."""
-    return sarvam.STT(language="unknown", model=SARVAM_STT_MODEL, api_key=sarvam_key(), keyterms=sarvam_terms(keyterms or []))
+    return sarvam.STT(language="unknown", model=SARVAM_STT_MODEL, api_key=sarvam_key(), keyterms=sarvam_terms(keyterms or []), **sarvam_vad_options())
 
 
 def detect_language(code: object, transcript: str, current: str) -> str | None:
@@ -121,7 +148,7 @@ def stt_for(lang: str, keyterms: list[str], hearing: str = "auto"):
     if lang == "auto":
         return _auto_stt(keyterms)
     if stt_provider(lang, hearing) == "sarvam":
-        return sarvam.STT(language=SARVAM_STT_LANGUAGE.get(lang, "en-IN"), model=SARVAM_STT_MODEL, api_key=sarvam_key(), keyterms=sarvam_terms(keyterms))
+        return sarvam.STT(language=SARVAM_STT_LANGUAGE.get(lang, "en-IN"), model=SARVAM_STT_MODEL, api_key=sarvam_key(), keyterms=sarvam_terms(keyterms), **sarvam_vad_options())
     code = STT_LANGUAGE.get(lang, "en-IN")
     kwargs: dict = {"model": "nova-3", "language": code, "interim_results": True, "punctuate": True, "smart_format": True}
     fitted = fit_keyterms(keyterms, code) if code in KEYTERM_LANGUAGES else []
@@ -162,6 +189,24 @@ STALL_S = float(os.environ.get("AIVA_STALL_S", "").strip() or 1.8)
 def stalled_turn(user_state: str, interim: str, last_text_at: float, now: float, stall_s: float = STALL_S) -> bool:
     """True when the customer's turn should be closed now: the VAD says they are still speaking, there is text, and the text has not changed for stall_s seconds."""
     return user_state == "speaking" and bool(interim.strip()) and last_text_at > 0 and now - last_text_at >= stall_s
+
+
+def side_talk(words: int, understood: bool, seconds_since_last: float | None, noisy: bool = True) -> str | None:
+    """Why a turn the store did not understand should be left unanswered, or None to answer it as usual.
+    A long turn that means nothing to the store is most likely other people talking to each other (an answer "sorry, say it again" to a neighbour is the failure),
+    and a one or two word scrap right after a turn is most likely noise the recogniser guessed at. A short turn that is not a scrap still gets "say it again"."""
+    if not noisy or understood:
+        return None
+    if words >= SIDE_TALK_WORDS:
+        return "long and not understood"
+    if words <= 2 and seconds_since_last is not None and seconds_since_last <= SCRAP_S:
+        return "a scrap right after a turn"
+    return None
+
+
+SIDE_TALK_WORDS = int(os.environ.get("AIVA_SIDE_TALK_WORDS", "").strip() or 8)
+SCRAP_S = float(os.environ.get("AIVA_SCRAP_S", "").strip() or 6.0)
+SIDE_TALK_ON = os.environ.get("AIVA_SIDE_TALK", "").strip().lower() in ("1", "true", "yes", "on")
 
 
 def _number(name: str, low: float, high: float) -> float | None:

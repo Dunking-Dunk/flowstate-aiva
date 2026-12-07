@@ -134,6 +134,7 @@ export interface RouteCard {
 
 export type BusEvent =
   | { type: "speech.partial"; text: string }
+  | { type: "speech.not_understood" }
   | { type: "slot.filled"; slot: string; value: unknown }
   | { type: "slot.corrected"; slot: string; from: unknown; to: unknown }
   | { type: "cart.updated"; total: number; lines: number }
