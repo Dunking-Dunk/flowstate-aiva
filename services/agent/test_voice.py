@@ -3,7 +3,7 @@ import os
 
 os.environ.setdefault("DEEPGRAM_API_KEY", "test-deepgram")  # the agent always runs with it; tests assume English is spoken
 
-from voice import BRAIN_LANGUAGE, KEYTERM_TOKEN_BUDGET, STT_LANGUAGE, SPEAKS, _cost, fit_keyterms, sarvam_settings, speaks, stalled_turn
+from voice import BRAIN_LANGUAGE, KEYTERM_TOKEN_BUDGET, STT_LANGUAGE, SPEAKS, _cost, fit_keyterms, sarvam_settings, sarvam_vad_options, side_talk, speaks, stalled_turn
 
 # the list that made Deepgram answer HTTP 400: Devanagari and Tamil names mixed in with Latin ones
 MIXED = ["Central", "Airport", "सेंट्रल", "சென்ட்ரல்", "central station", "sentral", "विमान", "பழைய கோட்டை"] * 8
@@ -70,6 +70,22 @@ def test_a_turn_is_closed_on_the_text_only_when_the_vad_stays_on_and_the_words_s
     assert not stalled_turn("listening", "two tickets", last_text_at=10.0, now=20.0, stall_s=1.8)  # the VAD already closed it: nothing to do
     assert not stalled_turn("speaking", "  ", last_text_at=10.0, now=20.0, stall_s=1.8)  # noise only: no words to answer
     assert not stalled_turn("speaking", "two tickets", last_text_at=0.0, now=20.0, stall_s=1.8)  # no text yet
+
+
+def test_side_talk_is_only_left_unanswered_when_it_was_not_understood_and_looks_like_other_people():
+    long_text, scrap = 12, 1
+    assert side_talk(long_text, understood=False, seconds_since_last=None)  # a neighbour's conversation, not for the store
+    assert side_talk(scrap, understood=False, seconds_since_last=2.0)  # "Okay." right after a turn: noise the recogniser guessed at
+    assert side_talk(long_text, understood=True, seconds_since_last=None) is None  # understood: always answered
+    assert side_talk(3, understood=False, seconds_since_last=30.0) is None  # a short unclear turn, a while later: "say it again" is right
+    assert side_talk(scrap, understood=False, seconds_since_last=30.0) is None  # a lone scrap with nothing before it: still asked to repeat
+    assert side_talk(long_text, understood=False, seconds_since_last=None, noisy=False) is None  # switched off
+
+
+def test_sarvam_speech_detector_settings_come_from_the_environment_and_nonsense_is_ignored():
+    assert sarvam_vad_options({}) == {}
+    got = sarvam_vad_options({"AIVA_SARVAM_VOLUME": "0.3", "AIVA_SARVAM_MIN_FRAMES": "6", "AIVA_SARVAM_HIGH_SENSITIVITY": "true", "AIVA_SARVAM_POSITIVE": "abc"})
+    assert got == {"start_speech_volume_threshold": 0.3, "min_speech_frames": 6, "high_vad_sensitivity": True}  # the unreadable one is left at Sarvam's default
 
 
 def test_languages():

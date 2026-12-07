@@ -69,7 +69,7 @@ def test_web_answer_needs_a_trusted_source_and_no_money():
     assert webexplain.domain_ok("evil-rtings.com", ["rtings.com"]) is None  # a look-alike is not the site
     assert webexplain.domain_ok("blog.example.com", ["rtings.com"]) is None
     assert webexplain.web_safe("OLED pixels make their own light, so blacks look deeper.")[0]
-    for bad in ["It costs less than QLED.", "Buy it at https://x.com now.", "A **great** deal.", "Rs 5000 is fair.", "One. Two. Three."]:
+    for bad in ["It costs less than QLED.", "Buy it at https://x.com now.", "A **great** deal.", "Rs 5000 is fair.", "One. Two. Three. Four."]:
         assert not webexplain.web_safe(bad)[0], bad
 
 
@@ -124,6 +124,36 @@ def _route(answer, role, shop):
     finally:
         os.environ.pop("LLM_API_KEY", None)
         os.environ.pop("LLM_MODEL", None)
+
+
+def test_through_openrouter_the_search_is_limited_to_the_sites_and_citations_are_not_spoken():
+    sent = {}
+
+    class _R:
+        status = 200
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *a):
+            return False
+
+        async def json(self):
+            return {"choices": [{"message": {"content": "A 750 watt motor handles daily grinding [rtings.com](https://rtings.com/x).", "annotations": [{"url_citation": {"url": "https://www.rtings.com/x"}}]}}]}
+
+    class _H:
+        def post(self, url, json=None, **k):  # noqa: A002
+            sent.update(json)
+            return _R()
+
+    os.environ["LLM_ROUTER"], os.environ["OPENROUTER_API_KEY"] = "openrouter", "k"
+    try:
+        said, why = asyncio.run(webexplain.explain(_H(), "mixer wattage", "en", ["rtings.com"]))  # type: ignore[arg-type]
+    finally:
+        os.environ.pop("LLM_ROUTER", None)
+        os.environ.pop("OPENROUTER_API_KEY", None)
+    assert (said, why) == ("According to rtings.com, A 750 watt motor handles daily grinding.", "ok")
+    assert sent["plugins"][0]["include_domains"] == ["rtings.com"]
 
 
 if __name__ == "__main__":

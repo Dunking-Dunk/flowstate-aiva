@@ -69,9 +69,13 @@ _PERSONAL = re.compile(
 )
 
 
+# A round amount of money ("up to 60000", "the 4990 one", "1,00,000") is a budget or a price, not a phone number, a code or a card.
+_AMOUNT = re.compile(r"(?<![\d-])(?<!\d )(?:[1-9]\d{2,3}0|[1-9]\d{2}000)(?![\d-])(?! \d)")
+
+
 def has_personal_data(text: str) -> bool:
     """True when the customer's sentence carries something personal; it is then never sent to the model."""
-    return _PERSONAL.search(text or "") is not None
+    return _PERSONAL.search(_AMOUNT.sub(" ", text or "")) is not None
 
 
 _SENTENCE_END = re.compile(r"(?<=[.!?।])\s+")

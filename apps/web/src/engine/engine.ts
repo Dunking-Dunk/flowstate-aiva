@@ -489,6 +489,7 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
   /** Nothing in the utterance was understood. */
   const miss = async (missing: string[]): Promise<TurnResult> => {
     s.misses++;
+    events.push({ type: "speech.not_understood" }); // the voice side may stay quiet when this was other people talking, not the customer
     if (s.misses >= 2) {
       if (s.state === "BROWSE" && b.cards.length) {
         b.options = b.cards.map((c) => ({ id: c.id, label: c.title }));
@@ -787,7 +788,11 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
       if (typeof f.maxPrice === "number") filters.maxPrice = f.maxPrice;
       if (f.brand) filters.brand = f.brand.trim();
       if (f.panel) filters.panel = f.panel.trim();
-      const items = (await catalog.search({ filters, limit: 30 })).sort((a, c) => a.price - c.price);
+      if (f.category) filters.category = f.category.trim().toLowerCase();
+      // "ids": the products the assistant picked out ("the 750 watt ones"); an id that is not for sale is left out.
+      const items = f.ids
+        ? (await Promise.all([...new Set(f.ids)].map(known))).filter((it): it is CatalogItem => it !== null)
+        : (await catalog.search({ filters, limit: 30 })).sort((a, c) => a.price - c.price);
       if (unpriced(items)) return needDestination();
       return showList(plain(items.map((it, i) => toCard(it, i, s.slots))));
     }
@@ -872,6 +877,7 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
         const missing = missingRequired(flow.slots, s.slots);
         return finish(missing[0] && hasReply(replies, `ask_${missing[0]}`) ? say(`ask_${missing[0]}`) : (b.lastReply?.trim().split(/(?<=[.!?।])\s+/).pop() ?? say("greet")));
       }
+      events.push({ type: "speech.not_understood" }); // the voice side may stay quiet when this was other people talking, not the customer
       return finish(say("sorry"));
     }
     return afterSlots({ accepted, held: heldList[0] ?? null, rest: heldList.slice(1), matched: true });

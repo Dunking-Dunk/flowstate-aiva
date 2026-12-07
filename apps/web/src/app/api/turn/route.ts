@@ -36,6 +36,8 @@ const TurnInputSchema = z.object({
             panel: z.string().max(20).optional(),
             line: z.string().max(20).optional(),
             text: z.string().max(40).optional(),
+            category: z.string().max(40).optional(),
+            ids: z.array(z.string().max(60)).min(1).max(30).optional(),
           })
           .optional(),
       }),

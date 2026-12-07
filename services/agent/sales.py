@@ -11,6 +11,8 @@ from role import Role
 
 FOCUS = ("size", "panel", "hz", "sound_w", "os", "brand")  # the details a recommendation may point at: facts only, no claims
 DEFAULT_FOCUS = ("size", "panel", "hz")
+SELLABLE = ("tv", "appliance")  # the item kinds the screen-driving assistant sells; cafe and cinema items have priced choices (size, milk) it cannot take yet
+_NOT_DETAILS = ("kind", "stock", "summary")
 
 # "{v}" is filled from the catalog. Words only: the numbers and names are the catalog's.
 ATTR = {
@@ -49,13 +51,13 @@ def clean_topic(text: str) -> str:
 
 
 class Shop:
-    """The TVs that may be recommended: in stock, and real TVs (not add-ons). Built from the app's catalog, prices included."""
+    """What may be recommended: in stock, of the given kinds (TVs unless asked for more), never add-ons. Built from the app's catalog, prices included."""
 
-    def __init__(self, role: Role) -> None:
+    def __init__(self, role: Role, kinds: tuple[str, ...] = ("tv",)) -> None:
         self.items: dict[str, dict] = {}
         for i in role.items:
             a = i.get("attrs") or {}
-            if a.get("kind") == "tv" and a.get("stock") is not False and isinstance(i.get("price"), (int, float)):
+            if a.get("kind") in kinds and a.get("stock") is not False and isinstance(i.get("price"), (int, float)):
                 self.items[str(i["id"])] = i
 
     def __bool__(self) -> bool:
@@ -67,6 +69,14 @@ class Shop:
         for iid, i in self.items.items():
             a = i["attrs"]
             out.append(f"{iid} | {i['label']} | {a.get('size')} inch | {a.get('panel')} | {a.get('hz')} Hz | {a.get('sound_w')} W | {a.get('os')} | Rs {int(i['price'])}")
+        return "\n".join(out)
+
+    def rows(self) -> str:
+        """id | name | price | every detail the catalogue has, one product per line, cheapest first: so "the most expensive" or "a 750 watt one" can be answered."""
+        out = []
+        for iid, i in sorted(self.items.items(), key=lambda kv: kv[1]["price"]):
+            details = ", ".join(f"{k.replace('_', ' ')}: {v}" for k, v in i["attrs"].items() if k not in _NOT_DETAILS and v not in (None, ""))
+            out.append(f"{iid} | {i['label']} | Rs {int(i['price'])} | {details}")
         return "\n".join(out)
 
     def details(self, item_id: str, focus: list[str], lang: str) -> str:

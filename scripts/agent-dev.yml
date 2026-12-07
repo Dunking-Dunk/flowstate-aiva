@@ -1,0 +1,20 @@
+# Only for benchmarks (scripts/crowd_sweep.sh); paths are relative to the repository root, where docker-compose.yml is.
+# Runs the agent from the source folder (no rebuild) with the experiment settings of crowd benchmarks. Use:
+#   docker compose -f docker-compose.yml -f scripts/agent-dev.yml --profile voice up -d --no-build agent
+services:
+  agent:
+    image: ${AIVA_AGENT_IMAGE:-flowstate-aiva-agent}
+    volumes:
+      - ./services/agent:/app:ro
+    environment:
+      AIVA_NOISE_CANCEL: ${AIVA_NOISE_CANCEL:-}
+      AIVA_SIDE_TALK: ${AIVA_SIDE_TALK:-}
+      AIVA_SIDE_TALK_WORDS: ${AIVA_SIDE_TALK_WORDS:-}
+      AIVA_VAD_ACTIVATION: ${AIVA_VAD_ACTIVATION:-}
+      AIVA_VAD_SILENCE: ${AIVA_VAD_SILENCE:-}
+      AIVA_VAD_MIN_SPEECH: ${AIVA_VAD_MIN_SPEECH:-}
+      AIVA_SARVAM_VOLUME: ${AIVA_SARVAM_VOLUME:-}
+      AIVA_SARVAM_POSITIVE: ${AIVA_SARVAM_POSITIVE:-}
+      AIVA_SARVAM_MIN_FRAMES: ${AIVA_SARVAM_MIN_FRAMES:-}
+      AIVA_SARVAM_FIRST_FRAMES: ${AIVA_SARVAM_FIRST_FRAMES:-}
+      AIVA_SARVAM_HIGH_SENSITIVITY: ${AIVA_SARVAM_HIGH_SENSITIVITY:-}

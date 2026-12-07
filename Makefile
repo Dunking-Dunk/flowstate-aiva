@@ -6,7 +6,7 @@
 # the command shown next to each target in README.md.
 
 .DEFAULT_GOAL := help
-.PHONY: help setup env dev test typecheck check build test-agent replay up keys up-basic up-voice up-all db psql db-import db-check down restart logs ps health seed reset-settings clean
+.PHONY: help setup env dev test typecheck check build test-agent replay crowd up keys up-basic up-voice up-all db psql db-import db-check down restart logs ps health seed reset-settings clean
 
 # OrbStack installs docker here; harmless when the folder does not exist.
 export PATH := $(HOME)/.orbstack/bin:$(PATH)
@@ -54,6 +54,13 @@ replay: ## Time sentences through the live pipeline (needs the voice agent runni
 	docker compose cp scripts/replay.py agent:/tmp/replay.py
 	docker compose cp scripts/bench_cases.json agent:/tmp/bench_cases.json
 	docker compose exec -T agent python /tmp/replay.py --cases /tmp/bench_cases.json $(ARGS)
+
+crowd: ## Play noisy-room clips into the live pipeline and score it (needs the voice agent, real keys, data/bench/noise from scripts/crowd_make.py). Example: make crowd OUT=after ARGS="--only noise"
+	docker compose cp scripts/crowd_bench.py agent:/tmp/crowd_bench.py
+	docker compose cp data/bench/noise/mix agent:/tmp/mix
+	docker compose exec -T agent python /tmp/crowd_bench.py run --clips /tmp/mix --out /tmp/crowd-$(or $(OUT),run).json $(ARGS)
+	docker compose cp agent:/tmp/crowd-$(or $(OUT),run).json data/bench/crowd-$(or $(OUT),run).json
+	python scripts/crowd_bench.py report data/bench/crowd-$(or $(OUT),run).json
 
 db: ## Start a local Postgres in Docker (127.0.0.1:5432). The app uses it when DATABASE_URL is set (see db/README.md)
 	docker compose --profile db up -d --wait db

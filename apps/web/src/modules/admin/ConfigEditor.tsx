@@ -312,7 +312,7 @@ export default function ConfigEditor({
                       <span>
                         <span className="font-semibold">May look terms up on trusted websites</span>
                         <span className="block text-sm text-[#5B6270]">
-                          Only these sources count, and the answer names the site: {a.webSources.join(", ")}. Prices and offers always come from the store, never the web. Needs a Gemini plan that includes Google Search grounding; without it the assistant simply does not answer from the web.
+                          Only these sources count, and the answer names the site: {a.webSources.join(", ")}. Prices and offers always come from the store, never the web. Searches through OpenRouter when that is set up (a small charge per lookup), otherwise needs a Gemini plan that includes Google Search.
                         </span>
                       </span>
                     </label>

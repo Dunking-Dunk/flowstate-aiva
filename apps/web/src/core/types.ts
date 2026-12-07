@@ -75,7 +75,7 @@ export interface TurnInput {
 }
 
 export type UiAction =
-  | { action: "list"; kind?: "main" | "stations" | "extras"; filters?: { size?: number; maxPrice?: number; brand?: string; panel?: string; line?: string; text?: string } } // the catalogue (or the stations, or the extras), all of it or a subset
+  | { action: "list"; kind?: "main" | "stations" | "extras"; filters?: { size?: number; maxPrice?: number; brand?: string; panel?: string; line?: string; text?: string; category?: string; ids?: string[] } } // the catalogue (or the stations, or the extras), all of it or a subset
   | { action: "compare"; ids: string[] } // two to four, side by side
   | { action: "focus"; id: string } // one item on its own
   | { action: "back" } // from a comparison back to the list
@@ -134,6 +134,7 @@ export interface RouteCard {
 
 export type BusEvent =
   | { type: "speech.partial"; text: string }
+  | { type: "speech.not_understood" }
   | { type: "slot.filled"; slot: string; value: unknown }
   | { type: "slot.corrected"; slot: string; from: unknown; to: unknown }
   | { type: "cart.updated"; total: number; lines: number }

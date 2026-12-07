@@ -2,6 +2,7 @@
 import asyncio
 import os
 
+import chat
 import role as role_mod
 import sales
 import shopper
@@ -324,6 +325,136 @@ def test_the_metro_resolves_names_and_closed_stations():
     assert METRO.resolve("Atlantis") == (None, None)
     card = METRO.route_card("central", "airport", "en")
     assert card["fare"] == METRO.fare("central", "airport") and card["steps"] and METRO.route_card("central", "central", "en") is None
+
+
+# --- any shop, not only televisions --------------------------------------------------------------------------------------------------------
+
+APPLIANCES = [
+    {"id": "mix500", "label": "Zest 500 W mixer grinder", "price": 3490, "attrs": {"kind": "appliance", "category": "mixer", "brand": "Zest", "watts": 500, "warranty_years": 1, "stock": True}},
+    {"id": "mix1000", "label": "Orbit 1000 W mixer grinder", "price": 6990, "attrs": {"kind": "appliance", "category": "mixer", "brand": "Orbit", "watts": 1000, "warranty_years": 2, "stock": True}},
+]
+APPLIANCE_ROLE = role_mod.from_json(
+    {
+        "pack": "home-appliances", "role": "sales", "place": "a home appliances showroom", "tools": ["screen", "advise", "explain"],
+        "web": {"enabled": True, "sources": ["wikipedia.org"]}, "items": APPLIANCES,
+        "details": {"category": {"type": "choice", "values": ["mixer", "fridge"]}, "budget": {"type": "money", "min": 1000}},
+    }
+)
+
+
+def test_the_assistant_sells_whatever_the_shop_stocks():
+    shop = sales.Shop(APPLIANCE_ROLE, sales.SELLABLE)
+    assert shop and not sales.Shop(APPLIANCE_ROLE)  # the older TV-only advice path still sees TVs only
+    tools = shopper.SalesTools(shop, APPLIANCE_ROLE)
+    system = tools.system(APPLIANCE_ROLE, "en", "")
+    assert "Orbit 1000 W mixer grinder | Rs 6990" in system and "watts: 1000" in system  # enough to answer "the costliest" or "750 watt"
+    names = {d["name"]: d for d in tools.declarations}
+    assert names["show_catalog"]["parameters"]["properties"]["category"]["enum"] == ["mixer"]
+    assert set(names["set_details"]["parameters"]["properties"]) == {"category", "budget"}
+    assert tools.action("show_items", {"ids": ["mix1000", "ghost", "mix500"]}) == {"action": "list", "filters": {"ids": ["mix1000", "mix500"]}}
+    assert tools.action("show_catalog", {"category": "mixer"}) == {"action": "list", "filters": {"category": "mixer"}}
+    said = "The Orbit 1000 is our most powerful at Rs 6,990, with a 2 year warranty."
+    assert shopper.reply_ok(said, tools.facts_for(said), tools.names(), "en", shopper.SALES_LIMITS) == (True, "ok")
+
+
+def test_the_one_they_named_is_the_one_added_and_questions_are_not_answers():
+    tools = shopper.SalesTools(sales.Shop(APPLIANCE_ROLE, sales.SELLABLE), APPLIANCE_ROLE)
+    assert tools.not_what_they_said("mix1000", "just give me this 500 watt one") == (["500"], ["mix500"])
+    assert tools.not_what_they_said("mix500", "just give me this 500 watt one") is None
+    assert tools.not_what_they_said("mix1000", "okay add that one") is None
+    for asked in ("Do I really need 1000 watts for that, or is it a waste of power?", "that comes with a jar?", "which is better"):
+        assert shopper.is_asking(asked), asked
+    assert not shopper.is_asking("yes, go ahead?") and not shopper.is_asking("no thanks")
+    assert shopper.store_asks("An extra jar for ₹599 more. Yes or no?") == "An extra jar for ₹599 more. Yes or no?"
+
+
+def test_nothing_is_said_to_be_added_unless_it_is_and_the_offer_is_not_said_twice():
+    extras = ["Extra chutney jar"]
+    claim = "I have added the extra chutney jar to your mixer."
+    assert shopper.claims_an_add_that_is_not_there(claim, [], extras)
+    assert shopper.claims_an_add_that_is_not_there(claim, ["Zest mixer"], extras)
+    assert not shopper.claims_an_add_that_is_not_there(claim, ["Zest mixer", "Extra chutney jar"], extras)
+    assert not shopper.claims_an_add_that_is_not_there("A jar saves washing up.", [], extras)
+    offer = "Extra chutney jar for ₹599 more. Yes or no?"
+    assert shopper.then_ask("It saves washing up. Extra chutney jar for Rs 599 more.", offer) == f"It saves washing up. {offer}"
+    assert shopper.is_yes_or_no("no, show me fridges") and not shopper.is_yes_or_no("show me fridges")
+
+
+def test_a_salesperson_words_its_own_answer_but_the_total_stays_the_stores():
+    os.environ.pop("AIVA_REPLY_WORDING", None)
+    try:
+        assert shopper.store_line_first(False) and not shopper.store_line_first(True)
+        model = _Model([[{"functionCall": {"name": "show_catalog", "args": {}}}], [{"text": "Here are both. The Nova 55 has the smoother 120 Hz picture, which suits cricket. How big is the room?"}]])
+        led, _ = _go(model)
+        assert led.own_words and not led.fast
+    finally:
+        os.environ["AIVA_REPLY_WORDING"] = "model"
+
+
+def test_a_question_while_the_store_waits_for_yes_cannot_change_the_screen():
+    model = _Model([[{"text": "The Nova 55 has a 120 Hz panel, so sport looks smoother. Shall I go ahead?"}]])
+    os.environ["LLM_API_KEY"], os.environ["LLM_MODEL"] = "k", "m"
+    brain = _Brain()
+    try:
+        led = asyncio.run(shopper.run_tools(model, brain, ROLE, shopper.SalesTools(SHOP, ROLE), "why is the Nova better", "en", SCREEN, "Shall I go ahead?", [], True))  # type: ignore[arg-type]
+    finally:
+        os.environ.pop("LLM_API_KEY", None)
+        os.environ.pop("LLM_MODEL", None)
+    assert led.own_words and brain.sent == [] and "tools" not in model.sent[0]
+    assert led.reply == "The Nova 55 has a 120 Hz panel, so sport looks smoother. Shall I go ahead?"
+
+
+def test_only_the_stores_question_follows_an_answer_and_yes_add_it_is_not_just_yes():
+    assert shopper.then_ask("A jar saves washing up. Do you want this mixer?", "Add an extra jar for ₹599?") == "A jar saves washing up. Add an extra jar for ₹599?"
+    assert shopper.store_asks("Good choice. Add an extra jar for ₹599? Yes or no?") == "Add an extra jar for ₹599? Yes or no?"
+    assert shopper.store_asks("Zest mixer, total ₹4,990. Shall I go ahead?") == "Shall I go ahead?"
+    spelled = _Model([[{"text": "A seventy-five watt motor is fine."}], [{"text": "The Nova 55 has a 120 Hz panel."}]])
+    assert _go_with_screen(spelled, "is it enough", SCREEN)[0].reply == "The Nova 55 has a 120 Hz panel."
+    assert shopper.is_adding("yes add the jar") and shopper.is_adding("haan, jar bhi add karo") and not shopper.is_adding("yes please")
+
+
+def test_while_the_store_waits_a_long_answer_is_shortened_and_a_bad_one_repeats_the_question():
+    offer = "An extra chutney jar for 599 more. Yes or no?"
+
+    def waiting(turns):
+        os.environ["LLM_API_KEY"], os.environ["LLM_MODEL"] = "k", "m"
+        brain = _Brain()
+        try:
+            led = asyncio.run(shopper.run_tools(_Model(turns), brain, ROLE, shopper.SalesTools(SHOP, ROLE), "do I really need 1000 watts?", "en", SCREEN, offer, [], True))  # type: ignore[arg-type]
+        finally:
+            os.environ.pop("LLM_API_KEY", None)
+            os.environ.pop("LLM_MODEL", None)
+        assert brain.sent == []  # whatever happens, the cart is left alone
+        return led
+
+    assert waiting([[{"text": "No. It is more than you need. A smaller one is fine. Save the money."}]]).reply == f"No. It is more than you need. {offer}"
+    bad = [[{"text": "It is only Rs 99 today."}], [{"text": "It is only Rs 98 today."}]]
+    assert waiting(bad).reply == offer and waiting([]).reply == offer  # refused twice, or no model at all
+
+
+def test_a_tool_that_was_not_offered_does_nothing():
+    model = _Model([[{"functionCall": {"name": "add_to_cart", "args": {"id": "nova55"}}}], [{"text": "It has a 120 Hz panel. Shall I go ahead?"}]])
+    os.environ["LLM_API_KEY"], os.environ["LLM_MODEL"] = "k", "m"
+    brain = _Brain()
+    try:
+        asyncio.run(shopper.run_tools(model, brain, ROLE, shopper.SalesTools(SHOP, ROLE), "which is better", "en", SCREEN, "Shall I go ahead?", [], True))  # type: ignore[arg-type]
+    finally:
+        os.environ.pop("LLM_API_KEY", None)
+        os.environ.pop("LLM_MODEL", None)
+    assert brain.sent == []  # nothing reached the cart
+
+
+def test_a_refused_wording_gets_one_more_try():
+    model = _Model([[{"text": "The Nova 55 is only Rs 30,000 today."}], [{"text": "The Nova 55 is Rs 52,990, with a 120 Hz panel."}]])
+    led, _ = _go_with_screen(model, "how much is the nova", SCREEN)
+    assert led.reply == "The Nova 55 is Rs 52,990, with a 120 Hz panel." and len(model.sent) == 2
+
+
+def test_a_budget_is_not_a_personal_detail_but_a_phone_number_is():
+    for fine in ("a fridge under 40000", "my budget is up to 60000", "show me the 4990 one", "around 100000"):
+        assert not chat.has_personal_data(fine), fine
+    for private in ("call 9876543210", "my number is 98765 43210", "pin code 600020", "my otp is 4820", "600017 is where I stay"):
+        assert chat.has_personal_data(private), private
 
 
 if __name__ == "__main__":

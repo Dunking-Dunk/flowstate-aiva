@@ -178,3 +178,13 @@ describe("recovery in Hindi", () => {
     expect(done.view.chips[0].value).toBe("एयरपोर्ट");
   });
 });
+
+describe("a turn that meant nothing says so, so the voice side can stay quiet about other people's talk", () => {
+  it("reports speech.not_understood for words about nothing in the store, and not for a real answer", async () => {
+    const { h } = setup();
+    const lost = await h.say("I told him the meeting is at five but he never listens, the blue bag, not the other one");
+    expect(lost.events.map((e) => e.type)).toContain("speech.not_understood");
+    const found = await h.say("Airport");
+    expect(found.events.map((e) => e.type)).not.toContain("speech.not_understood");
+  });
+});
