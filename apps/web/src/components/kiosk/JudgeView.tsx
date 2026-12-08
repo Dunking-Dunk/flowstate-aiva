@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { SeenPerson } from "@/modules/vision/people";
+import { PEOPLE, type SeenPerson } from "@/modules/vision/people";
 import type { Presence } from "@/modules/vision/usePresence";
 import type { Heard } from "./liveVoice";
 
@@ -51,6 +51,9 @@ export function JudgeView({ presence, heard, onClose }: { presence: Presence; he
           <li key={p.id}>
             <b>{p.id}</b> · near {p.near.toFixed(2)} · {p.side} · {p.facing ? "facing" : "looking away"}
             {p.talking && <span className="text-emerald-400"> · lips moving</span>}
+            <div className="font-mono text-xs text-slate-300">
+              mouth {p.lips.mouth.toFixed(3)} · change {p.lips.step.toFixed(3)} (counts from {PEOPLE.lipsStep}) · moves {p.lips.moves} (talking from {PEOPLE.lipsMoves})
+            </div>
           </li>
         ))}
       </ul>

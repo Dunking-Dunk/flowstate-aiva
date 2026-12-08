@@ -15,9 +15,11 @@ export interface Person {
   side: "left" | "centre" | "right";
 }
 
-/** A person with their place in the camera picture, for the judge view only. */
+/** A person with their place in the camera picture and the lip numbers, for the judge view only. */
 export interface SeenPerson extends Person {
   box: { x: number; y: number; width: number; height: number };
+  /** The mouth gap now, its biggest frame-to-frame change lately, and how many changes were big enough to count. */
+  lips: { mouth: number; step: number; moves: number };
 }
 
 export const PEOPLE = {
@@ -28,11 +30,11 @@ export const PEOPLE = {
   /** Lips are judged over this much of the recent past. */
   lipsMs: 800,
   /** A change of the mouth gap (share of face height) from one frame to the next that counts as a movement... */
-  lipsStep: 0.012,
-  /** ...and how many such movements in that time are talking. One is only a mouth opening. */
-  lipsMoves: 3,
+  lipsStep: 0.015,
+  /** ...and how many such movements in that time are talking. One is only a mouth opening. Tuned on one person at a laptop. */
+  lipsMoves: 2,
   /** Talking stays on this long after the lips pause, so a gap between words does not flicker. */
-  holdMs: 500,
+  holdMs: 1500,
 };
 
 interface Track {
@@ -83,7 +85,12 @@ export class People {
       track.lips = [...track.lips.filter((l) => now - l.at <= this.t.lipsMs), { at: now, mouth: f.mouth }];
       // A mouth held open (a yawn, a smile) is not talking: what counts is that it keeps changing.
       let moves = 0;
-      for (let n = 1; n < track.lips.length; n++) if (Math.abs(track.lips[n].mouth - track.lips[n - 1].mouth) >= this.t.lipsStep) moves++;
+      let step = 0;
+      for (let n = 1; n < track.lips.length; n++) {
+        const change = Math.abs(track.lips[n].mouth - track.lips[n - 1].mouth);
+        step = Math.max(step, change);
+        if (change >= this.t.lipsStep) moves++;
+      }
       if (moves >= this.t.lipsMoves) track.movedAt = now;
       return {
         id: track.id,
@@ -93,6 +100,7 @@ export class People {
         // The camera faces the customer, so their left is the right-hand side of its picture.
         side: track.cx > 0.62 ? "left" : track.cx < 0.38 ? "right" : "centre",
         box: { x: f.x, y: f.y, width: f.width, height: f.height },
+        lips: { mouth: f.mouth, step, moves },
       };
     });
   }

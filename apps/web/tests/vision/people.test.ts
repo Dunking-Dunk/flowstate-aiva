@@ -25,8 +25,18 @@ describe("who is in view", () => {
     let seen = people.update([face(0.1), face(0.7)], 0);
     for (let i = 1; i <= 10; i++) seen = people.update([face(0.1, i % 2 ? 0.09 : 0.02), face(0.7, 0.09)], i * 100);
     expect(seen.map((p) => p.talking)).toEqual([true, false]);
-    for (let i = 11; i <= 30; i++) seen = people.update([face(0.1), face(0.7)], i * 100);
+    for (let i = 11; i <= 40; i++) seen = people.update([face(0.1), face(0.7)], i * 100);
     expect(seen[0].talking).toBe(false);
+  });
+
+  it("reports the numbers behind the lip decision", () => {
+    const people = new People();
+    people.update([face(0.4, 0.02)], 0);
+    people.update([face(0.4, 0.05)], 100);
+    const [p] = people.update([face(0.4, 0.045)], 200);
+    expect(p.lips.mouth).toBe(0.045);
+    expect(p.lips.step).toBeCloseTo(0.03);
+    expect(p.lips.moves).toBe(1);
   });
 
   it("names the side as the customer sees it and how near they are", () => {
