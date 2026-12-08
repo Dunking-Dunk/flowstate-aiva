@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { People, type SeenPerson } from "./people";
 import { faceFromLandmarks, PresenceTracker } from "./presence";
 
 /**
@@ -14,15 +15,30 @@ export interface Presence {
   status: CameraStatus;
   /** A customer is here. Always false unless status is "on". */
   present: boolean;
+  /** Every camera frame, without redrawing the kiosk. Returns how to stop listening. */
+  subscribe: (listener: FrameListener) => () => void;
 }
 
-const FRAME_MS = 200;
+export interface Frame {
+  camera: "on" | "off";
+  people: SeenPerson[];
+  /** The camera picture, for the judge view on this screen only. */
+  stream: MediaStream | null;
+}
+export type FrameListener = (frame: Frame, now: number) => void;
+
+const FRAME_MS = 100; // lips move fast: ten looks a second
 const WASM = "/vendor/mediapipe";
 const MODEL = "/vision/face_landmarker.task";
 
 export function usePresence(enabled: boolean): Presence {
   const [status, setStatus] = useState<CameraStatus>("off");
   const [present, setPresent] = useState(false);
+  const listeners = useRef(new Set<FrameListener>());
+  const subscribe = useCallback((listener: FrameListener) => {
+    listeners.current.add(listener);
+    return () => void listeners.current.delete(listener);
+  }, []);
 
   useEffect(() => {
     if (!enabled) return;
@@ -34,8 +50,11 @@ export function usePresence(enabled: boolean): Presence {
     video.muted = true;
     video.playsInline = true;
 
+    const tell = (frame: Frame) => listeners.current.forEach((l) => l(frame, performance.now()));
     const stop = () => {
+      if (timer !== undefined) tell({ camera: "off", people: [], stream: null });
       window.clearInterval(timer);
+      timer = undefined;
       stream?.getTracks().forEach((t) => t.stop());
       stream = null;
       video.srcObject = null;
@@ -67,6 +86,7 @@ export function usePresence(enabled: boolean): Presence {
         landmarker = made;
         stream.getVideoTracks()[0]?.addEventListener("ended", () => fail("the camera was disconnected"));
         const tracker = new PresenceTracker();
+        const people = new People();
         setStatus("on");
         timer = window.setInterval(() => {
           if (document.hidden || !landmarker || video.readyState < 2) return;
@@ -74,6 +94,7 @@ export function usePresence(enabled: boolean): Presence {
             const now = performance.now();
             const faces = landmarker.detectForVideo(video, now).faceLandmarks.map(faceFromLandmarks);
             if (tracker.update(faces, now)) setPresent(tracker.present);
+            tell({ camera: "on", people: people.update(faces, now), stream });
           } catch (e) {
             fail(e);
           }
@@ -91,5 +112,5 @@ export function usePresence(enabled: boolean): Presence {
     };
   }, [enabled]);
 
-  return { status, present };
+  return { status, present, subscribe };
 }

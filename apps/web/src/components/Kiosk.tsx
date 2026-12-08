@@ -25,9 +25,11 @@ import {
   type Tap,
 } from "./kiosk/screens";
 import { TAP } from "./kiosk/taps";
-import { LiveVoice, type LiveHandlers } from "./kiosk/liveVoice";
+import { LiveVoice, type Heard, type LiveHandlers } from "./kiosk/liveVoice";
 import { engineMode, sendTurn } from "./kiosk/transport";
 import { usePresence } from "@/modules/vision/usePresence";
+import { presenceMessage, presenceSender } from "@/modules/vision/people";
+import { JudgeView } from "./kiosk/JudgeView";
 import { useFitToScreen } from "./kiosk/useFitToScreen";
 import { useIdleClock } from "./kiosk/useIdleClock";
 
@@ -93,6 +95,18 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
   /** This visitor has been dealt with (greeted, or had already started): one greeting a visit. */
   const greeted = useRef(false);
   const wasPresent = useRef(false);
+  /** The panel that shows who the camera sees and why a sentence was acted on or ignored. */
+  const [judge, setJudge] = useState(false);
+  const [verdicts, setVerdicts] = useState<Heard[]>([]);
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("judge") === "1") setJudge(true);
+    const onKey = (e: KeyboardEvent) => {
+      const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
+      if (!typing && !e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === "j") setJudge((on) => !on);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   /** Live voice (Tier 1): the customer's room with the voice agent. Idle until the microphone is tapped and the room connects. */
   const live = useMemo(() => new LiveVoice(), []);
   const [liveOn, setLiveOn] = useState(false);
@@ -294,6 +308,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
     tts.stop();
     sessionId.current = newSessionId();
     setResult(null);
+    setVerdicts([]);
     setHeard("");
     setPartial("");
     setOrderId(undefined);
@@ -377,6 +392,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
       },
       onVideo: (stream) => setFaceStream(stream),
       onAudio: (stream) => setAgentAudio(stream),
+      onHeard: (h) => setVerdicts((all) => [h, ...all].slice(0, 4)),
       onLanguage: (l) => {
         // The agent heard another language: follow it, if the store has that language switched on.
         if (autoLangRef.current && (allowedRef.current as string[]).includes(l)) setLang(l as LangCode);
@@ -453,6 +469,13 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
   }, [lang, autoLang]);
 
   useEffect(() => () => void live.disconnect(), [live]);
+
+  // Tell the voice agent who the camera sees, while there is a room to tell.
+  const { subscribe } = presence;
+  useEffect(() => {
+    const send = presenceSender((m) => live.sendPresence(m));
+    return subscribe((frame, now) => send(presenceMessage(frame.people, frame.camera), now));
+  }, [subscribe, live]);
 
   // The agent's talking-face video when there is one, else what the page was given (the drawn face by default).
   const face: FaceSource = faceStream
@@ -564,6 +587,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
       {presence.present ? t.cameraSees : t.cameraWatching}
     </span>
   );
+  const judgeView = judge && <JudgeView presence={presence} heard={verdicts} onClose={() => setJudge(false)} />;
   const headerButton =
     "flex h-12 items-center rounded-full bg-white px-5 text-[17px] font-semibold text-slate-900 shadow-sm ring-1 ring-slate-900/15 transition hover:ring-slate-900/40 portrait:h-[60px] portrait:text-xl";
 
@@ -669,6 +693,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
     return (
       <>
       {setupNote}
+      {judgeView}
       <div style={fit} className="flex flex-col overflow-hidden bg-gradient-to-br from-slate-50 via-white to-blue-50/70 text-slate-900 print:hidden">
         {header}
         <div className="flex min-h-0 flex-1 items-center gap-14 px-12 py-8 portrait:flex-col portrait:items-stretch portrait:gap-10 portrait:px-14">
@@ -760,6 +785,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
   return (
     <>
       {setupNote}
+      {judgeView}
       <div style={fit} className="flex flex-col overflow-hidden bg-gradient-to-br from-slate-50 via-white to-blue-50/60 text-slate-900 print:hidden">
         {header}
         <div className="flex min-h-0 flex-1 portrait:flex-col">

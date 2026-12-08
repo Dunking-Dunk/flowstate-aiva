@@ -76,16 +76,34 @@ const EYE_B = 263;
 const BROW = 10;
 const CHIN = 152;
 
+/** A face as the camera saw it: where it is in the picture (shares of its size) and how far the mouth is open. */
+export interface SeenFace extends Face {
+  /** Top left corner and height of the face in the picture. */
+  x: number;
+  y: number;
+  height: number;
+  /** Gap between the lips as a share of the face's height. */
+  mouth: number;
+}
+
+/** The middle of the upper and of the lower lip, inner edge. */
+const LIP_TOP = 13;
+const LIP_BOTTOM = 14;
+
 /**
  * A face from its mesh points (x and y as shares of the picture). "Facing" is judged from where the nose sits between the eyes
  * (turned left or right) and between forehead and chin (looking down at a phone, or up).
  */
-export function faceFromLandmarks(points: Point[]): Face {
+export function faceFromLandmarks(points: Point[]): SeenFace {
   let minX = 1;
   let maxX = 0;
+  let minY = 1;
+  let maxY = 0;
   for (const p of points) {
     minX = Math.min(minX, p.x);
     maxX = Math.max(maxX, p.x);
+    minY = Math.min(minY, p.y);
+    maxY = Math.max(maxY, p.y);
   }
   const nose = points[NOSE];
   const a = points[EYE_A];
@@ -98,5 +116,9 @@ export function faceFromLandmarks(points: Point[]): Face {
     const down = (nose.y - brow.y) / (chin.y - brow.y); // about 0.55 to 0.65 looking straight ahead
     facing = across > 0.3 && across < 0.7 && down > 0.4 && down < 0.75;
   }
-  return { width: Math.max(0, maxX - minX), facing };
+  const top = points[LIP_TOP];
+  const bottom = points[LIP_BOTTOM];
+  const faceHeight = brow && chin ? Math.abs(chin.y - brow.y) : 0;
+  const mouth = top && bottom && faceHeight > 0 ? Math.abs(bottom.y - top.y) / faceHeight : 0;
+  return { width: Math.max(0, maxX - minX), facing, x: minX, y: minY, height: Math.max(0, maxY - minY), mouth };
 }

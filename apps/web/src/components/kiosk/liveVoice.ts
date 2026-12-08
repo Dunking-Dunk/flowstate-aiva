@@ -1,4 +1,5 @@
 import type { TurnInput, TurnResult } from "@/core/types";
+import type { PresenceMessage } from "@/modules/vision/people";
 
 /**
  * The kiosk's side of live voice (Tier 1, Part 4): joins the customer's LiveKit room, publishes the microphone,
@@ -11,10 +12,22 @@ import type { TurnInput, TurnResult } from "@/core/types";
  *   aiva.status   agent -> kiosk   { state }                        listening | thinking | speaking
  *   aiva.language agent -> kiosk   { lang }                         auto mode: the language it detected
  *   aiva.input    kiosk -> agent   { source, text?, tap?, system?, lang? }   typed text, taps, silence timers
+ *   aiva.presence kiosk -> agent   { camera, people[] }             who the camera sees, about 5 times a second
+ *   aiva.heard    agent -> kiosk   { from, role, action, why, voice }   what was done with each spoken sentence, and why
  *
  * Every failure is reported, never thrown at the customer: the caller then uses browser speech (Tier 0).
  */
+/** The agent's verdict on one spoken sentence (docs/EXTENSION-PLAN.md section 6). */
+export interface Heard {
+  from: string | null;
+  role: "orderer" | "companion" | "unknown";
+  action: "acted" | "confirm" | "repeat" | "ignored";
+  why: string;
+  voice: number | null;
+}
+
 export interface LiveHandlers {
+  onHeard?(heard: Heard): void;
   /** The brain's answer. `spoken` is true when the agent speaks it; otherwise the browser voice must. */
   onTurn(result: TurnResult, spoken: boolean): void;
   onCaption(text: string, final: boolean): void;
@@ -106,6 +119,7 @@ export class LiveVoice {
         agentReady();
         handlers.onState(d.state);
       });
+      listen("aiva.heard", (d: Heard) => handlers.onHeard?.(d));
       listen("aiva.language", (d: { lang: string }) => handlers.onLanguage(d.lang));
 
       // The talking face publishes its voice and its picture as two tracks of one participant. They go into ONE MediaStream that the
@@ -180,6 +194,12 @@ export class LiveVoice {
     if (!this.connected || !this.room) throw new Error("not_connected");
     await Promise.race([this.agentHere, new Promise((_, reject) => setTimeout(() => reject(new Error("agent_not_in_room")), AGENT_WAIT_MS))]);
     await this.room.localParticipant.sendText(JSON.stringify(input), { topic: "aiva.input" });
+  }
+
+  /** Who the camera sees. Only the latest matters, so nothing waits and a failure is ignored. */
+  sendPresence(message: PresenceMessage): void {
+    if (!this.connected || !this.room) return;
+    void this.room.localParticipant.sendText(JSON.stringify(message), { topic: "aiva.presence" }).catch(() => {});
   }
 
   async setMic(on: boolean): Promise<void> {
