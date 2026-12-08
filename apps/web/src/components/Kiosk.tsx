@@ -30,6 +30,7 @@ import { engineMode, sendTurn } from "./kiosk/transport";
 import { usePresence } from "@/modules/vision/usePresence";
 import { avatarCues, EMPTY_SCENE, Gaze, gestureFor, type Scene } from "@/modules/avatar/director";
 import { presenceMessage, presenceSender } from "@/modules/vision/people";
+import { PresenceStrip } from "./kiosk/PresenceStrip";
 import { JudgeView } from "./kiosk/JudgeView";
 import { useFitToScreen } from "./kiosk/useFitToScreen";
 import { useIdleClock } from "./kiosk/useIdleClock";
@@ -614,10 +615,14 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
     <SetupModal info={{ tier: health.tier, setup: health.setup }} config={cfg} onClose={() => setShowSetup(false)} />
   );
   const cameraNote = presence.status === "on" && (
-    <span role="status" className="flex items-center gap-2 text-sm text-slate-500 portrait:text-lg">
+    <span role="status" className="flex items-center gap-2 whitespace-nowrap text-sm text-slate-500">
       <span className={`h-2.5 w-2.5 rounded-full ${presence.present ? "bg-emerald-500" : "bg-amber-400"}`} aria-hidden="true" />
       {presence.present ? t.cameraSees : t.cameraWatching}
     </span>
+  );
+  const strip = (
+    // Newest first, so this is whom the voice agent last called the customer. Null until it says.
+    <PresenceStrip presence={presence} customerId={verdicts.find((h) => h.role === "orderer" && h.from)?.from ?? null} listening={listening} t={t} />
   );
   const judgeView = judge && <JudgeView presence={presence} heard={verdicts} onClose={() => setJudge(false)} />;
   const headerButton =
@@ -728,7 +733,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
       {judgeView}
       <div style={fit} className="flex flex-col overflow-hidden bg-gradient-to-br from-slate-50 via-white to-blue-50/70 text-slate-900 print:hidden">
         {header}
-        <div className="flex min-h-0 flex-1 items-center gap-14 px-12 py-8 portrait:flex-col portrait:items-stretch portrait:gap-10 portrait:px-14">
+        <div className="flex min-h-0 flex-1 items-center gap-14 px-12 py-8 portrait:flex-col portrait:items-stretch portrait:gap-10 portrait:px-14 [@media(max-height:860px)]:py-4">
           {/* Wrapped as on the order screen below, so the 3D character stays loaded when the screen changes. */}
           <aside className="flex h-full shrink-0 flex-col landscape:w-[500px] portrait:min-h-0 portrait:flex-1">
             <FaceStage
@@ -742,10 +747,12 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
               t={t}
               className="min-h-0 flex-1"
             />
+            {strip}
           </aside>
-          <main className="flex w-full max-w-[780px] flex-col justify-center gap-8 landscape:flex-1 portrait:max-w-none">
+          {/* Tighter on a short screen; if it still does not fit it scrolls from the top rather than losing the headline. */}
+          <main className="flex max-h-full w-full max-w-[780px] flex-col gap-8 overflow-y-auto px-1 [justify-content:safe_center] landscape:flex-1 portrait:max-w-none [@media(max-height:860px)]:gap-4 [@media(min-height:861px)_and_(max-height:1100px)]:gap-5">
             <div className="flex flex-col gap-3">
-              <h1 className="m-0 text-[52px] font-extrabold leading-[1.05] tracking-tight portrait:text-7xl">{t.greetingTitle}</h1>
+              <h1 className="m-0 text-[52px] font-extrabold leading-[1.05] tracking-tight portrait:text-7xl [@media(max-height:860px)]:text-[40px]">{t.greetingTitle}</h1>
               <p className="m-0 text-xl text-slate-500 portrait:text-3xl">{t.greetingSub}</p>
             </div>
             <LanguagePicker lang={lang} onLang={pickLang} auto={autoLang} autoAvailable={autoAvailable} onAuto={pickAuto} large allowed={cfg?.languages ?? DEFAULT_LANGUAGES} />
@@ -836,6 +843,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
               t={t}
               className="landscape:min-h-0 landscape:flex-1 portrait:h-[560px]"
             />
+            {strip}
             {heard && (
               <p className="m-0 text-lg leading-snug text-gray-600 portrait:text-[22px]">
                 <span className="font-semibold text-gray-500">{t.youSaid}:</span> “{heard}”
