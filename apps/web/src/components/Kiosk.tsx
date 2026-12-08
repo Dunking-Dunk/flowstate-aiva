@@ -30,6 +30,8 @@ import { engineMode, sendTurn } from "./kiosk/transport";
 import { usePresence } from "@/modules/vision/usePresence";
 import { avatarCues, EMPTY_SCENE, Gaze, gestureFor, type Scene } from "@/modules/avatar/director";
 import { presenceMessage, presenceSender } from "@/modules/vision/people";
+import { IdleScreen, useAttract } from "./kiosk/IdleScreen";
+import { StaffPanel, useDevices } from "./kiosk/StaffPanel";
 import { PresenceStrip } from "./kiosk/PresenceStrip";
 import { JudgeView } from "./kiosk/JudgeView";
 import { useFitToScreen } from "./kiosk/useFitToScreen";
@@ -93,7 +95,10 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
   /** Camera presence. The store's setting, or ?camera=1 / ?camera=0 on the address for trying it out. */
   const [cameraParam, setCameraParam] = useState<string | null>(null);
   useEffect(() => setCameraParam(new URLSearchParams(window.location.search).get("camera")), []);
-  const presence = usePresence(cameraParam === "1" || (cameraParam !== "0" && !!cfg?.camera));
+  const [devices, setDevices] = useDevices();
+  const [staffPanel, setStaffPanel] = useState(false);
+  const holdLogo = useRef<number | undefined>(undefined);
+  const presence = usePresence(cameraParam === "1" || (cameraParam !== "0" && !!cfg?.camera), devices.camera);
   /** This visitor has been dealt with (greeted, or had already started): one greeting a visit. */
   const greeted = useRef(false);
   const wasPresent = useRef(false);
@@ -104,13 +109,19 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
     if (new URLSearchParams(window.location.search).get("judge") === "1") setJudge(true);
     const onKey = (e: KeyboardEvent) => {
       const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
-      if (!typing && !e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === "j") setJudge((on) => !on);
+      if (e.key === "Escape") setStaffPanel(false);
+      if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key.toLowerCase() === "j") setJudge((on) => !on);
+      if (e.key.toLowerCase() === "s") setStaffPanel((on) => !on);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
   /** Live voice (Tier 1): the customer's room with the voice agent. Idle until the microphone is tapped and the room connects. */
   const live = useMemo(() => new LiveVoice(), []);
+  useEffect(() => {
+    live.micId = devices.mic;
+  }, [live, devices.mic]);
   const [liveOn, setLiveOn] = useState(false);
   /** Between the microphone tap and the agent being ready to listen: the screen says so instead of "Listening", and speech is not lost to it. */
   const [connecting, setConnecting] = useState(false);
@@ -614,6 +625,25 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
   const setupNote = showSetup && health?.setup && health.tier !== undefined && cfg && (
     <SetupModal info={{ tier: health.tier, setup: health.setup }} config={cfg} onClose={() => setShowSetup(false)} />
   );
+  // Nobody there: with the camera, a few seconds after the last person left; without it, after a minute untouched.
+  const [attract, wake] = useAttract(
+    onGreeting && !presence.present && !listening && !connecting && !speaking && !showSetup && !staffPanel && !typed && configTried,
+    presence.status === "on" ? 5_000 : 60_000,
+  );
+  const panel = staffPanel && (
+    <StaffPanel
+      devices={devices}
+      onDevices={setDevices}
+      judge={judge}
+      onJudge={() => setJudge((on) => !on)}
+      onReset={() => {
+        greeted.current = false;
+        resetSession();
+        setStaffPanel(false);
+      }}
+      onClose={() => setStaffPanel(false)}
+    />
+  );
   const cameraNote = presence.status === "on" && (
     <span role="status" className="flex items-center gap-2 whitespace-nowrap text-sm text-slate-500">
       <span className={`h-2.5 w-2.5 rounded-full ${presence.present ? "bg-emerald-500" : "bg-amber-400"}`} aria-hidden="true" />
@@ -631,8 +661,15 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
   const header = (
     <header className="flex h-[84px] shrink-0 items-center justify-between border-b border-slate-200/80 bg-white/80 px-10 backdrop-blur portrait:h-[112px] portrait:px-14">
       <div className="flex items-center gap-4">
+        <span
+          onPointerDown={() => (holdLogo.current = window.setTimeout(() => setStaffPanel(true), 1500))}
+          onPointerUp={() => window.clearTimeout(holdLogo.current)}
+          onPointerLeave={() => window.clearTimeout(holdLogo.current)}
+          onContextMenu={(e) => e.preventDefault()}
+        >
         <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-500 to-blue-700 text-[22px] font-extrabold text-white shadow-[0_8px_20px_-8px_rgba(37,99,235,0.7)] portrait:h-14 portrait:w-14 portrait:text-3xl" aria-hidden="true">
           A
+        </span>
         </span>
         <div className="flex flex-col leading-tight">
           <span className="text-[22px] font-bold tracking-wide portrait:text-[30px]">AIVA</span>
@@ -731,6 +768,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
       <>
       {setupNote}
       {judgeView}
+      {panel}
       <div style={fit} className="flex flex-col overflow-hidden bg-gradient-to-br from-slate-50 via-white to-blue-50/70 text-slate-900 print:hidden">
         {header}
         <div className="flex min-h-0 flex-1 items-center gap-14 px-12 py-8 portrait:flex-col portrait:items-stretch portrait:gap-10 portrait:px-14 [@media(max-height:860px)]:py-4">
@@ -749,39 +787,45 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
             />
             {strip}
           </aside>
-          {/* Tighter on a short screen; if it still does not fit it scrolls from the top rather than losing the headline. */}
-          <main className="flex max-h-full w-full max-w-[780px] flex-col gap-8 overflow-y-auto px-1 [justify-content:safe_center] landscape:flex-1 portrait:max-w-none [@media(max-height:860px)]:gap-4 [@media(min-height:861px)_and_(max-height:1100px)]:gap-5">
-            <div className="flex flex-col gap-3">
-              <h1 className="m-0 text-[52px] font-extrabold leading-[1.05] tracking-tight portrait:text-7xl [@media(max-height:860px)]:text-[40px]">{t.greetingTitle}</h1>
-              <p className="m-0 text-xl text-slate-500 portrait:text-3xl">{t.greetingSub}</p>
-            </div>
-            <LanguagePicker lang={lang} onLang={pickLang} auto={autoLang} autoAvailable={autoAvailable} onAuto={pickAuto} large allowed={cfg?.languages ?? DEFAULT_LANGUAGES} />
-            <div className="relative">
-              {!listening && !micBlocked && (
-                <span className="pointer-events-none absolute inset-0 animate-pulse rounded-full bg-blue-500/25 blur-xl" aria-hidden="true" />
-              )}
-              <button
-                onClick={toggleMic}
-                disabled={micBlocked}
-                className="relative flex h-24 w-full items-center justify-center gap-5 rounded-full bg-gradient-to-b from-blue-500 to-blue-700 text-[28px] font-semibold text-white shadow-[0_20px_44px_-14px_rgba(37,99,235,0.75)] transition active:scale-[0.99] disabled:bg-none disabled:bg-gray-300 disabled:shadow-none portrait:h-40 portrait:text-[42px]"
-              >
-                <span className="flex h-16 w-16 items-center justify-center rounded-full bg-white portrait:h-24 portrait:w-24">
-                  {listening ? (
-                    <span className="h-6 w-6 rounded-md bg-blue-600" aria-hidden="true" />
-                  ) : (
-                    <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#2563EB" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-                      <rect x="9" y="3" width="6" height="11" rx="3" />
-                      <path d="M5 11a7 7 0 0 0 14 0" />
-                      <path d="M12 18v3" />
-                    </svg>
-                  )}
-                </span>
-                {connecting ? t.connecting : listening ? t.listening : t.tapToSpeak}
-              </button>
-            </div>
-            <SuggestionCards samples={configTried ? samplesFor(pack, lang) : []} label={t.trySaying} onSay={(s) => sayText(s, "typed")} />
-            {typeBox}
-          </main>
+          {attract ? (
+            <IdleScreen t={t} onWake={wake} />
+          ) : (
+            <>
+            {/* Tighter on a short screen; if it still does not fit it scrolls from the top rather than losing the headline. */}
+            <main className="flex max-h-full w-full max-w-[780px] flex-col gap-8 overflow-y-auto px-1 [justify-content:safe_center] landscape:flex-1 portrait:max-w-none [@media(max-height:860px)]:gap-4 [@media(min-height:861px)_and_(max-height:1100px)]:gap-5">
+              <div className="flex flex-col gap-3">
+                <h1 className="m-0 text-[52px] font-extrabold leading-[1.05] tracking-tight portrait:text-7xl [@media(max-height:860px)]:text-[40px]">{t.greetingTitle}</h1>
+                <p className="m-0 text-xl text-slate-500 portrait:text-3xl">{t.greetingSub}</p>
+              </div>
+              <LanguagePicker lang={lang} onLang={pickLang} auto={autoLang} autoAvailable={autoAvailable} onAuto={pickAuto} large allowed={cfg?.languages ?? DEFAULT_LANGUAGES} />
+              <div className="relative">
+                {!listening && !micBlocked && (
+                  <span className="pointer-events-none absolute inset-0 animate-pulse rounded-full bg-blue-500/25 blur-xl" aria-hidden="true" />
+                )}
+                <button
+                  onClick={toggleMic}
+                  disabled={micBlocked}
+                  className="relative flex h-24 w-full items-center justify-center gap-5 rounded-full bg-gradient-to-b from-blue-500 to-blue-700 text-[28px] font-semibold text-white shadow-[0_20px_44px_-14px_rgba(37,99,235,0.75)] transition active:scale-[0.99] disabled:bg-none disabled:bg-gray-300 disabled:shadow-none portrait:h-40 portrait:text-[42px]"
+                >
+                  <span className="flex h-16 w-16 items-center justify-center rounded-full bg-white portrait:h-24 portrait:w-24">
+                    {listening ? (
+                      <span className="h-6 w-6 rounded-md bg-blue-600" aria-hidden="true" />
+                    ) : (
+                      <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#2563EB" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                        <rect x="9" y="3" width="6" height="11" rx="3" />
+                        <path d="M5 11a7 7 0 0 0 14 0" />
+                        <path d="M12 18v3" />
+                      </svg>
+                    )}
+                  </span>
+                  {connecting ? t.connecting : listening ? t.listening : t.tapToSpeak}
+                </button>
+              </div>
+              <SuggestionCards samples={configTried ? samplesFor(pack, lang) : []} label={t.trySaying} onSay={(s) => sayText(s, "typed")} />
+              {typeBox}
+            </main>
+            </>
+          )}
         </div>
         {health?.setup?.attention && (
           <p role="status" className="m-0 shrink-0 border-t border-amber-200 bg-amber-50 px-12 py-2 text-sm text-amber-900 portrait:px-14 portrait:text-lg">
@@ -828,6 +872,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
     <>
       {setupNote}
       {judgeView}
+      {panel}
       <div style={fit} className="flex flex-col overflow-hidden bg-gradient-to-br from-slate-50 via-white to-blue-50/60 text-slate-900 print:hidden">
         {header}
         <div className="flex min-h-0 flex-1 portrait:flex-col">

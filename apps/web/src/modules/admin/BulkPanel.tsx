@@ -21,6 +21,7 @@ const SETTINGS = {
   reset: { label: "Seconds of silence before it starts over", build: (v: string) => ({ thresholds: { resetMs: Math.round(Number(v) * 1000) } }), kind: "number" },
   saving: { label: "Save conversations", build: (v: string) => ({ saveConversations: v === "on" }), kind: "onoff" },
   hands: { label: "Hands-free", build: (v: string) => ({ handsFree: v === "on" }), kind: "onoff" },
+  camera: { label: "Camera presence", build: (v: string) => ({ camera: v === "on" }), kind: "onoff" },
 } as const;
 
 const STATUS: Record<string, { text: string; tone: "blue" | "plain" | "soft" | "dark" }> = {

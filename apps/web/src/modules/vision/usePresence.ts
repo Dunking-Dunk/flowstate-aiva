@@ -31,7 +31,7 @@ const FRAME_MS = 100; // lips move fast: ten looks a second
 const WASM = "/vendor/mediapipe";
 const MODEL = "/vision/face_landmarker.task";
 
-export function usePresence(enabled: boolean): Presence {
+export function usePresence(enabled: boolean, cameraId = ""): Presence {
   const [status, setStatus] = useState<CameraStatus>("off");
   const [present, setPresent] = useState(false);
   const listeners = useRef(new Set<FrameListener>());
@@ -72,7 +72,7 @@ export function usePresence(enabled: boolean): Presence {
     void (async () => {
       setStatus("starting");
       try {
-        stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480, facingMode: "user" }, audio: false });
+        stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480, ...(cameraId ? { deviceId: { ideal: cameraId } } : { facingMode: "user" }) }, audio: false });
         if (stopped) return stop();
         video.srcObject = stream;
         await video.play();
@@ -110,7 +110,7 @@ export function usePresence(enabled: boolean): Presence {
       setPresent(false);
       setStatus("off");
     };
-  }, [enabled]);
+  }, [enabled, cameraId]);
 
   return { status, present, subscribe };
 }
