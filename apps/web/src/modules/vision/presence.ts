@@ -1,0 +1,102 @@
+/**
+ * Is somebody at the kiosk? Pure logic, no camera and no browser: it takes the faces seen in one frame and says when a customer
+ * has arrived or gone. A passer-by does not count: a face must be near AND looking at the screen for a short while. Once someone
+ * has arrived, looking away does not end the visit; only having no near face for a while does.
+ */
+
+/** One face in one frame. */
+export interface Face {
+  /** Width of the face as a share of the picture's width, 0 to 1: how near the person is. */
+  width: number;
+  /** Looking towards the screen. */
+  facing: boolean;
+}
+
+export const PRESENCE = {
+  /** A face narrower than this is too far away to be a customer. */
+  nearWidth: 0.12,
+  /** Once someone has arrived they may lean back this far before they count as gone. */
+  stayWidth: 0.08,
+  /** How long a person must stop and look before they are greeted. */
+  arriveMs: 1200,
+  /** The camera loses a face for a moment now and then: a shorter gap than this does not restart the wait. */
+  blinkMs: 400,
+  /** How long with nobody near before the visit is over. */
+  leaveMs: 5000,
+  /** Frames further apart than this mean the page was asleep: what happened meanwhile is unknown. */
+  gapMs: 1500,
+};
+
+export type PresenceEvent = "arrived" | "left" | null;
+
+export class PresenceTracker {
+  present = false;
+  private lookingSince: number | null = null;
+  private lastLooking = 0;
+  private lastSeen = 0;
+  private lastFrame = 0;
+
+  constructor(private readonly t: typeof PRESENCE = PRESENCE) {}
+
+  /** `now` is any clock in milliseconds that only goes forward. */
+  update(faces: Face[], now: number): PresenceEvent {
+    if (now - this.lastFrame > this.t.gapMs) {
+      this.lookingSince = null;
+      this.lastSeen = now;
+    }
+    this.lastFrame = now;
+
+    if (this.present) {
+      if (faces.some((f) => f.width >= this.t.stayWidth)) this.lastSeen = now;
+      if (now - this.lastSeen < this.t.leaveMs) return null;
+      this.present = false;
+      this.lookingSince = null;
+      return "left";
+    }
+
+    if (faces.some((f) => f.facing && f.width >= this.t.nearWidth)) {
+      this.lookingSince ??= now;
+      this.lastLooking = now;
+    } else if (now - this.lastLooking > this.t.blinkMs) {
+      this.lookingSince = null;
+    }
+    if (this.lookingSince === null || now - this.lookingSince < this.t.arriveMs) return null;
+    this.present = true;
+    this.lastSeen = now;
+    return "arrived";
+  }
+}
+
+type Point = { x: number; y: number };
+
+/** MediaPipe face mesh points: the tip of the nose, the outer corners of the eyes, the forehead and the chin. */
+const NOSE = 1;
+const EYE_A = 33;
+const EYE_B = 263;
+const BROW = 10;
+const CHIN = 152;
+
+/**
+ * A face from its mesh points (x and y as shares of the picture). "Facing" is judged from where the nose sits between the eyes
+ * (turned left or right) and between forehead and chin (looking down at a phone, or up).
+ */
+export function faceFromLandmarks(points: Point[]): Face {
+  let minX = 1;
+  let maxX = 0;
+  for (const p of points) {
+    minX = Math.min(minX, p.x);
+    maxX = Math.max(maxX, p.x);
+  }
+  const nose = points[NOSE];
+  const a = points[EYE_A];
+  const b = points[EYE_B];
+  const brow = points[BROW];
+  const chin = points[CHIN];
+  let facing = false;
+  if (nose && a && b && brow && chin && a.x !== b.x && brow.y !== chin.y) {
+    const across = (nose.x - a.x) / (b.x - a.x); // 0.5 looking straight ahead
+    const down = (nose.y - brow.y) / (chin.y - brow.y); // about 0.55 to 0.65 looking straight ahead
+    facing = across > 0.3 && across < 0.7 && down > 0.4 && down < 0.75;
+  }
+  return { width: Math.max(0, maxX - minX), facing };
+}

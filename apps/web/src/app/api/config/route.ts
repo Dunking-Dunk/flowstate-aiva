@@ -14,7 +14,7 @@ export async function GET(req: Request) {
   if (!who.ok) return NextResponse.json({ error: who.error }, { status: who.status });
   try {
     const config = configFor(who.identity, () => checkConfig());
-    const { tenant, activePack, languages, turnMode, handsFree, thresholds } = config;
+    const { tenant, activePack, languages, turnMode, handsFree, camera, thresholds } = config;
     // The talking face is on and the store has put a still of it in data/avatar: show that instead of the drawn face until the video arrives.
     const modes = resolveModes(process.env, config, liveRuntime());
     const faceStillOn = modes.avatarVideo && faceStill() !== null;
@@ -26,7 +26,7 @@ export async function GET(req: Request) {
     const admin = { protected: adminProtected(), ...(pin ? { pin } : {}) };
     // The starter prices of a template are invented: the screen says "Demo data" until the shop's manager has looked the menu over (the checklist step), and always on the demo install.
     const demo = !who.identity.shop || who.identity.shop.onboarding?.menuReviewed !== true;
-    return NextResponse.json({ tenant, activePack, languages, turnMode, handsFree, thresholds, faceStill: faceStillOn, avatar, settings, admin, demo, ...(who.identity.shop ? { shopName: who.identity.shop.name } : {}) });
+    return NextResponse.json({ tenant, activePack, languages, turnMode, handsFree, camera, thresholds, faceStill: faceStillOn, avatar, settings, admin, demo, ...(who.identity.shop ? { shopName: who.identity.shop.name } : {}) });
   } catch (err) {
     console.error(err);
     return NextResponse.json({ error: "config_invalid" }, { status: 500 });

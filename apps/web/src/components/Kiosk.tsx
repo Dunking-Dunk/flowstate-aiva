@@ -27,6 +27,7 @@ import {
 import { TAP } from "./kiosk/taps";
 import { LiveVoice, type LiveHandlers } from "./kiosk/liveVoice";
 import { engineMode, sendTurn } from "./kiosk/transport";
+import { usePresence } from "@/modules/vision/usePresence";
 import { useFitToScreen } from "./kiosk/useFitToScreen";
 import { useIdleClock } from "./kiosk/useIdleClock";
 
@@ -46,7 +47,7 @@ type Health = {
 };
 
 /** What the store has chosen in the admin (GET /api/config). Read at load and for every new customer. */
-type KioskConfig = SetupConfig & { activePack: string; shopName?: string; demo?: boolean; languages: LangCode[]; handsFree?: boolean; faceStill?: boolean; avatar?: "photoreal" | "character" | "drawn"; thresholds: { repromptMs: number; resetMs: number } };
+type KioskConfig = SetupConfig & { activePack: string; shopName?: string; demo?: boolean; languages: LangCode[]; handsFree?: boolean; camera?: boolean; faceStill?: boolean; avatar?: "photoreal" | "character" | "drawn"; thresholds: { repromptMs: number; resetMs: number } };
 const DEFAULT_LANGUAGES: LangCode[] = ["en", "hi", "hinglish"];
 
 const newSessionId = () => `s_${Math.random().toString(36).slice(2, 10)}`;
@@ -85,6 +86,13 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
   const wantMicRef = useRef(false);
   const noSpeechRuns = useRef(0);
   const handsFree = cfg?.handsFree ?? true;
+  /** Camera presence. The store's setting, or ?camera=1 / ?camera=0 on the address for trying it out. */
+  const [cameraParam, setCameraParam] = useState<string | null>(null);
+  useEffect(() => setCameraParam(new URLSearchParams(window.location.search).get("camera")), []);
+  const presence = usePresence(cameraParam === "1" || (cameraParam !== "0" && !!cfg?.camera));
+  /** This visitor has been dealt with (greeted, or had already started): one greeting a visit. */
+  const greeted = useRef(false);
+  const wasPresent = useRef(false);
   /** Live voice (Tier 1): the customer's room with the voice agent. Idle until the microphone is tapped and the room connects. */
   const live = useMemo(() => new LiveVoice(), []);
   const [liveOn, setLiveOn] = useState(false);
@@ -384,11 +392,11 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
   );
 
   /** Try live voice; on any failure fall back to the browser's own speech recognition (Tier 0). */
-  const startLive = useCallback(async () => {
+  const startLive = useCallback(async (micAfter?: Promise<unknown>) => {
     setMicNotice(null);
     setConnecting(true);
     const want = autoLang ? "auto" : lang;
-    const r = await live.connect(sessionId.current, want, liveHandlers);
+    const r = await live.connect(sessionId.current, want, liveHandlers, micAfter);
     if (r.ok) roomLang.current = want;
     if (!r.ok && r.reason === "cancelled") return; // the session was reset, or a newer connect took over: not a failure to recover from
     setConnecting(false);
@@ -405,7 +413,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
       return;
     }
     setKeepListening(true);
-    startListening();
+    if (!micAfter) startListening(); // after a greeting, hands-free opens the browser's microphone once the greeting has ended
   }, [live, lang, autoLang, liveHandlers, startListening]); // autoLang must be here: without it the connection kept asking for a fixed language
 
   const toggleMic = useCallback(() => {
@@ -481,6 +489,39 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
     return () => window.clearTimeout(id);
   }, [liveOn, handsFree, keepListening, listening, speaking, thinking, micBlocked, staff, state, startListening]);
 
+  // Camera presence: greet someone who has stopped and open the microphone for them; clear everything when they have gone.
+  // The greeting is the browser's own voice until the voice agent answers a "greet" message.
+  useEffect(() => {
+    if (!presence.present || greeted.current || showSetup || !configTried || !health) return;
+    greeted.current = true;
+    if (result || listening || connecting || liveOn) return; // they have already started by tapping or typing
+    // The greeting's words are the screen's, which has no Tamil yet: read English text with an English voice.
+    const spoken = tts.speak(t.greetingTitle, { lang: lang === "ta" || lang === "thanglish" ? "en" : lang });
+    if (micBlocked) return;
+    noSpeechRuns.current = 0;
+    if (health.keys.livekit) {
+      void startLive(spoken);
+      return;
+    }
+    if (handsFree) {
+      setKeepListening(true); // hands-free opens the microphone when the greeting ends
+      return;
+    }
+    const visit = sessionId.current;
+    void spoken.then(() => visit === sessionId.current && startListening());
+  }, [presence.present, showSetup, configTried, health, result, listening, connecting, liveOn, micBlocked, handsFree, lang, t, tts, startLive, startListening]);
+
+  useEffect(() => {
+    const was = wasPresent.current;
+    wasPresent.current = presence.present;
+    if (presence.present || !was) return;
+    greeted.current = false;
+    if (presence.status !== "on") return; // the camera stopped or failed: that is not the customer leaving
+    // A visit that got somewhere is logged as ended, the same way as the silence timer ends it.
+    if (result && state !== "END") void send({ source: "tap", system: "idle_30s" }).finally(resetSession);
+    else resetSession();
+  }, [presence.present, presence.status, result, state, send, resetSession]);
+
   // Thank-you screen returns to the greeting by itself.
   useEffect(() => {
     if (state !== "END") return;
@@ -496,7 +537,11 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
     repromptMs: cfg?.thresholds.repromptMs,
     resetMs: cfg?.thresholds.resetMs,
     onIdle8s: () => void send({ source: "tap", system: "idle_8s" }),
-    onIdle30s: () => void send({ source: "tap", system: "idle_30s" }).then(resetSession),
+    onIdle30s: () => {
+      // Someone the camera can still see is reading or thinking, not gone: start the wait again.
+      if (presence.present) setPoke((n) => n + 1);
+      else void send({ source: "tap", system: "idle_30s" }).then(resetSession);
+    },
   });
 
   const activity: FaceActivity = listening ? "listening" : speaking ? "speaking" : thinking ? "thinking" : "idle";
@@ -512,6 +557,12 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
 
   const setupNote = showSetup && health?.setup && health.tier !== undefined && cfg && (
     <SetupModal info={{ tier: health.tier, setup: health.setup }} config={cfg} onClose={() => setShowSetup(false)} />
+  );
+  const cameraNote = presence.status === "on" && (
+    <span role="status" className="flex items-center gap-2 text-sm text-slate-500 portrait:text-lg">
+      <span className={`h-2.5 w-2.5 rounded-full ${presence.present ? "bg-emerald-500" : "bg-amber-400"}`} aria-hidden="true" />
+      {presence.present ? t.cameraSees : t.cameraWatching}
+    </span>
   );
   const headerButton =
     "flex h-12 items-center rounded-full bg-white px-5 text-[17px] font-semibold text-slate-900 shadow-sm ring-1 ring-slate-900/15 transition hover:ring-slate-900/40 portrait:h-[60px] portrait:text-xl";
@@ -538,6 +589,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
         )}
       </div>
       <div className="flex items-center gap-4">
+        {cameraNote}
         {!onGreeting && <LanguagePicker lang={lang} onLang={pickLang} auto={autoLang} autoAvailable={autoAvailable} onAuto={pickAuto} allowed={cfg?.languages ?? DEFAULT_LANGUAGES} />}
         <button type="button" onClick={() => setShowSetup(true)} className={headerButton}>
           Help
@@ -741,15 +793,15 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
           </main>
         </div>
 
-        {(v.banner === "reprompt" || secondsLeft !== null) && (
+        {(v.banner === "reprompt" || (secondsLeft !== null && !presence.present)) && (
           <div
             role="status"
             className={`mx-10 mb-3 flex items-center justify-between rounded-2xl px-5 py-4 text-lg font-medium portrait:mx-14 portrait:text-2xl ${
-              secondsLeft !== null ? "bg-neutral-900 text-white" : "bg-blue-50 text-blue-700"
+              secondsLeft !== null && !presence.present ? "bg-neutral-900 text-white" : "bg-blue-50 text-blue-700"
             }`}
           >
-            <span>{secondsLeft !== null ? t.resetIn(secondsLeft) : t.stillThere}</span>
-            {secondsLeft !== null && (
+            <span>{secondsLeft !== null && !presence.present ? t.resetIn(secondsLeft) : t.stillThere}</span>
+            {secondsLeft !== null && !presence.present && (
               <button
                 onClick={() => setPoke((n) => n + 1)}
                 className="h-12 rounded-full bg-white px-5 text-base font-semibold text-neutral-900"

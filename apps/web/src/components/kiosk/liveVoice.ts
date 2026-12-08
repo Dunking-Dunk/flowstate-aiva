@@ -49,8 +49,11 @@ export class LiveVoice {
     return this.room !== null && this.room.state === "connected";
   }
 
-  /** Joins the room for this session and language, opens the microphone, and returns when the agent is in the room or on failure. */
-  async connect(sessionId: string, lang: string, handlers: LiveHandlers): Promise<LiveConnectResult> {
+  /**
+   * Joins the room for this session and language, opens the microphone, and returns when the agent is in the room or on failure.
+   * `micAfter` holds the microphone shut until it settles (the kiosk's own greeting must not be heard as the customer).
+   */
+  async connect(sessionId: string, lang: string, handlers: LiveHandlers, micAfter?: Promise<unknown>): Promise<LiveConnectResult> {
     await this.disconnect();
     this.closing = false;
     const mine = this.gen;
@@ -147,6 +150,11 @@ export class LiveVoice {
         room.connect(creds.url, creds.token),
         new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), CONNECT_TIMEOUT_MS)),
       ]);
+      await micAfter;
+      if (cancelled()) {
+        await room.disconnect().catch(() => {});
+        return { ok: false, reason: "cancelled" };
+      }
       await room.localParticipant.setMicrophoneEnabled(true); // asks for the microphone if needed
       for (const p of room.remoteParticipants.values()) if (isAgent(p.identity)) agentSeen();
       // Wait for the agent, as promised above: if it never joins (dispatch failed), speech would go nowhere.

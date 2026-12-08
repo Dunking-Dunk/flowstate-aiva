@@ -11,6 +11,8 @@ import { VerticalSchema } from "./verticals";
 export const ShopSettingsSchema = z.strictObject({
   languages: z.array(LangSchema).min(1),
   handsFree: z.boolean(),
+  /** Camera presence: greet a customer who stops, reset when they leave. */
+  camera: z.boolean(),
   saveConversations: z.boolean(),
   /** Where this counter stands (a metro station id): the guide gives routes and fares from here. */
   kioskStation: z.string().trim().min(1).max(60),

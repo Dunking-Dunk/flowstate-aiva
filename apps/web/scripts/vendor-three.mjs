@@ -36,3 +36,10 @@ for (const [from, to] of files) {
   cpSync(join(three, from), dest);
 }
 console.log(`vendor-three: ${files.length} files copied to public/vendor/three`);
+
+// The face library's WebAssembly for camera presence (modules/vision), served by the kiosk itself so it needs no CDN.
+const wasm = join(root, "node_modules", "@mediapipe", "tasks-vision", "wasm");
+if (existsSync(wasm)) {
+  cpSync(wasm, join(root, "public", "vendor", "mediapipe"), { recursive: true });
+  console.log("vendor: MediaPipe files copied to public/vendor/mediapipe");
+}
