@@ -63,6 +63,22 @@ python tools/e2e_room.py                         # a test customer: speaks a sen
 ```
 Packages: `pip install -r requirements.txt` (Python 3.11).
 
+## Who is talking (camera and voice ID)
+
+With the camera on, the kiosk sends `aiva.presence` (who is in view, who faces the screen, whose lips move) about five times a second, and the agent decides what to do
+with each spoken sentence: act on it, ask the orderer to confirm it, ask to repeat, or ignore it. The decision is in `speaker.py` (plain Python, with the rules of
+`docs/EXTENSION-PLAN.md` section 2); the voice part is `voiceprint.py` (sherpa-onnx and a 25 MB speaker model). Every sentence is reported to the kiosk on `aiva.heard`.
+
+- No setup per customer. The first person who speaks while facing the screen is the orderer, and their voice becomes their voiceprint, kept in memory for the visit only.
+- She asks to repeat once. If the next sentence is unclear too she does not ask again: the store answers, and its own "did you mean" choices appear on the screen.
+- A companion's words are taken as an addition, except at the confirm and pay steps, where she asks the orderer.
+- No message from the camera for 15 seconds (off, failed, not switched on in the shop): everything works as it did before.
+- No speaker model or no `sherpa-onnx`: the camera alone decides. `AIVA_VOICE_ID=off` switches the voice part off; `AIVA_SPEAKER_MODEL` points at another model file.
+- `python tools/voice_check.py recordings/*.wav` measures how well it tells your own people apart on your own microphone, and whether `speaker.MATCH` fits.
+- `system: "greet"` (someone stopped at the kiosk) is answered with the pack's greeting, spoken, and clears who was the orderer.
+
+Checks: `python test_speaker.py` and `python test_voiceprint.py` (plain Python); `test_agent_who.py` needs LiveKit, so run it in the agent image.
+
 ## The talking face (avatar), step one
 Switch **Admin > Settings > "Talking face (video)"** on (off by default). Then, in each room, the agent:
 1. starts a second participant, `aiva-avatar` (kind "agent", attribute `lk.publish_on_behalf` = the agent's identity), in the same room;

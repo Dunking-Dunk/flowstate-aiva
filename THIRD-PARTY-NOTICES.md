@@ -13,11 +13,19 @@ projects' own pages. **Not legal advice.** Read the real terms before a paid dep
 | `avaturn.glb` demo face (Avaturn, via TalkingHead); **not in the repository** | only on a computer where someone put the file | non-commercial | **no**: remove the file, or agree terms with Avaturn |
 | Chennai Metro station and fare data | `packs/vertical/chennai-metro/`, built by `scripts/build_chennai_metro.py` | fares and hours: official CMRL documents; station order and interchanges: Wikipedia (CC BY-SA 4.0); names and places: curated by us (see the `_about` note in `dataset.json`) | credit Wikipedia where its data is shown, and confirm CMRL's terms on reuse of fares and timetable before a paid deployment |
 
+## Downloaded when the agent image is built (not in the repository)
+
+| Component | Where | Licence | Commercial use |
+|---|---|---|---|
+| Speaker model `wespeaker_en_voxceleb_resnet34_LM.onnx` (WeSpeaker, via sherpa-onnx), 25 MB | `services/agent/models/`, fetched by `services/agent/Dockerfile` | WeSpeaker says its models follow the licence of their training data; VoxCeleb is CC BY 4.0. Not confirmed from the model's own page | yes with credit, if CC BY 4.0 holds: confirm before selling |
+
+It is used only to tell two voices apart during one visit. No recording is kept and a voice signature is deleted when the visit ends.
+
 ## Libraries installed from npm and PyPI
 
 Not copied into the repository; installed by `npm ci` and `pip install`. Main ones: Next.js, React, `livekit-client`, `livekit-server-sdk`, Zod,
 Tailwind CSS (all MIT or Apache-2.0); `livekit-agents` and its plugins for Deepgram, Silero, Google, OpenAI and Sarvam (Apache-2.0); `aiohttp`,
-`httpx`, `pillow`, `aiortc` (permissive licences: BSD, MIT or HPND). The exact versions are in `apps/web/package-lock.json` and
+`httpx`, `pillow`, `aiortc` (permissive licences: BSD, MIT or HPND); `sherpa-onnx` (Apache-2.0) and `numpy` (BSD) for voice ID. The exact versions are in `apps/web/package-lock.json` and
 `services/agent/requirements.txt`. Run a licence report (for example `npx license-checker --production`) before a release and keep the output.
 
 ## Services this product calls (their terms apply to us as customers)

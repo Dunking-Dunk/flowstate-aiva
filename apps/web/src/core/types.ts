@@ -71,7 +71,7 @@ export interface TurnInput {
   /** An action from the voice assistant: it shows the customer what they asked for. The same things a tap or a question can do, never payment. */
   ui?: UiAction;
   /** Idle-timer events sent by the screen (Part 2); the brain decides the reply (Part 1). */
-  system?: "idle_8s" | "idle_30s";
+  system?: "idle_8s" | "idle_30s" | "greet"; // "greet": the camera saw someone stop at the kiosk (see docs/EXTENSION-PLAN.md section 6)
 }
 
 export type UiAction =

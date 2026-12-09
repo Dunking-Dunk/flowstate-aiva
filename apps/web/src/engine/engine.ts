@@ -705,6 +705,10 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
   }
 
   // Idle clock from the kiosk. These do not count as customer activity.
+  if (input.system === "greet") {
+    // Someone has stopped in front of the kiosk. Say hello and change nothing: no slot, no state, no order.
+    return finish(say("greet"), false);
+  }
   if (input.system === "idle_8s") {
     b.reprompt = true;
     return finish(say("reprompt"), false);

@@ -28,6 +28,7 @@ Hostinger KVM 1 (`62.72.57.236`, India), Ubuntu 24.04, Docker Compose 5.6.1.
 ## Risks of sharing
 
 - The voice agent used about 1.2 GB on a laptop. It should use less on 1 core, but this has not been measured.
+- Building the agent image now downloads a 25 MB speaker model (voice ID) from GitHub, so the build needs internet. If that download fails the image still builds and the agent decides on the camera alone. Voice ID adds about 0.1 to 0.2 s per spoken sentence on a laptop CPU; it is measured only on a desktop, not on the 1-core server.
 - The voice agent stops taking new visitors above 70% CPU. **Do not generate timetables while reviewers may be testing.**
 - A mistake in the nginx file can take the timetable sites down. Always run `nginx -t` before reloading.
 - If sharing proves unstable, move AIVA to a second small server.

@@ -37,3 +37,6 @@ __pycache__/
 
 # the demo face: licensed for non-commercial use only, so it stays on this computer (see apps/web/public/avatars/NOTICE.md)
 apps/web/public/avatars/avaturn.glb
+
+# voice ID speaker model (downloaded: by the agent image build, or by hand into services/agent/models/)
+services/agent/models/
