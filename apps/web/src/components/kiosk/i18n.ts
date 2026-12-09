@@ -76,6 +76,8 @@ const en = {
   keyNotSet: "key not set",
   available: "available",
   stubBadge: "Stub engine",
+  cameraWatching: "Camera on · video stays here",
+  cameraSees: "Camera sees you · video stays here",
 };
 
 type Strings = typeof en;
@@ -151,6 +153,8 @@ const hi: Strings = {
   keyNotSet: "key सेट नहीं",
   available: "उपलब्ध",
   stubBadge: "स्टब इंजन",
+  cameraWatching: "कैमरा चालू · वीडियो यहीं रहता है",
+  cameraSees: "कैमरा आपको देख रहा है · वीडियो यहीं रहता है",
 };
 
 const hinglish: Strings = {
@@ -224,6 +228,8 @@ const hinglish: Strings = {
   keyNotSet: "key set nahi",
   available: "available",
   stubBadge: "Stub engine",
+  cameraWatching: "Camera chalu · video yahin rehta hai",
+  cameraSees: "Camera aapko dekh raha hai · video yahin rehta hai",
 };
 
 const LANG_NAMES: Record<LangCode, string> = {

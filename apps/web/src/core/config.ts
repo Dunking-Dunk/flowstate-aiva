@@ -21,6 +21,8 @@ export const ConfigSchema = z.strictObject({
   turnMode: z.enum(["manual", "stt"]).default("manual"),
   /** After the first tap the kiosk keeps listening between answers, so the customer just talks. */
   handsFree: z.boolean().default(true),
+  /** The kiosk watches its camera, in the browser only, to greet a customer who stops and to reset when they leave. Off unless a store turns it on. */
+  camera: z.boolean().default(false),
   /**
    * Tier 1 speech providers, Sarvam for both by default (built for Indian languages; it detects the language itself, which Auto needs, and
    * one voice speaks every language). hearing: sarvam | deepgram | auto (Deepgram for English, Sarvam for the Indian languages).
