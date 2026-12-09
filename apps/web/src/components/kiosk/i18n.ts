@@ -78,6 +78,13 @@ const en = {
   stubBadge: "Stub engine",
   cameraWatching: "Camera on · video stays here",
   cameraSees: "Camera sees you · video stays here",
+  whoIsHere: "In view",
+  you: "You",
+  onLeft: "On the left",
+  inMiddle: "In the middle",
+  onRight: "On the right",
+  theCustomer: "customer",
+  speakingNow: "speaking",
 };
 
 type Strings = typeof en;
@@ -155,6 +162,13 @@ const hi: Strings = {
   stubBadge: "स्टब इंजन",
   cameraWatching: "कैमरा चालू · वीडियो यहीं रहता है",
   cameraSees: "कैमरा आपको देख रहा है · वीडियो यहीं रहता है",
+  whoIsHere: "सामने",
+  you: "आप",
+  onLeft: "बाईं ओर",
+  inMiddle: "बीच में",
+  onRight: "दाईं ओर",
+  theCustomer: "ग्राहक",
+  speakingNow: "बोल रहे हैं",
 };
 
 const hinglish: Strings = {
@@ -230,6 +244,13 @@ const hinglish: Strings = {
   stubBadge: "Stub engine",
   cameraWatching: "Camera chalu · video yahin rehta hai",
   cameraSees: "Camera aapko dekh raha hai · video yahin rehta hai",
+  whoIsHere: "Saamne",
+  you: "Aap",
+  onLeft: "Left mein",
+  inMiddle: "Beech mein",
+  onRight: "Right mein",
+  theCustomer: "customer",
+  speakingNow: "bol rahe hain",
 };
 
 const LANG_NAMES: Record<LangCode, string> = {

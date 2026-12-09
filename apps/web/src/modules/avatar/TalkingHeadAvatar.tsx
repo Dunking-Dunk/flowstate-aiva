@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import type { Expression } from "@/core/providers";
+import { avatarCues, type Gesture } from "./director";
 import { MouthDriver } from "./mouthDriver";
 import type { Activity } from "./ProceduralCharacter";
 
@@ -23,6 +24,8 @@ type Props = {
 };
 
 const BASE = "/talkinghead";
+/** Framing of the waist-up view, tuned by eye. */
+const VIEW = { cameraDistance: -1.4, cameraX: 0, cameraY: -0.38 };
 /**
  * The faces, best first: the first one whose file is there is shown. `avaturn.glb` is licensed for non-commercial use only, so it is not in
  * the repository: a computer that has the file shows it, every other one shows the free `mpfb.glb` (see public/avatars/NOTICE.md).
@@ -62,6 +65,8 @@ type Head = {
   makeEyeContact(ms: number): void;
   lookAt(x: number | null, y: number | null, ms: number): void;
   lookAtCamera(ms: number): void;
+  playGesture(name: Gesture, seconds: number): void;
+  stopGesture(ms: number): void;
   dispose?(): void;
   stop?(): void;
   mtAvatar?: Record<string, { realtime?: number | null; needsUpdate?: boolean }>;
@@ -104,6 +109,7 @@ export function TalkingHeadAvatar({ expression, activity, audio = null, syntheti
     driver.current = mouth;
     mouth.setAudio(audio);
     let look = FACES[FACES.length - 1];
+    let unsubscribe: (() => void) | undefined;
 
     (async () => {
       try {
@@ -115,7 +121,7 @@ export function TalkingHeadAvatar({ expression, activity, audio = null, syntheti
         head = new mod.TalkingHead(el, {
           lipsyncModules: ["en"],
           lipsyncLang: "en",
-          cameraView: "upper",
+          cameraView: "mid",
           cameraRotateEnable: false,
           cameraPanEnable: false,
           cameraZoomEnable: false,
@@ -145,7 +151,22 @@ export function TalkingHeadAvatar({ expression, activity, audio = null, syntheti
         if (lids) Object.assign(lids, { realtime: 0, needsUpdate: true });
         headRef.current = head;
         if (process.env.NODE_ENV !== "production") (window as unknown as { __aivaHead?: Head }).__aivaHead = head; // for tuning the framing in development
-        head.setView("upper", { cameraDistance: -0.75, cameraX: 0, cameraY: 0.03 }); // head and shoulders, centred (the constructor's camera options are applied before the layout is known)
+        head.setView("mid", VIEW); // waist up, so her hands show (the constructor's camera options are applied before the layout is known)
+        unsubscribe = avatarCues.subscribe((cue) => {
+          try {
+            if ("gesture" in cue) {
+              head?.stopGesture(300); // or the other arm stays where the last gesture left it
+              return head?.playGesture(cue.gesture.name, cue.gesture.seconds);
+            }
+            if (live.current.activity === "thinking") return; // she is looking away to think
+            const { x, y } = cue.look;
+            const box = el.getBoundingClientRect();
+            // Offsets from her own face, not from the middle of the page: she stands to one side of it.
+            head?.lookAt(box.left + box.width / 2 + x * window.innerWidth, box.top + box.height * 0.25 + y * window.innerHeight * 0.5, 2500);
+          } catch {
+            /* a gesture is never worth a crash */
+          }
+        });
       } catch (e) {
         console.warn("3D assistant (TalkingHead) unavailable, using the simpler character:", e);
         if (!dead) onUnavailable?.();
@@ -187,6 +208,7 @@ export function TalkingHeadAvatar({ expression, activity, audio = null, syntheti
 
     return () => {
       dead = true;
+      unsubscribe?.();
       cancelAnimationFrame(raf);
       mouth.dispose();
       driver.current = null;
