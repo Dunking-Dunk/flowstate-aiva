@@ -1,0 +1,264 @@
+"""Who is talking to the counter: the camera's view of the people (aiva.presence) and the voice's match, put together into one decision per spoken
+sentence (docs/EXTENSION-PLAN.md sections 2 and 6). Plain Python, no LiveKit and no audio: it is given what the camera saw and a voice measurement,
+and answers "act on it", "ask the orderer to confirm", "ask to repeat" or "ignore it", with the reason, so every rule can be tested.
+
+Every signal can be missing: no camera (the agent behaves as before), no voiceprint yet, a sentence too short to judge. The rules never need all of them.
+"""
+from __future__ import annotations
+
+import json
+import math
+import time
+from dataclasses import dataclass, field
+from typing import Callable
+
+KEEP_S = 15.0  # the agent stamps each presence message on arrival and keeps this much of the past, so no clocks need to agree
+MIN_SPEECH_S = 1.0  # less speech than this is too little for a voice to be compared
+MATCH = 0.5  # how alike two voices must be to count as the same person (cosine, -1 to 1). A first guess: scripts/voice_check.py measures real voices
+STRONG = 0.65  # a match this sure is also used to improve the voiceprint
+BLEND = 0.2  # how much a new sentence moves the voiceprint
+MIN_FRAMES = 2  # the lips must be seen moving in at least this many camera frames of the sentence: one is a flicker
+MARGIN_S = 0.4  # camera frames this long before the sentence starts and after it ends still belong to it
+
+ROLES = ("orderer", "companion", "unknown")
+ACTIONS = ("acted", "confirm", "repeat", "ignored")
+
+# What she says when she could not tell who spoke. Plain and polite; spoken in the customer's language.
+REPEAT_LINE = {
+    "en": "Sorry, could you say that again?",
+    "hi": "माफ़ कीजिए, क्या आप दोबारा बोल सकते हैं?",
+    "hinglish": "Sorry, kya aap dobara bol sakte hain?",
+    "ta": "மன்னிக்கவும், மீண்டும் சொல்ல முடியுமா?",
+    "thanglish": "Sorry, thirumba sollunga please?",
+}
+# She will not carry out a companion's words that change money: she asks the orderer.
+CONFIRM_LINE = {
+    "en": "Could the person ordering confirm that, please?",
+    "hi": "क्या ऑर्डर करने वाले इसकी पुष्टि कर सकते हैं?",
+    "hinglish": "Kya order karne wale ise confirm kar sakte hain?",
+    "ta": "ஆர்டர் செய்பவர் இதை உறுதிப்படுத்த முடியுமா?",
+    "thanglish": "Order panravanga idha confirm panna mudiyuma?",
+}
+
+
+@dataclass(frozen=True)
+class Person:
+    """One person the camera sees. `talking` can stay on about two seconds after the lips stop: it means "was speaking just now"."""
+
+    id: str
+    near: float = 0.0
+    facing: bool = False
+    talking: bool = False
+    side: str = "centre"
+
+
+@dataclass(frozen=True)
+class Verdict:
+    """What was done with one spoken sentence, as the kiosk is told (`aiva.heard`)."""
+
+    action: str  # acted | confirm | repeat | ignored
+    role: str = "unknown"  # orderer | companion | unknown
+    who: str | None = None  # the camera's id of the person it came from
+    why: str = ""
+    voice: float | None = None  # how like the orderer's voice it was (cosine), when it could be told
+
+    def message(self) -> dict:
+        return {"from": self.who, "role": self.role, "action": self.action, "why": self.why, "voice": None if self.voice is None else round(self.voice, 2)}
+
+
+def parse_presence(raw: str | bytes | dict) -> tuple[str, list[Person]] | None:
+    """The camera's message: ("on" | "off", the people). Anything that is not a well-formed message is None, so a bad message changes nothing."""
+    try:
+        data = json.loads(raw) if isinstance(raw, (str, bytes)) else raw
+        camera = data.get("camera", "off")
+        people = []
+        for p in data.get("people") or []:
+            people.append(
+                Person(
+                    id=str(p["id"])[:40],
+                    near=min(1.0, max(0.0, float(p.get("near", 0)))),
+                    facing=bool(p.get("facing", False)),
+                    talking=bool(p.get("talking", False)),
+                    side=str(p.get("side", "centre")),
+                )
+            )
+    except (ValueError, TypeError, KeyError, AttributeError):
+        return None
+    return ("on" if camera == "on" else "off", people[:8])
+
+
+class Presence:
+    """The last 15 seconds of what the camera said. With no message for that long (no camera, or it failed) the agent behaves as it did before."""
+
+    def __init__(self, keep: float = KEEP_S, clock: Callable[[], float] = time.monotonic) -> None:
+        self.keep = keep
+        self.clock = clock
+        self.frames: list[tuple[float, str, list[Person]]] = []
+
+    def update(self, raw: str | bytes | dict) -> bool:
+        parsed = parse_presence(raw)
+        if parsed is None:
+            return False
+        now = self.clock()
+        self.frames = [f for f in self.frames if now - f[0] <= self.keep]
+        self.frames.append((now, *parsed))
+        return True
+
+    def watching(self) -> bool:
+        """Is a camera telling us who is there right now?"""
+        now = self.clock()
+        last = self.frames[-1] if self.frames else None
+        return last is not None and last[1] == "on" and now - last[0] <= self.keep
+
+    def window(self, start: float, end: float) -> list[Person]:
+        """The people over one spoken sentence (times on this presence's clock): lips that moved in at least MIN_FRAMES frames count as talking; where
+        they stood and whether they faced the screen are from their last frame there. With no frame in the window, the latest one stands in."""
+        frames = [f for f in self.frames if start - MARGIN_S <= f[0] <= end + MARGIN_S and f[1] == "on"]
+        if not frames and self.watching():
+            frames = [self.frames[-1]]
+        seen: dict[str, Person] = {}
+        talked: dict[str, int] = {}
+        for _, _, people in frames:
+            for p in people:
+                seen[p.id] = p
+                talked[p.id] = talked.get(p.id, 0) + (1 if p.talking else 0)
+        need = 1 if len(frames) < MIN_FRAMES else MIN_FRAMES
+        # Talking stays on for a while after the lips stop, so the person who spoke just before this sentence still shows it at its start: talking now
+        # means the flag was on in enough frames AND is still on in the last one.
+        return [Person(p.id, p.near, p.facing, talked[p.id] >= need and p.talking, p.side) for p in seen.values()]
+
+
+def cosine(a: list[float], b: list[float]) -> float:
+    dot = sum(x * y for x, y in zip(a, b))
+    na = math.sqrt(sum(x * x for x in a))
+    nb = math.sqrt(sum(y * y for y in b))
+    return dot / (na * nb) if na and nb else 0.0
+
+
+class Voiceprints:
+    """One voiceprint per person the camera has followed, held in memory for the visit and gone with it (nothing is written anywhere)."""
+
+    def __init__(self) -> None:
+        self.prints: dict[str, list[float]] = {}
+
+    def best(self, embedding: list[float]) -> tuple[str | None, float]:
+        """Whose voice this is most like, and how like: (None, 0) when nobody has a voiceprint yet."""
+        found: tuple[str | None, float] = (None, 0.0)
+        for who, vec in self.prints.items():
+            s = cosine(embedding, vec)
+            if found[0] is None or s > found[1]:
+                found = (who, s)
+        return found
+
+    def score(self, who: str, embedding: list[float]) -> float | None:
+        vec = self.prints.get(who)
+        return None if vec is None else cosine(embedding, vec)
+
+    def learn(self, who: str, embedding: list[float]) -> None:
+        old = self.prints.get(who)
+        self.prints[who] = list(embedding) if old is None else [(1 - BLEND) * o + BLEND * n for o, n in zip(old, embedding)]
+
+    def rename(self, old: str, new: str) -> None:
+        if old in self.prints and old != new:
+            self.prints[new] = self.prints.pop(old)
+
+
+@dataclass
+class Speaker:
+    """Decides, for each spoken sentence, whose it was and what to do with it. Keeps the orderer, the voiceprints and how many times in a row it has asked to repeat."""
+
+    presence: Presence
+    prints: Voiceprints = field(default_factory=Voiceprints)
+    orderer: str | None = None
+    asked: int = 0  # unclear sentences in a row: she asks to repeat once, then stops asking (the screen shows choices to tap)
+
+    def reset(self) -> None:
+        """A new customer: nobody is the orderer yet and no voice is remembered."""
+        self.orderer = None
+        self.asked = 0
+        self.prints = Voiceprints()
+
+    def judge(self, start: float, end: float, embedding: list[float] | None = None, seconds: float = 0.0, money: bool = False) -> Verdict:
+        """`start` and `end` are when the sentence began and ended on the presence's clock. `embedding` is the voice's signature for it (None when there was no audio),
+        `seconds` how much speech it was made from, `money` whether the screen is at a step a companion may not decide (confirming, paying)."""
+        if not self.presence.watching():
+            return Verdict("acted", why="no camera")  # exactly as before the camera existed
+        verdict = self._decide(self.presence.window(start, end), embedding if seconds >= MIN_SPEECH_S else None, money)
+        if verdict.action == "repeat":
+            self.asked += 1
+            if self.asked > 1:  # asked once already: never twice in a row. The words go to the store as they are heard, and an unclear one gets choices on the screen
+                return Verdict("acted", verdict.role, verdict.who, "unclear twice: the screen shows choices", verdict.voice)
+        else:
+            self.asked = 0
+        return verdict
+
+    def _decide(self, people: list[Person], voice: list[float] | None, money: bool) -> Verdict:
+        prints = self.prints
+        mine = None if voice is None or self.orderer is None else prints.score(self.orderer, voice)  # how like the orderer
+        best, best_score = prints.best(voice) if voice is not None else (None, 0.0)
+        is_orderer = mine is not None and mine >= MATCH
+        elsewhere = voice is not None and bool(prints.prints) and not is_orderer and best is not None and best_score >= MATCH  # clearly somebody else's voice
+        new_voice = voice is not None and bool(prints.prints) and best_score < MATCH  # nobody's voice we know
+        here = {p.id for p in people}
+        talkers = [p for p in people if p.talking and p.facing]
+
+        # The orderer's voice, though a new face is talking: the camera lost them and found them again under another id.
+        if is_orderer and self.orderer not in here and len(talkers) == 1 and talkers[0].id not in prints.prints:
+            old, self.orderer = self.orderer, talkers[0].id
+            prints.rename(old, self.orderer)
+            return Verdict("acted", "orderer", self.orderer, "same voice, the camera found them again", mine)
+
+        if not people:  # the camera is on and nobody is in front of it
+            if is_orderer:
+                return Verdict("acted", "orderer", self.orderer, "the orderer is out of view but the voice matches", mine)
+            return Verdict("ignored", why="nobody in view is speaking", voice=mine)
+
+        if len(talkers) >= 2:  # two at once
+            if is_orderer:
+                return Verdict("acted", "orderer", self.orderer, "two people spoke; the voice is the orderer's", mine)
+            return Verdict("repeat", why="two people spoke at once", voice=mine)
+
+        if len(talkers) == 1:
+            p = talkers[0]
+            if self.orderer is None:  # the first to speak to her is the orderer, and their voice becomes the voiceprint
+                self.orderer = p.id
+                if voice is not None:
+                    prints.learn(p.id, voice)
+                return Verdict("acted", "orderer", p.id, "first to speak, facing the screen")
+            if p.id == self.orderer:
+                if elsewhere:
+                    return Verdict("repeat", "orderer", p.id, "the lips are the orderer's, the voice is someone else's", mine)
+                if voice is not None and mine is not None and mine >= STRONG:
+                    prints.learn(p.id, voice)
+                if mine is not None and mine >= MATCH:
+                    return Verdict("acted", "orderer", p.id, "lips and voice agree", mine)
+                if prints.prints.get(p.id) is None and voice is not None:
+                    prints.learn(p.id, voice)  # the orderer's first clear sentence, when the voiceprint was missing
+                if new_voice:
+                    return Verdict("repeat", "orderer", p.id, "the lips are the orderer's but the voice is new", mine)
+                return Verdict("acted", "orderer", p.id, "lips match; the voice was too short to judge", mine)
+            # someone other than the orderer is talking
+            if is_orderer:
+                return Verdict("repeat", "companion", p.id, "the lips are another person's, the voice is the orderer's", mine)
+            if p.id not in prints.prints and voice is not None and not elsewhere:
+                prints.learn(p.id, voice)
+            if money:
+                return Verdict("confirm", "companion", p.id, "a companion; the orderer confirms what changes money", mine)
+            return Verdict("acted", "companion", p.id, "a companion, taken as an addition", mine)
+
+        # Nobody's lips are seen moving.
+        if is_orderer:
+            return Verdict("acted", "orderer", self.orderer, "the lips were not seen but the voice matches the orderer", mine)
+        if new_voice or elsewhere:
+            return Verdict("ignored", why="a voice nobody in view is making", voice=mine)
+        facing = [p for p in people if p.facing]
+        if len(facing) == 1 and len(people) == 1:  # one person, no voice to compare: the lips were most likely missed
+            p = facing[0]
+            if self.orderer is None:
+                self.orderer = p.id
+            if voice is not None and prints.prints.get(p.id) is None:
+                prints.learn(p.id, voice)
+            return Verdict("acted", "orderer" if p.id == self.orderer else "companion", p.id, "the only person here; their lips were not seen")
+        if facing:
+            return Verdict("repeat", why="could not tell which of them spoke", voice=mine)
+        return Verdict("ignored", why="nobody is facing the screen", voice=mine)

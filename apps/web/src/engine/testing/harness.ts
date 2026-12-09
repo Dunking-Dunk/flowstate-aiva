@@ -38,7 +38,7 @@ export function createHarness(handle: HandleTurn, opts: { lang?: LangCode; sessi
     /** A live partial transcript, as sent while the customer is still talking. */
     partial: (text: string) => run({ source: "voice", text, partial: true }),
     tap: (kind: "option" | "chip" | "button", value: string) => run({ source: "tap", tap: { kind, value } }),
-    idle: (which: "idle_8s" | "idle_30s") => run({ source: "tap", system: which }),
+    idle: (which: "idle_8s" | "idle_30s" | "greet") => run({ source: "tap", system: which }),
     get last(): TurnResult {
       return log[log.length - 1];
     },

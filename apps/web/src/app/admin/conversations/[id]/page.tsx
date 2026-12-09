@@ -33,6 +33,7 @@ const EVENT_NOTE: Record<string, string> = {
 };
 
 function said(t: TurnRecord): string {
+  if (t.kind === "system" && t.tap === "greet") return "(someone stopped at the kiosk: it said hello)";
   if (t.kind === "system") return t.tap === "idle_8s" ? "(silence: the kiosk asked if they were still there)" : "(silence: the session was cleared)";
   if (t.kind === "tap") return `Tapped ${t.tap ?? ""}`;
   return t.said || "(no words)";

@@ -1,0 +1,241 @@
+"""Plain-Python checks for speaker.py (who is talking): run with `python test_speaker.py`, or with pytest."""
+import json
+
+from speaker import MATCH, MIN_SPEECH_S, Person, Presence, Speaker, Voiceprints, cosine, parse_presence
+
+A = [1.0, 0.0, 0.0]  # the orderer's voice
+A2 = [0.95, 0.2, 0.0]  # the same person on another sentence
+B = [0.0, 1.0, 0.0]  # somebody else
+
+
+class Clock:
+    def __init__(self) -> None:
+        self.t = 100.0
+
+    def __call__(self) -> float:
+        return self.t
+
+
+def room(*people: Person, camera: str = "on"):
+    """A presence with one camera message that has just arrived, and the speaker over it."""
+    clock = Clock()
+    presence = Presence(clock=clock)
+    presence.update({"camera": camera, "people": [p.__dict__ for p in people]})
+    return Speaker(presence), clock
+
+
+def say(speaker: Speaker, clock: Clock, people: list[Person], voice=None, seconds=2.0, money=False):
+    """One spoken sentence: three camera frames while it is spoken, then the decision."""
+    clock.t += 3  # people take turns: the last sentence is over
+    start = clock.t
+    for _ in range(3):
+        clock.t += 0.2
+        speaker.presence.update({"camera": "on", "people": [p.__dict__ for p in people]})
+    return speaker.judge(start, clock.t, voice, seconds, money)
+
+
+def p(id="p1", talking=True, facing=True, near=0.8, side="centre"):
+    return Person(id, near, facing, talking, side)
+
+
+# --- the camera's message -------------------------------------------------------------------------------------------------------------------
+
+
+def test_reads_the_message_the_kiosk_sends_and_ignores_a_bad_one():
+    raw = json.dumps({"camera": "on", "people": [{"id": "p1", "near": 0.8, "facing": True, "talking": False, "side": "left"}]})
+    assert parse_presence(raw) == ("on", [Person("p1", 0.8, True, False, "left")])
+    assert parse_presence('{"camera":"off","people":[]}') == ("off", [])
+    for bad in ("not json", "[]", '{"people":[{"near":1}]}', '{"camera":"on","people":[{"id":"a","near":"far"}]}'):
+        assert parse_presence(bad) is None
+    presence = Presence()
+    assert presence.update("not json") is False and not presence.watching()
+
+
+def test_a_number_out_of_range_is_clamped_and_a_crowd_is_capped():
+    _, people = parse_presence({"camera": "on", "people": [{"id": str(i), "near": 7} for i in range(20)]})
+    assert len(people) == 8 and all(x.near == 1.0 for x in people)
+
+
+def test_the_camera_counts_only_while_it_keeps_talking():
+    clock = Clock()
+    presence = Presence(clock=clock)
+    assert not presence.watching()
+    presence.update({"camera": "on", "people": []})
+    assert presence.watching()
+    clock.t += 16
+    assert not presence.watching()  # no message for 15 s: the camera has failed or the page is asleep
+    presence.update({"camera": "off", "people": []})
+    assert not presence.watching()  # a camera that says it is off
+
+
+def test_who_spoke_just_before_is_not_talking_now():
+    clock = Clock()
+    presence = Presence(clock=clock)
+    # p1 spoke, and the kiosk holds "talking" for two seconds after the lips stop: p1 still shows it when p2's sentence starts, then it clears
+    frames = [(True, False), (True, False), (False, True), (False, True), (False, True)]
+    start = clock.t + 0.2
+    for p1, p2 in frames:
+        clock.t += 0.2
+        presence.update({"camera": "on", "people": [{"id": "p1", "facing": True, "talking": p1}, {"id": "p2", "facing": True, "talking": p2}]})
+    talking = {x.id for x in presence.window(start, clock.t) if x.talking}
+    assert talking == {"p2"}
+
+
+def test_lips_must_be_seen_in_more_than_one_frame():
+    clock = Clock()
+    presence = Presence(clock=clock)
+    for talking in (False, True, False, False):
+        clock.t += 0.2
+        presence.update({"camera": "on", "people": [{"id": "p1", "facing": True, "talking": talking}]})
+    assert presence.window(100, clock.t)[0].talking is False  # one frame is a flicker
+    for _ in range(2):
+        clock.t += 0.2
+        presence.update({"camera": "on", "people": [{"id": "p1", "facing": True, "talking": True}]})
+    assert presence.window(100, clock.t)[0].talking is True
+
+
+# --- the rules of the plan's table ----------------------------------------------------------------------------------------------------------
+
+
+def test_no_camera_behaves_as_before():
+    clock = Clock()
+    speaker = Speaker(Presence(clock=clock))
+    v = speaker.judge(0, 1, A, 2.0)
+    assert (v.action, v.why) == ("acted", "no camera")
+    speaker, clock = room(p(), camera="off")
+    assert say(speaker, clock, [p()]).action == "acted"
+
+
+def test_the_first_person_to_speak_is_the_orderer_and_their_voice_is_remembered():
+    speaker, clock = room()
+    v = say(speaker, clock, [p("p1"), p("p2", talking=False)], A)
+    assert (v.action, v.role, v.who) == ("acted", "orderer", "p1")
+    assert speaker.orderer == "p1" and "p1" in speaker.prints.prints
+
+
+def test_the_orderers_lips_and_voice_agree():
+    speaker, clock = room()
+    say(speaker, clock, [p("p1")], A)
+    v = say(speaker, clock, [p("p1")], A2)
+    assert (v.action, v.role, v.why) == ("acted", "orderer", "lips and voice agree")
+    assert v.voice is not None and v.voice >= MATCH
+
+
+def test_a_sentence_too_short_to_judge_is_taken_on_the_lips():
+    speaker, clock = room()
+    say(speaker, clock, [p("p1")], A)
+    v = say(speaker, clock, [p("p1")], B, seconds=MIN_SPEECH_S - 0.2)  # "yes": the voice would not match, but it is too short to tell
+    assert v.action == "acted" and "too short" in v.why
+
+
+def test_a_companion_is_an_addition_and_the_orderer_confirms_money():
+    speaker, clock = room()
+    say(speaker, clock, [p("p1"), p("p2", talking=False)], A)
+    v = say(speaker, clock, [p("p1", talking=False), p("p2")], B)
+    assert (v.action, v.role, v.who) == ("acted", "companion", "p2")
+    v = say(speaker, clock, [p("p1", talking=False), p("p2")], B, money=True)
+    assert (v.action, v.role) == ("confirm", "companion")
+
+
+def test_the_orderer_turned_away_is_still_the_orderer_by_voice():
+    speaker, clock = room()
+    say(speaker, clock, [p("p1")], A)
+    v = say(speaker, clock, [p("p1", talking=False, facing=False)], A2)
+    assert (v.action, v.role) == ("acted", "orderer") and "voice matches" in v.why
+
+
+def test_the_orderer_out_of_view_is_still_the_orderer_by_voice_but_a_stranger_is_ignored():
+    speaker, clock = room()
+    say(speaker, clock, [p("p1")], A)
+    assert say(speaker, clock, [], A2).action == "acted"
+    v = say(speaker, clock, [], B)
+    assert (v.action, v.why) == ("ignored", "nobody in view is speaking")
+
+
+def test_a_voice_nobody_in_view_is_making_is_ignored():
+    speaker, clock = room()
+    say(speaker, clock, [p("p1")], A)
+    v = say(speaker, clock, [p("p1", talking=False)], B)  # a passer-by, off camera: nobody's lips move and the voice is not the orderer's
+    assert (v.action, v.why) == ("ignored", "a voice nobody in view is making")
+
+
+def test_two_people_talking_at_once_ask_to_repeat_unless_the_voice_settles_it():
+    speaker, clock = room()
+    say(speaker, clock, [p("p1")], A)
+    both = [p("p1"), p("p2")]
+    assert say(speaker, clock, both, B).action == "repeat"
+    speaker.asked = 0
+    v = say(speaker, clock, both, A2)
+    assert v.action == "acted" and v.role == "orderer"
+
+
+def test_lips_and_voice_that_disagree_ask_to_repeat():
+    speaker, clock = room()
+    say(speaker, clock, [p("p1"), p("p2", talking=False)], A)
+    # the companion's lips move but it is the orderer's voice, or the orderer's lips move with a voice that is somebody else's
+    assert say(speaker, clock, [p("p1", talking=False), p("p2")], A2).action == "repeat"
+    speaker.asked = 0
+    assert say(speaker, clock, [p("p1"), p("p2", talking=False)], B).action == "repeat"
+
+
+def test_asks_once_and_never_twice_in_a_row():
+    speaker, clock = room()
+    say(speaker, clock, [p("p1")], A)
+    both = [p("p1"), p("p2")]
+    assert say(speaker, clock, both, B).action == "repeat"
+    v = say(speaker, clock, both, B)
+    assert v.action == "acted" and "choices" in v.why  # the second try is not asked again: the screen shows choices to tap
+    say(speaker, clock, [p("p1")], A2)  # a clear sentence in between starts the count again
+    assert say(speaker, clock, both, B).action == "repeat"
+
+
+def test_one_person_whose_lips_were_missed_is_not_ignored():
+    speaker, clock = room()
+    v = say(speaker, clock, [p("p1", talking=False)], A)
+    assert (v.action, v.role) == ("acted", "orderer") and speaker.orderer == "p1"
+
+
+def test_nobody_facing_the_screen_is_ignored_and_a_crowd_with_no_lips_is_asked_to_repeat():
+    speaker, clock = room()
+    assert say(speaker, clock, [p("p1", talking=False, facing=False)]).action == "ignored"
+    assert say(speaker, clock, [p("p1", talking=False), p("p2", talking=False)]).action == "repeat"
+
+
+def test_the_camera_losing_the_orderer_and_finding_them_again_under_a_new_id_is_not_a_companion():
+    speaker, clock = room()
+    say(speaker, clock, [p("p1")], A)
+    v = say(speaker, clock, [p("p4")], A2)  # p1 is gone, p4 talks with p1's voice
+    assert (v.action, v.role, v.who) == ("acted", "orderer", "p4")
+    assert speaker.orderer == "p4" and "p4" in speaker.prints.prints and "p1" not in speaker.prints.prints
+
+
+def test_a_new_customer_starts_clean():
+    speaker, clock = room()
+    say(speaker, clock, [p("p1")], A)
+    speaker.reset()
+    assert speaker.orderer is None and not speaker.prints.prints and speaker.asked == 0
+
+
+def test_the_message_for_the_kiosk_has_the_agreed_shape():
+    speaker, clock = room()
+    v = say(speaker, clock, [p("p1")], A)
+    assert v.message() == {"from": "p1", "role": "orderer", "action": "acted", "why": "first to speak, facing the screen", "voice": None}
+    v = say(speaker, clock, [p("p1")], A2)
+    assert set(v.message()) == {"from", "role", "action", "why", "voice"} and isinstance(v.message()["voice"], float)
+
+
+def test_voiceprints_move_towards_a_new_sentence_slowly():
+    prints = Voiceprints()
+    prints.learn("p1", A)
+    prints.learn("p1", B)
+    assert prints.prints["p1"] == [0.8, 0.2, 0.0]
+    assert cosine(A, A) == 1.0 and cosine(A, B) == 0.0 and cosine([0, 0, 0], A) == 0.0
+    assert prints.best(A) == ("p1", cosine(A, prints.prints["p1"]))
+    assert Voiceprints().best(A) == (None, 0.0)
+
+
+if __name__ == "__main__":
+    for name, fn in list(globals().items()):
+        if name.startswith("test_"):
+            fn()
+            print("ok", name)

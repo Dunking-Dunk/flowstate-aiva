@@ -13,6 +13,7 @@ import os
 import time
 
 import aiohttp
+import numpy as np
 from livekit import rtc
 from livekit.agents import Agent, AgentServer, AgentSession, JobContext, JobProcess, cli, llm
 from livekit.agents.voice import room_io
@@ -31,6 +32,8 @@ import phrasing
 import role as role_mod
 import sales
 import shopper
+import speaker as speaker_mod
+import voiceprint
 import webexplain
 from brain import Brain, fetch_keyterms, heartbeat_loop, log_chat, read_by_rules, understood
 from voice import BRAIN_LANGUAGE, SIDE_TALK_ON, detect_language, sarvam_key, side_talk, speaks, stalled_turn, stt_for, to_native_script, tts_for
@@ -45,6 +48,8 @@ TOPIC_INPUT = "aiva.input"  # kiosk -> agent: { source: "typed"|"tap", text?, ta
 TOPIC_CAPTION = "aiva.caption"  # agent -> kiosk: { text, final } while the customer is still talking
 TOPIC_LANGUAGE = "aiva.language"  # agent -> kiosk: { lang } auto mode: the language it detected
 TOPIC_STATUS = "aiva.status"  # agent -> kiosk: { state: "listening"|"thinking"|"speaking" }
+TOPIC_PRESENCE = "aiva.presence"  # kiosk -> agent: { camera: "on"|"off", people: [{ id, near, facing, talking, side }] } about 5 times a second (docs/EXTENSION-PLAN.md section 6)
+TOPIC_HEARD = "aiva.heard"  # agent -> kiosk: { from, role, action, why, voice } once for every spoken sentence, including the ones not acted on
 
 log = logging.getLogger("aiva.agent")
 
@@ -78,6 +83,7 @@ def vad_options(env=None) -> dict:
 
 def prewarm(proc: JobProcess) -> None:
     proc.userdata["vad"] = silero.VAD.load(**vad_options())  # loaded once per process, before any customer arrives
+    proc.userdata["ears"] = voiceprint.Ears.load()  # the speaker model, or None: then who is talking is judged on the camera alone
 
 
 server = AgentServer(setup_fnc=prewarm)
@@ -134,6 +140,40 @@ class BrainAgent(Agent):
         self.voice_pref = "sarvam"  # the admin's choice of who speaks: sarvam | auto | deepgram
         self.last_turn_at: float | None = None  # when the last turn was answered (monotonic), to tell a scrap of noise right after it from a new request
         self.voice_failed = False  # the agent's voice broke (a quota, an outage): the kiosk's own voice reads from then on
+        self.who: speaker_mod.Speaker | None = None  # who is talking, from the camera (aiva.presence) and the voice; None until the entrypoint sets it up
+        self.tail: voiceprint.AudioTail | None = None  # the last seconds of the customer's microphone, to cut one sentence's audio out of
+        self.ears: voiceprint.Ears | None = None  # the speaker model, when it is installed
+        self.began = 0.0  # when the sentence being answered started (monotonic; 0 = not known)
+
+    async def hear_who(self) -> speaker_mod.Verdict | None:
+        """Whose sentence was it, and what to do with it: the camera and the voice together (speaker.py). Tells the kiosk either way."""
+        if self.who is None:
+            return None
+        end = time.monotonic()
+        began, self.began = (self.began or end - 6.0), 0.0
+        embedding, seconds = None, 0.0
+        if self.ears is not None and self.tail is not None and self.who.presence.watching():  # the voice is only compared when a camera is telling us who is there
+            audio, seconds = self.tail.take(began, end)
+            if seconds >= speaker_mod.MIN_SPEECH_S:
+                try:
+                    embedding = await asyncio.get_running_loop().run_in_executor(None, self.ears.embed, audio)
+                except Exception as e:  # noqa: BLE001 - a voice that cannot be read must not stop the answer
+                    log.warning("could not read the voice: %s", type(e).__name__)
+        state = (self.last_result or {}).get("view", {}).get("state")
+        verdict = self.who.judge(began, end, embedding, seconds, money=state in ("CONFIRM", "PAY"))
+        if verdict.action in ("repeat", "confirm") and self.last_result is None and not self.spoken():
+            # Nothing on the screen yet and no voice of ours to say it: the sentence goes to the store as it is heard.
+            verdict = speaker_mod.Verdict("acted", verdict.role, verdict.who, "nothing to ask with yet", verdict.voice)
+        log.info("who: %s %s from %s (%s)%s", verdict.action, verdict.role, verdict.who, verdict.why, "" if verdict.voice is None else f" voice {verdict.voice:.2f}")
+        await self.publish(TOPIC_HEARD, verdict.message())
+        return verdict
+
+    async def ask(self, line: str) -> str:
+        """Say something of her own (ask to repeat, ask the orderer) without bothering the store: the screen keeps what it shows, only the words change."""
+        if self.last_result is not None:
+            shown = {**self.last_result, "reply": {**self.last_result["reply"], "text": line}, "events": []}
+            await self.publish(TOPIC_TURN, {"result": shown, "spoken": self.spoken()})
+        return line
 
     def spoken(self) -> bool:
         """Does the agent speak the replies itself? False when this language has no voice or the voice has failed."""
@@ -346,6 +386,14 @@ class BrainAgent(Agent):
         text, confidence = last_user_message(chat_ctx)
         if not text:
             return
+        verdict = await self.hear_who()
+        if verdict and verdict.action == "ignored":
+            log.info("turn left unanswered (%s): %s", verdict.why, text[:80])
+            return
+        if verdict and verdict.action in ("repeat", "confirm"):
+            lines = speaker_mod.REPEAT_LINE if verdict.action == "repeat" else speaker_mod.CONFIRM_LINE
+            yield await self.ask(lines.get(self.lang, lines["en"]))
+            return
         started = time.monotonic()
         said = await self.try_chat(text, confidence)
         if said:
@@ -395,6 +443,38 @@ async def entrypoint(ctx: JobContext) -> None:
         await inbox["fn"](raw)
 
     ctx.room.register_text_stream_handler(TOPIC_INPUT, lambda r, who: asyncio.create_task(early_input(r, who)))
+
+    # Who is in front of the kiosk (the camera's message) and a copy of the customer's microphone, for the voice match. Both are optional: without them everything works as before.
+    presence = speaker_mod.Presence()
+    who = speaker_mod.Speaker(presence)
+    tail = voiceprint.AudioTail()
+    listeners: set[asyncio.Task] = set()
+
+    async def read_presence(reader: rtc.TextStreamReader) -> None:
+        presence.update(await reader.read_all())
+
+    ctx.room.register_text_stream_handler(TOPIC_PRESENCE, lambda r, _who: asyncio.create_task(read_presence(r)))
+
+    async def copy_audio(track: rtc.Track) -> None:
+        stream = rtc.AudioStream.from_track(track=track, sample_rate=voiceprint.RATE, num_channels=1)
+        try:
+            async for event in stream:
+                tail.push(np.frombuffer(event.frame.data, dtype=np.int16).copy())
+        finally:
+            await stream.aclose()
+
+    def listen(track: rtc.Track, participant: rtc.RemoteParticipant) -> None:
+        # the kiosk's microphone only: the agent's own voice (and its avatar's) is a participant of kind "agent"
+        if track.kind == rtc.TrackKind.KIND_AUDIO and participant.kind == rtc.ParticipantKind.PARTICIPANT_KIND_STANDARD:
+            task = asyncio.create_task(copy_audio(track))
+            listeners.add(task)
+            task.add_done_callback(listeners.discard)
+
+    ctx.room.on("track_subscribed", lambda track, _pub, participant: listen(track, participant))
+    for participant in ctx.room.remote_participants.values():  # a microphone that was already there before the agent joined
+        for publication in participant.track_publications.values():
+            if publication.track is not None:
+                listen(publication.track, participant)
     asyncio.create_task(model_layer.warm(http))  # the handshake with the model is paid now, not on the customer's first sentence
 
     brain = Brain(http, session_id, BRAIN_LANGUAGE.get(lang, lang), pack, shop, kiosk)
@@ -425,6 +505,8 @@ async def entrypoint(ctx: JobContext) -> None:
     )
     agent = BrainAgent(ctx.room, brain, lang, mode, http)
     agent.voice_pref = voice_pref
+    agent.who, agent.tail, agent.ears = who, tail, ctx.proc.userdata.get("ears")
+    log.info("who is talking: voice ID %s (the camera's messages are used whenever the kiosk sends them)", "on" if agent.ears else "off")
     agent.here = meta.get("here", "central")
     agent.role = early_role  # fetched at the start of each customer: an edit in the admin reaches the next one
     log.info("language model: %s", model_layer.describe())
@@ -462,6 +544,7 @@ async def entrypoint(ctx: JobContext) -> None:
         now = time.monotonic()
         if str(ev.new_state) == "speaking":
             turn["since"] = now
+            agent.began = agent.began or now  # the first moment of this sentence, even if she paused in the middle: kept until the sentence is judged
         elif turn["since"] and str(ev.old_state) == "speaking":
             log.info("timing: the customer spoke for %.1f s", now - turn["since"])
         turn["user"] = str(ev.new_state)
@@ -522,6 +605,8 @@ async def entrypoint(ctx: JobContext) -> None:
         except Exception:
             return
         fields = {k: v for k, v in data.items() if k in ("source", "text", "tap", "system", "partial", "sttConfidence")}
+        if fields.get("system") in ("greet", "idle_30s") or (fields.get("tap") or {}).get("value") == "restart":
+            who.reset()  # someone new at the counter: nobody is the orderer yet and no voice is remembered
         if "lang" in data:
             if auto and data["lang"] in BRAIN_LANGUAGE and data["lang"] != agent.lang:
                 apply_language(data["lang"])  # typed in another language (or picked on the screen): the voice follows

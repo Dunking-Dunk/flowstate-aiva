@@ -7,3 +7,5 @@ livekit-plugins-google~=1.9   # Gemini voice for Hindi and Tamil (hybrid mode)
 httpx>=0.27
 pillow>=10                  # draws the stand-in avatar face                  # the Google plugin imports it but does not list it
 aiortc>=1.9                 # only for the photoreal face (reads the renderer's WebRTC video)
+sherpa-onnx>=1.10         # voice ID: tells two voices apart (voiceprint.py). Optional at run time: without it, or without the model file, the camera alone decides
+numpy>=1.26

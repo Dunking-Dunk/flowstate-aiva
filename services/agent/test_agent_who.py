@@ -1,0 +1,175 @@
+"""Checks that agent.py acts on speaker.py's verdicts: needs LiveKit installed, so run it where the agent runs (the agent image):
+docker run --rm -v "$PWD:/app" -w /app --entrypoint python flowstate-aiva-agent python test_agent_who.py"""
+import asyncio
+import json
+import os
+
+os.environ.setdefault("DEEPGRAM_API_KEY", "test-deepgram")
+
+import time
+
+from livekit.agents import llm
+
+import agent as agent_mod
+from speaker import Person, Presence, Speaker
+
+A = [1.0, 0.0, 0.0]
+B = [0.0, 1.0, 0.0]
+
+
+class FakeRoom:
+    def __init__(self) -> None:
+        self.sent: list[tuple[str, dict]] = []
+        outer = self
+
+        class Local:
+            async def send_text(self, text, topic):
+                outer.sent.append((topic, json.loads(text)))
+
+        self.local_participant = Local()
+
+
+class FakeBrain:
+    session_id, lang, pack = "s", "en", "ticketing"
+
+    def __init__(self) -> None:
+        self.calls: list[dict] = []
+
+    async def turn(self, **fields):
+        self.calls.append(fields)
+        return {"reply": {"text": "Two tickets to Central?"}, "view": {"state": "CONFIRM"}, "events": []}
+
+
+class FakeEars:
+    """Reads the 'voice' out of the audio: positive samples are the orderer's voice, negative samples somebody else's."""
+
+    def embed(self, audio):
+        return A if audio.mean() > 0 else B
+
+
+def make(spoken_lang="en"):
+    room, brain = FakeRoom(), FakeBrain()
+    a = agent_mod.BrainAgent(room, brain, spoken_lang, "brain", None)
+    clock_presence = Presence()
+    a.who = Speaker(clock_presence)
+    from voiceprint import AudioTail
+
+    a.tail = AudioTail()
+    a.ears = FakeEars()
+    return a, room, brain
+
+
+def feed(a, people, sign=1, seconds=2.0):
+    """The camera and the microphone over one sentence that has just ended."""
+    from voiceprint import RATE
+    import numpy as np
+
+    now = time.monotonic()
+    a.began = now - seconds
+    for _ in range(4):
+        a.who.presence.update({"camera": "on", "people": [p.__dict__ for p in people]})
+    a.tail.push((np.full(int(RATE * seconds), 1000 * sign, dtype=np.int16)), at=now)
+
+
+def ctx_with(text):
+    c = llm.ChatContext()
+    c.add_message(role="user", content=text)
+    return c
+
+
+async def run(a, text):
+    return [chunk async for chunk in a.llm_node(ctx_with(text), [], None)]
+
+
+def heard(room):
+    return [m for t, m in room.sent if t == "aiva.heard"]
+
+
+def me(talking=True, facing=True, id="p1"):
+    return Person(id, 0.8, facing, talking, "centre")
+
+
+def test_the_first_sentence_is_acted_on_and_the_kiosk_is_told():
+    async def go():
+        a, room, brain = make()
+        feed(a, [me()])
+        out = await run(a, "two tickets to central")
+        assert out == ["Two tickets to Central?"] and len(brain.calls) == 1
+        assert heard(room) == [{"from": "p1", "role": "orderer", "action": "acted", "why": "first to speak, facing the screen", "voice": None}]
+
+    asyncio.run(go())
+
+
+def test_a_voice_nobody_in_view_is_making_never_reaches_the_store():
+    async def go():
+        a, room, brain = make()
+        feed(a, [me()])
+        await run(a, "two tickets to central")
+        brain.calls.clear()
+        feed(a, [me(talking=False)], sign=-1)  # nobody's lips move, and the voice is not the orderer's
+        assert await run(a, "what a lovely day") == []
+        assert brain.calls == [] and heard(room)[-1]["action"] == "ignored"
+
+    asyncio.run(go())
+
+
+def test_two_people_at_once_get_one_polite_request_to_repeat_in_the_customers_language():
+    async def go():
+        a, room, brain = make("hinglish")
+        feed(a, [me()])
+        await run(a, "two tickets to central")
+        brain.calls.clear()
+        feed(a, [me(), me(id="p2")], sign=-1)
+        out = await run(a, "no wait")
+        assert out == ["Sorry, kya aap dobara bol sakte hain?"] and brain.calls == []
+        assert heard(room)[-1]["action"] == "repeat"
+        topics = [t for t, _ in room.sent]
+        assert "aiva.turn" in topics  # the screen's words change, so a kiosk that speaks for her shows it too
+        feed(a, [me(), me(id="p2")], sign=-1)  # still unclear: not asked again, the store answers
+        out = await run(a, "no wait")
+        assert len(brain.calls) == 1 and heard(room)[-1]["action"] == "acted"
+
+    asyncio.run(go())
+
+
+def test_a_companion_cannot_confirm_the_orderers_payment():
+    async def go():
+        a, room, brain = make()
+        feed(a, [me(), me(talking=False, id="p2")])
+        await run(a, "two tickets to central")  # the store's reply puts the screen at CONFIRM
+        brain.calls.clear()
+        feed(a, [me(talking=False), me(id="p2")], sign=-1)
+        out = await run(a, "yes confirm")
+        assert out == ["Could the person ordering confirm that, please?"] and brain.calls == []
+        assert heard(room)[-1] | {"voice": None} == {"from": "p2", "role": "companion", "action": "confirm", "why": heard(room)[-1]["why"], "voice": None}
+
+    asyncio.run(go())
+
+
+def test_without_the_camera_everything_is_as_before():
+    async def go():
+        a, room, brain = make()
+        a.who.presence.frames.clear()
+        a.ears = None  # (the voice would not even be read: nothing to compare it with)
+        out = await run(a, "two tickets to central")
+        assert out == ["Two tickets to Central?"] and len(brain.calls) == 1
+        assert heard(room)[-1]["why"] == "no camera"
+
+    asyncio.run(go())
+
+
+def test_an_agent_with_no_speaker_set_up_behaves_as_before():
+    async def go():
+        a, room, brain = make()
+        a.who = None
+        assert await run(a, "two tickets to central") == ["Two tickets to Central?"]
+        assert heard(room) == []
+
+    asyncio.run(go())
+
+
+if __name__ == "__main__":
+    for name, fn in list(globals().items()):
+        if name.startswith("test_"):
+            fn()
+            print("ok", name)
