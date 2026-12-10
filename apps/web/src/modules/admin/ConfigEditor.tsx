@@ -74,6 +74,7 @@ export default function ConfigEditor({
   const [languages, setLanguages] = useState<Lang[]>(initial.languages);
   const [turnMode, setTurnMode] = useState(initial.turnMode);
   const [handsFree, setHandsFree] = useState(initial.handsFree);
+  const [camera, setCamera] = useState(initial.camera);
   const [kioskStation, setKioskStation] = useState(initial.kioskStation);
   const [hearing, setHearing] = useState(initial.speech.hearing);
   const [voice, setVoice] = useState(initial.speech.voice);
@@ -120,6 +121,7 @@ export default function ConfigEditor({
         setLanguages(c.languages);
         setTurnMode(c.turnMode);
         setHandsFree(c.handsFree);
+        setCamera(c.camera);
         setKioskStation(c.kioskStation);
         setHearing(c.speech.hearing);
         setVoice(c.speech.voice);
@@ -147,6 +149,7 @@ export default function ConfigEditor({
     if (languages.join() !== initial.languages.join()) patch.languages = languages;
     if (turnMode !== initial.turnMode) patch.turnMode = turnMode;
     if (handsFree !== initial.handsFree) patch.handsFree = handsFree;
+    if (camera !== initial.camera) patch.camera = camera;
     if (kioskStation !== initial.kioskStation) patch.kioskStation = kioskStation;
     if (hearing !== initial.speech.hearing || voice !== initial.speech.voice) patch.speech = { hearing, voice };
     if (saveConvos !== initial.saveConversations) patch.saveConversations = saveConvos;
@@ -362,6 +365,13 @@ export default function ConfigEditor({
             <span>
               <span className="font-semibold">Keep listening (hands-free)</span>
               <span className="block text-sm text-[#5B6270]">After the first tap on the microphone the kiosk listens again by itself after each answer, so customers just talk.</span>
+            </span>
+          </label>
+          <label className="mb-2 flex items-start gap-2 text-[15px]">
+            <input type="checkbox" checked={camera} onChange={(e) => setCamera(e.target.checked)} className="mt-0.5 h-5 w-5" />
+            <span>
+              <span className="font-semibold">Camera presence</span>
+              <span className="block text-sm text-[#5B6270]">Greets a customer who stops and starts over when they leave. The video stays in the counter's browser. Tell customers a camera is in use.</span>
             </span>
           </label>
           <label className="flex items-start gap-2 text-[15px]">

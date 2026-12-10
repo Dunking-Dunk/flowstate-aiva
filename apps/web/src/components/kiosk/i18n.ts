@@ -85,6 +85,9 @@ const en = {
   onRight: "On the right",
   theCustomer: "customer",
   speakingNow: "speaking",
+  idleTitle: "Walk up and just ask",
+  idleSub: "Speak, type or tap. I will find it for you.",
+  askAbout: "Ask me about",
 };
 
 type Strings = typeof en;
@@ -169,6 +172,9 @@ const hi: Strings = {
   onRight: "दाईं ओर",
   theCustomer: "ग्राहक",
   speakingNow: "बोल रहे हैं",
+  idleTitle: "पास आइए और बस पूछिए",
+  idleSub: "बोलें, लिखें या टच करें।",
+  askAbout: "इनके बारे में पूछें",
 };
 
 const hinglish: Strings = {
@@ -251,6 +257,9 @@ const hinglish: Strings = {
   onRight: "Right mein",
   theCustomer: "customer",
   speakingNow: "bol rahe hain",
+  idleTitle: "Paas aaiye aur bas poochiye",
+  idleSub: "Boliye, likhiye ya tap kijiye.",
+  askAbout: "Inke baare mein poochiye",
 };
 
 const LANG_NAMES: Record<LangCode, string> = {

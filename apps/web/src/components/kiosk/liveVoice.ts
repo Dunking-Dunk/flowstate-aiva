@@ -56,6 +56,8 @@ export class LiveVoice {
   private agentHere: Promise<void> | null = null;
   private audio: HTMLMediaElement[] = [];
   private closing = false;
+  /** The microphone chosen in the staff settings; empty for the browser's default. */
+  micId = "";
   private gen = 0; // bumped by every disconnect, so a connect still in progress knows it was cancelled
 
   get connected(): boolean {
@@ -88,7 +90,7 @@ export class LiveVoice {
 
     try {
       const { Room, RoomEvent, Track } = await import("livekit-client");
-      const room = new Room({ audioCaptureDefaults: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+      const room = new Room({ audioCaptureDefaults: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, ...(this.micId ? { deviceId: this.micId } : {}) } });
       this.room = room;
 
       let agentSeen: () => void = () => {};

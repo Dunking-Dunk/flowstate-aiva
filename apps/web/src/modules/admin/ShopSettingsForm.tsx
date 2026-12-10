@@ -13,6 +13,7 @@ import { LANGUAGE } from "./ui";
 export interface Settings {
   languages?: string[];
   handsFree?: boolean;
+  camera?: boolean;
   saveConversations?: boolean;
   roles?: Record<string, { prompt?: string }>;
   thresholds?: { repromptMs?: number; resetMs?: number; sttConfidence?: number; maxQuestions?: number };
@@ -28,6 +29,7 @@ export default function ShopSettingsForm({ shop, effective, kinds, defaults }: {
   const router = useRouter();
   const [languages, setLanguages] = useState<string[]>(effective.languages ?? shop.languages);
   const [handsFree, setHandsFree] = useState(effective.handsFree ?? false);
+  const [camera, setCamera] = useState(effective.camera ?? false);
   const [saveConversations, setSave] = useState(effective.saveConversations ?? true);
   const [reprompt, setReprompt] = useState(String((effective.thresholds?.repromptMs ?? defaults.repromptMs) / 1000));
   const [reset, setReset] = useState(String((effective.thresholds?.resetMs ?? defaults.resetMs) / 1000));
@@ -43,6 +45,7 @@ export default function ShopSettingsForm({ shop, effective, kinds, defaults }: {
     const settings: Record<string, unknown> = {};
     if (JSON.stringify([...languages].sort()) !== JSON.stringify([...(effective.languages ?? shop.languages)].sort())) settings.languages = languages;
     if (handsFree !== (effective.handsFree ?? false)) settings.handsFree = handsFree;
+    if (camera !== (effective.camera ?? false)) settings.camera = camera;
     if (saveConversations !== (effective.saveConversations ?? true)) settings.saveConversations = saveConversations;
     const thresholds: Record<string, number> = {};
     if (Number(reprompt) * 1000 !== (effective.thresholds?.repromptMs ?? defaults.repromptMs)) thresholds.repromptMs = Math.round(Number(reprompt) * 1000);
@@ -81,6 +84,10 @@ export default function ShopSettingsForm({ shop, effective, kinds, defaults }: {
         <label className="flex items-start gap-2 text-[15px] font-medium">
           <input type="checkbox" checked={handsFree} onChange={(e) => setHandsFree(e.target.checked)} className="mt-0.5 h-5 w-5" />
           <span>Hands-free<span className={`block ${look.hint}`}>The counter listens by itself after each reply, without a tap.</span></span>
+        </label>
+        <label className="mt-3 flex items-start gap-2 text-[15px] font-medium">
+          <input type="checkbox" checked={camera} onChange={(e) => setCamera(e.target.checked)} className="mt-0.5 h-5 w-5" />
+          <span>Camera presence<span className={`block ${look.hint}`}>Greets a customer who stops and starts over when they leave. The video stays in the counter's browser. Tell customers a camera is in use.</span></span>
         </label>
         <label className="mt-3 flex items-start gap-2 text-[15px] font-medium">
           <input type="checkbox" checked={saveConversations} onChange={(e) => setSave(e.target.checked)} className="mt-0.5 h-5 w-5" />
