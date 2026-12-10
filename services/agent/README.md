@@ -91,6 +91,9 @@ nothing is said and nothing changes. It is never offered while the store waits f
 Measured on 10 December 2026 with `python tools/side_talk_eval.py <pack>` (text only, so no noise or mishearing): on the sentences in that file, 0 of 42 customer
 sentences were ignored and 30 of 32 bystander ones were; on 40 sentences the wording was not tuned on, 0 of 20 and 16 of 20.
 
+When the web has to be asked (a product-knowledge question, where the pack has web look-up on), she says "Let me check that for you" first, in the customer's
+language, so the few seconds are not silence.
+
 ## The talking face (avatar), step one
 Switch **Admin > Settings > "Talking face (video)"** on (off by default). Then, in each room, the agent:
 1. starts a second participant, `aiva-avatar` (kind "agent", attribute `lk.publish_on_behalf` = the agent's identity), in the same room;
