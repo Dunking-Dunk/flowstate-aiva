@@ -206,6 +206,31 @@ def test_the_kiosks_greet_is_answered_without_waiting_for_the_model():
     asyncio.run(go())
 
 
+def test_only_a_longer_sentence_may_be_left_unanswered_and_never_an_awaited_answer():
+    may = agent_mod.may_be_side_talk
+    assert may("did you see the match last night", {"state": "BROWSE"})
+    assert not may("two tickets please", {"state": "BROWSE"})  # too short
+    assert not may("yes go ahead and do it", {"state": "CONFIRM"})
+    assert not may("no I do not want that", {"state": "UPSELL"})
+    assert not may("no the other one please", {"state": "BROWSE", "options": [{"id": "yes"}, {"id": "no"}]})
+
+
+def test_words_the_model_says_were_not_for_her_get_no_answer_and_change_nothing():
+    async def go():
+        a, room, brain = make()
+        feed(a, [me()])
+
+        async def silent(text, confidence, spoken=False):
+            assert spoken
+            return agent_mod.NOT_FOR_HER
+
+        a.try_chat = silent
+        assert await run(a, "did you see the match last night") == []
+        assert brain.calls == [] and [m["action"] for m in heard(room)] == ["acted", "ignored"]
+
+    asyncio.run(go())
+
+
 def test_an_agent_with_no_speaker_set_up_behaves_as_before():
     async def go():
         a, room, brain = make()

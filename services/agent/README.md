@@ -82,6 +82,15 @@ with each spoken sentence: act on it, ask the orderer to confirm it, ask to repe
 
 Checks: `python test_speaker.py` and `python test_voiceprint.py` (plain Python); `test_agent_who.py` needs LiveKit, so run it in the agent image.
 
+## Words that were not for her
+
+For a spoken sentence of four words or more, the model that runs the screen may answer "that was not said to me"; a second, separate judgement must agree, and then
+nothing is said and nothing changes. It is never offered while the store waits for a yes or no (an add-on, the total, payment). Any doubt or failure means she answers.
+`AIVA_NOT_FOR_ME=off` switches it off. It works only when a model is configured.
+
+Measured on 10 December 2026 with `python tools/side_talk_eval.py <pack>` (text only, so no noise or mishearing): on the sentences in that file, 0 of 42 customer
+sentences were ignored and 30 of 32 bystander ones were; on 40 sentences the wording was not tuned on, 0 of 20 and 16 of 20.
+
 ## The talking face (avatar), step one
 Switch **Admin > Settings > "Talking face (video)"** on (off by default). Then, in each room, the agent:
 1. starts a second participant, `aiva-avatar` (kind "agent", attribute `lk.publish_on_behalf` = the agent's identity), in the same room;
