@@ -14,7 +14,7 @@ const Change = z.strictObject({ disabled: z.boolean().optional(), password: z.st
 
 /**
  * PATCH { disabled?, password? }: switch a person off or on, or set a new password (there is no email service yet, so the platform admin or a shop's manager does it).
- * A manager reaches only managers of their own shop, and not themselves for switching off. Someone out of reach is "not found".
+ * A manager reaches only the managers and staff of their own shop, and not themselves for switching off. Someone out of reach is "not found".
  */
 export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }> }) {
   const access = await authorize(req, "users.manage");
@@ -27,7 +27,7 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
   const pool = getPool();
   if (!pool) return NextResponse.json({ error: "no_database" }, { status: 503 });
   const target = await getUser(pool, id);
-  const reachable = target && (access.actor.role === "platform_admin" || (target.role === "shop_manager" && target.shopId === access.shop));
+  const reachable = target && (access.actor.role === "platform_admin" || (target.role !== "platform_admin" && target.shopId === access.shop));
   if (!target || !reachable) return NextResponse.json({ error: "not_found" }, { status: 404 });
   if (parsed.data.disabled === true && target.id === access.actor.userId) return NextResponse.json({ error: "invalid", message: "You cannot switch yourself off." }, { status: 400 });
   try {

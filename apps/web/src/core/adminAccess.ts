@@ -9,8 +9,9 @@ import { getPool, readOrNull } from "@/modules/postgres/pool";
  * Who may do what in the admin (docs/PLATFORM-PLAN.md, section 2). One table, one function every admin route calls first; a route that forgets is caught by a test
  * that reads the route files. Server-side only.
  *
- * "platform": the platform admin only. "shop": the platform admin for any shop, a shop manager for their own shop and no other. The shop of a manager comes from
- * who they are, never from the request: a request that names another shop is refused.
+ * "platform": the platform admin only. "shop": the platform admin for any shop, a shop manager for their own shop and no other. "counter": those two, and the
+ * counter staff of that shop, who may do nothing else. The shop of a manager or of staff comes from who they are, never from the request: a request that names
+ * another shop is refused.
  */
 export const PERMISSIONS = {
   /** Create, suspend, list shops; choose a vertical; tag shops. */
@@ -36,6 +37,8 @@ export const PERMISSIONS = {
   /** The fleet view and a change applied to several shops at once. */
   "fleet.read": "platform",
   "bulk.apply": "platform",
+  /** The staff screen: answer a call, take cash, hand an order over. */
+  "staff.work": "counter",
 } as const;
 export type Permission = keyof typeof PERMISSIONS;
 
@@ -47,7 +50,9 @@ const refuse = (status: number, error: string) => ({ ok: false as const, respons
 
 /** What a role may do, without a request: used by pages to show only what works, and by the tests. */
 export function mayDo(role: Actor["role"], permission: Permission): boolean {
-  return role === "platform_admin" || PERMISSIONS[permission] === "shop";
+  if (role === "platform_admin") return true;
+  const kind = PERMISSIONS[permission];
+  return role === "staff" ? kind === "counter" : kind !== "platform";
 }
 
 /** Whether a shop exists (the demo shop always does). undefined: the database cannot say. */
@@ -68,14 +73,14 @@ export async function authorizeWith(creds: Credentials, permission: Permission, 
   if (!r.ok) return refuse(r.status, r.error);
   const { actor } = r;
   const kind = PERMISSIONS[permission];
-  if (kind === "platform" && actor.role !== "platform_admin") return refuse(403, "forbidden");
+  if (!mayDo(actor.role, permission)) return refuse(403, "forbidden");
   let shop: string;
-  if (actor.role === "shop_manager") {
+  if (actor.role !== "platform_admin") {
     if (named && named !== actor.shopId) return refuse(403, "wrong_shop");
     shop = actor.shopId!;
   } else {
     shop = named || opened || DEFAULT_SHOP;
-    if (kind === "shop") {
+    if (kind !== "platform") {
       let exists = await shopExists(shop);
       if (exists === undefined) return refuse(503, "shop_unavailable");
       // A shop opened earlier (the cookie) may be gone since: that falls back to the demo shop. A shop the request itself names that does not exist is an error.

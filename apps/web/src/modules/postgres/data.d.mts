@@ -88,7 +88,7 @@ export function setKioskSettings(db: Db, id: string, settings: Record<string, un
 export interface UserRow {
   id: string;
   email: string;
-  role: "platform_admin" | "shop_manager";
+  role: "platform_admin" | "shop_manager" | "staff";
   shopId: string | null;
   disabled: boolean;
   createdAt: Date;
@@ -180,3 +180,15 @@ export function setDraft(db: Queryable, table: "shops" | "kiosks", id: string, d
 export function addVersion(db: Queryable, shopId: string, kioskId: string | null, settings: Record<string, unknown>, by: string): Promise<void>;
 export function listVersions(db: Queryable, shopId: string, kioskId: string | null, limit?: number): Promise<VersionRow[]>;
 export function getVersion(db: Queryable, id: number): Promise<VersionRow | null>;
+
+export interface StaffBoard {
+  calls: { id: number; counter: string | null; lang: string; at: Date; claimedBy: string | null }[];
+  orders: { orderId: string; total: number; at: Date; counter: string | null; payMethod: string | null; paid: boolean; lines: { label: string; qty: number }[] }[];
+  failed: { id: string; orderId: string; channel: string; last2: string | null; at: Date }[];
+}
+export function staffBoard(db: Queryable, shop: string, now?: number): Promise<StaffBoard>;
+export function claimCall(db: Queryable, shop: string, callId: number, who: string, ts?: number): Promise<boolean>;
+export function resolveCall(db: Queryable, shop: string, callId: number, ts?: number): Promise<boolean>;
+export function cancelCalls(db: Queryable, sessionId: string, ts?: number): Promise<void>;
+export function markHandedOver(db: Queryable, shop: string, orderId: string, who: string, ts?: number): Promise<boolean>;
+export function saveMessage(db: Queryable, message: { id: string; shopId?: string; kioskId?: string; orderId: string; channel: string; state: string; attempts: number; last2: string | null }): Promise<void>;

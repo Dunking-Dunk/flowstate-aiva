@@ -317,6 +317,46 @@ describe.skipIf(!URL)("shops on the request path", () => {
     });
   });
 
+  describe("the staff screen", () => {
+    it("shows calls and orders of one shop, and each is done once", async () => {
+      await shopWithKiosk("set-s");
+      await shopWithKiosk("set-t");
+      const now = Date.now();
+      await data.recordHandoff(db, { sessionId: "s-1", pack: "tv-retail", lang: "ta", ts: now, shopId: "set-s", kioskId: "set-s-k1" });
+      await data.recordHandoff(db, { sessionId: "s-2", pack: "tv-retail", lang: "en", ts: now - 3_600_000, shopId: "set-s", kioskId: "set-s-k1" }); // long over
+      const order = (orderId: string, payMethod: string) => data.recordOrder(db, { orderId, sessionId: "s-1", pack: "tv-retail", total: 500, ts: now, shopId: "set-s", kioskId: "set-s-k1", payMethod, lines: [{ label: "Thing", qty: 2, unitPrice: 250 }] });
+      await order("S-CASH", "counter");
+      await order("S-LEFT", "stripe"); // never paid: nobody's work
+      await order("S-FREE", "none");
+
+      const board = await data.staffBoard(db, "set-s", now);
+      expect(board.calls).toMatchObject([{ counter: "Counter 1", lang: "ta", claimedBy: null }]);
+      expect(board.orders.map((o) => o.orderId).sort()).toEqual(["S-CASH", "S-FREE"]);
+      expect(board.orders[0].lines).toEqual([{ label: "Thing", qty: 2 }]);
+      expect((await data.staffBoard(db, "set-t", now)).orders).toEqual([]);
+
+      const call = board.calls[0].id;
+      expect(await data.claimCall(db, "set-t", call, "x")).toBe(false); // another shop's call
+      expect(await data.claimCall(db, "set-s", call, "staff:a")).toBe(true);
+      expect(await data.claimCall(db, "set-s", call, "staff:b")).toBe(false);
+      await data.cancelCalls(db, "s-1"); // somebody is on the way: the customer going back does not remove it
+      expect((await data.staffBoard(db, "set-s", now)).calls).toHaveLength(1);
+      expect(await data.resolveCall(db, "set-s", call)).toBe(true);
+      expect((await data.staffBoard(db, "set-s", now)).calls).toEqual([]);
+
+      expect(await data.markHandedOver(db, "set-s", "S-CASH", "staff:a")).toBe(false); // not paid yet
+      expect(await data.markCounterPaid(db, "set-s", "S-CASH", "staff:a")).toBe(true);
+      expect(await data.markHandedOver(db, "set-s", "S-CASH", "staff:a")).toBe(true);
+      expect(await data.markHandedOver(db, "set-s", "S-FREE", "staff:a")).toBe(true);
+      expect((await data.staffBoard(db, "set-s", now)).orders).toEqual([]);
+
+      await data.saveMessage(db, { id: "m-1", shopId: "set-s", orderId: "S-CASH", channel: "whatsapp", state: "queued", attempts: 1, last2: "10" });
+      expect((await data.staffBoard(db, "set-s", now)).failed).toEqual([]);
+      await data.saveMessage(db, { id: "m-1", shopId: "set-s", orderId: "S-CASH", channel: "whatsapp", state: "failed", attempts: 5, last2: "10" });
+      expect((await data.staffBoard(db, "set-s", now)).failed).toMatchObject([{ orderId: "S-CASH", channel: "whatsapp", last2: "10" }]);
+    });
+  });
+
   describe("isolation", () => {
     it("two shops sell the same pack at their own prices, and each counter sees only its own", async () => {
       const a = await shopWithKiosk("iso-a");

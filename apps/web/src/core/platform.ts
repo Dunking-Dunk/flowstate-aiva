@@ -7,7 +7,7 @@ import { createLlmFromEnv, type LlmEnv, type LlmNlu } from "@/modules/llm";
 import { SimulatedNotify } from "@/modules/notify/simulated";
 import { DemoPayment } from "@/modules/payment/demo";
 import { postgresCatalog } from "@/modules/postgres/catalog";
-import { mirrorEvent, mirrorOrder, mirrorTurn } from "@/modules/postgres/mirror";
+import { mirrorEvent, mirrorCallCancelled, mirrorOrder, mirrorTurn } from "@/modules/postgres/mirror";
 import { dbEnabled } from "@/modules/postgres/pool";
 import { PostgresSessionStore } from "@/modules/postgres/sessions";
 import { createRegistry } from "./builtins";
@@ -18,6 +18,8 @@ import { Payments } from "@/modules/payment/payments";
 import { publicBase, saveReceipt } from "@/modules/payment/receipts";
 import { stripeConfig } from "@/modules/payment/stripe";
 import crypto from "node:crypto";
+import { TAP } from "./taps";
+import { QueuedNotify } from "@/modules/notify/queue";
 import { paymentFor, stagesFor, sellingFor } from "./presets";
 import { bus } from "./events";
 import { MemorySessionStore } from "./sessionStore";
@@ -149,7 +151,7 @@ export function runTurn(input: TurnInput, resolved?: Identity): Promise<TurnResu
       ports: {
         catalog: await catalogFor(pack, shop.shopId),
         payment: payments,
-        notify: real ? new ReceiptNotify(whatsappConfig(), emailConfig()) : notify,
+        notify: real ? new QueuedNotify(new ReceiptNotify(whatsappConfig(), emailConfig()), shop) : notify,
         sessions,
         receipts: {
           phone: channel.whatsapp,
@@ -193,6 +195,7 @@ export function runTurn(input: TurnInput, resolved?: Identity): Promise<TurnResu
     }
     if (identity.preview) return result; // an admin trying a counter out: no conversation, no figures, no order in the shop's books
     recordTurn(input, result, config, pack, shop);
+    if (input.tap?.kind === "button" && (input.tap.value === TAP.staffCancel || input.tap.value === TAP.restart)) mirrorCallCancelled(result.sessionId);
     if (config.saveConversations) {
       const line = turnRecord(input, result, pack, Date.now(), shop);
       if (line) {

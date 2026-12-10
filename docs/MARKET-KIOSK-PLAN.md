@@ -490,8 +490,12 @@ Sizes are for one person who knows the code. They are estimates, not promises.
 - **Receipts:** a code that opens the receipt on the phone (needs `PUBLIC_URL`), WhatsApp (needs an approved Meta template) and email through Resend.
   Each is on only when its values are set; see `.env.example`. SMS and printing beyond the browser's are not built.
 - Not tried against the real Stripe, Meta or Resend: no keys here.
-- Not built: sending queued with retries (a send is tried once and the customer is told if it failed), a separate phone-sized staff screen, per-shop accounts
-  (one set of keys serves the whole install, so every shop is paid into the same Stripe account).
+- **Staff screen** (`/staff`, for a phone): calls for help ("I'm coming", "Done"), cash to confirm, orders to hand over, and receipts that did not get through.
+  A new **counter staff** login (added on the Team page) gets that screen and nothing else.
+- **Retries:** a receipt is tried while the customer is there; a refusal is said at once, and a busy or unreachable service is tried again after 10 s, 1, 5 and
+  15 minutes. The number or address stays in memory only, so a restart loses what is waiting. A WhatsApp message whose answer was lost may arrive twice.
+- Not built: per-shop accounts (one set of keys serves the whole install, so every shop is paid into the same Stripe account), token numbers, and a sound or
+  notification on the staff phone (the screen looks again every few seconds while it is open).
 
 ### What I recommend before 12 December
 
