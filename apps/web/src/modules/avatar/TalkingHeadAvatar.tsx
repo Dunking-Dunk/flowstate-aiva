@@ -28,8 +28,6 @@ type Props = {
 const BASE = "/talkinghead";
 /** Framing of the waist-up view, tuned by eye. */
 const VIEW = { cameraDistance: -1.4, cameraX: 0, cameraY: -0.38 };
-/** Framing of the whole figure: feet just above the bottom edge, a little air over her head. */
-const FULL_VIEW = { cameraDistance: -1.1, cameraX: 0, cameraY: 0.07 };
 /**
  * The faces, best first: the first one whose file is there is shown. `avaturn.glb` is licensed for non-commercial use only, so it is not in
  * the repository: a computer that has the file shows it, every other one shows the free `mpfb.glb` (see public/avatars/NOTICE.md).
@@ -76,7 +74,22 @@ type Head = {
   mtAvatar?: Record<string, { realtime?: number | null; needsUpdate?: boolean }>;
   scene?: { environmentIntensity?: number };
   armature?: { traverse(fn: (o: { name: string; material?: { color?: { setScalar(v: number): void } } }) => void): void };
+  /** TalkingHead's estimate: the model's eye level plus 0.2 m. */
+  avatarHeight?: number;
+  camera?: { fov: number };
 };
+
+/**
+ * Framing of the whole figure, from the model's own height: feet just above the bottom edge, and room over her
+ * hair (which stands well above that estimate, and was cut flat when the margin was thinner).
+ */
+function fullView(head: Head) {
+  const bottom = -0.07;
+  const span = (head.avatarHeight ?? 1.7) + 0.14 - bottom; // metres from the bottom edge to the top one
+  const half = Math.tan(((head.camera?.fov ?? 10) * Math.PI) / 360);
+  // 12 is the distance TalkingHead adds itself for its "full" view
+  return { cameraDistance: span / (2 * half) - 12, cameraX: 0, cameraY: (-2 * bottom) / span };
+}
 
 export function TalkingHeadAvatar({ expression, activity, audio = null, synthetic = false, onUnavailable, label = "Assistant", full = false }: Props) {
   const host = useRef<HTMLDivElement>(null);
@@ -155,7 +168,7 @@ export function TalkingHeadAvatar({ expression, activity, audio = null, syntheti
         if (lids) Object.assign(lids, { realtime: 0, needsUpdate: true });
         headRef.current = head;
         if (process.env.NODE_ENV !== "production") (window as unknown as { __aivaHead?: Head }).__aivaHead = head; // for tuning the framing in development
-        head.setView(full ? "full" : "mid", full ? FULL_VIEW : VIEW); // the constructor's camera options are applied before the layout is known
+        head.setView(full ? "full" : "mid", full ? fullView(head) : VIEW); // the constructor's camera options are applied before the layout is known
         unsubscribe = avatarCues.subscribe((cue) => {
           try {
             if ("gesture" in cue) {
@@ -166,7 +179,7 @@ export function TalkingHeadAvatar({ expression, activity, audio = null, syntheti
             const { x, y } = cue.look;
             const box = el.getBoundingClientRect();
             // Offsets from her own face, not from the middle of the page: she stands to one side of it.
-            head?.lookAt(box.left + box.width / 2 + x * window.innerWidth, box.top + box.height * 0.25 + y * window.innerHeight * 0.5, 2500);
+            head?.lookAt(box.left + box.width / 2 + x * window.innerWidth, box.top + box.height * (full ? 0.12 : 0.25) + y * window.innerHeight * 0.5, 2500);
           } catch {
             /* a gesture is never worth a crash */
           }

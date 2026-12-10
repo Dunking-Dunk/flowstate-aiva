@@ -885,7 +885,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
       {panel}
       {/* The screen is zoomed to a fixed design size (useFitToScreen), so the compact spacing follows landscape, not the window's height. */}
       <div ref={setFrame} style={fit} className="kiosk relative overflow-hidden bg-slate-100 text-foreground print:hidden">
-        <Backdrop />
+        <Backdrop pack={pack} />
         <div className="absolute inset-x-0 top-0 z-20">{header}</div>
         <div
           // On a standing screen the card takes only the height this step needs, and she gets the rest.
