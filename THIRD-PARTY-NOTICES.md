@@ -12,6 +12,7 @@ projects' own pages. **Not legal advice.** Read the real terms before a paid dep
 | `mpfb.glb` avatar (made with MPFB, via TalkingHead) | `apps/web/public/avatars/` (see `NOTICE.md` there) | CC0 | yes |
 | `avaturn.glb` demo face (Avaturn, via TalkingHead); **not in the repository** | only on a computer where someone put the file | non-commercial | **no**: remove the file, or agree terms with Avaturn |
 | MediaPipe Face Landmarker model (Google), `face_landmarker.task` | `apps/web/public/vision/`; its WebAssembly is copied from `@mediapipe/tasks-vision` into `apps/web/public/vendor/mediapipe` | library Apache-2.0; the model file's own licence has not been checked | check the model card before selling |
+| OpenCV Zoo SFace face recognition model, `face_recognition_sface.onnx` | `apps/web/public/vision/`; run by ONNX Runtime Web (MIT), copied from `onnxruntime-web` into `apps/web/public/vendor/ort` | Apache-2.0 | from github.com/opencv/opencv_zoo, `models/face_recognition_sface`; keep the licence with it |
 | Chennai Metro station and fare data | `packs/vertical/chennai-metro/`, built by `scripts/build_chennai_metro.py` | fares and hours: official CMRL documents; station order and interchanges: Wikipedia (CC BY-SA 4.0); names and places: curated by us (see the `_about` note in `dataset.json`) | credit Wikipedia where its data is shown, and confirm CMRL's terms on reuse of fares and timetable before a paid deployment |
 
 ## Downloaded when the agent image is built (not in the repository)

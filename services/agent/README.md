@@ -72,6 +72,9 @@ With the camera on, the kiosk sends `aiva.presence` (who is in view, who faces t
 with each spoken sentence: act on it, ask the orderer to confirm it, ask to repeat, or ignore it. The decision is in `speaker.py` (plain Python, with the rules of
 `docs/EXTENSION-PLAN.md` section 2); the voice part is `voiceprint.py` (sherpa-onnx and a 25 MB speaker model). Every sentence is reported to the kiosk on `aiva.heard`.
 
+- The id of each person is their face label (`A`, `B`, `C`) once the kiosk has looked at the face (`apps/web/src/modules/vision/faces.ts`), and the camera's
+  own number (`p1`) before that. The label stays with the face when someone turns away, steps out or changes places, so the voiceprint kept under it does too. Face
+  signatures never leave the browser.
 - No setup per customer. The first person who speaks while facing the screen is the orderer, and their voice becomes their voiceprint, kept in memory for the visit only.
 - She asks to repeat once. If the next sentence is unclear too she does not ask again: the store answers, and its own "did you mean" choices appear on the screen.
 - A companion's words are taken as an addition, except at the confirm and pay steps, where she asks the orderer.

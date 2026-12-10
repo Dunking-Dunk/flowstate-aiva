@@ -95,11 +95,15 @@ export interface SeenFace extends Face {
   height: number;
   /** Gap between the lips as a share of the face's height. */
   mouth: number;
+  /** The eyes, nose tip and mouth corners (shares of the picture), left to right as the picture shows them: for the face signature. */
+  marks?: { x: number; y: number }[];
 }
 
 /** The middle of the upper and of the lower lip, inner edge. */
 const LIP_TOP = 13;
 const LIP_BOTTOM = 14;
+/** Each eye is the middle of its two corners; then the nose tip and the corners of the mouth. */
+const MARKS = [[33, 133], [362, 263], [4], [61], [291]];
 
 /**
  * A face from its mesh points (x and y as shares of the picture). "Facing" is judged from where the nose sits between the eyes
@@ -131,5 +135,8 @@ export function faceFromLandmarks(points: Point[]): SeenFace {
   const bottom = points[LIP_BOTTOM];
   const faceHeight = brow && chin ? Math.abs(chin.y - brow.y) : 0;
   const mouth = top && bottom && faceHeight > 0 ? Math.abs(bottom.y - top.y) / faceHeight : 0;
-  return { width: Math.max(0, maxX - minX), facing, x: minX, y: minY, height: Math.max(0, maxY - minY), mouth };
+  const marks = MARKS.every((m) => m.every((i) => points[i]))
+    ? MARKS.map((m) => ({ x: m.reduce((s, i) => s + points[i].x, 0) / m.length, y: m.reduce((s, i) => s + points[i].y, 0) / m.length }))
+    : undefined;
+  return { width: Math.max(0, maxX - minX), facing, x: minX, y: minY, height: Math.max(0, maxY - minY), mouth, marks };
 }
