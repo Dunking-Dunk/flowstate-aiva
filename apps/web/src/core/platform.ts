@@ -10,10 +10,14 @@ import { postgresCatalog } from "@/modules/postgres/catalog";
 import { mirrorEvent, mirrorCallCancelled, mirrorOrder, mirrorTurn } from "@/modules/postgres/mirror";
 import { dbEnabled } from "@/modules/postgres/pool";
 import { PostgresSessionStore } from "@/modules/postgres/sessions";
+import { PostgresSeats } from "@/modules/postgres/seats";
+import { MemorySeats } from "@/modules/seats/memory";
+import { sharedMap } from "./shared";
+import { offeredPacks } from "./verticals";
 import { createRegistry } from "./builtins";
 import { loadConfig, type AppConfig } from "./config";
 import { integrations } from "./integrations";
-import { ReceiptNotify, emailConfig, whatsappConfig } from "@/modules/notify/providers";
+import { ReceiptNotify, emailConfig, smsConfig, whatsappConfig } from "@/modules/notify/providers";
 import { Payments } from "@/modules/payment/payments";
 import { publicBase, saveReceipt } from "@/modules/payment/receipts";
 import { stripeConfig } from "@/modules/payment/stripe";
@@ -126,7 +130,9 @@ export function runTurn(input: TurnInput, resolved?: Identity): Promise<TurnResu
     const known = await sessions.get(input.sessionId);
     const running = known && known.state !== "END" ? known : null;
     if (running && shopKey(running) !== shopKey(identity)) throw new ShopMismatch();
-    const pack = (known && shopKey(known) === shopKey(identity) ? known.pack : undefined) ?? config.activePack;
+    // A counter that does two things starts the visit with what the customer picked, if the counter offers it.
+    const asked = input.pack && offeredPacks(config).includes(input.pack) ? input.pack : undefined;
+    const pack = running?.pack ?? asked ?? (known && shopKey(known) === shopKey(identity) ? known.pack : undefined) ?? config.activePack;
     const shop = { shopId: identity.shopId, kioskId: identity.kioskId };
     input = { ...input, shopId: shop.shopId, kioskId: shop.kioskId };
     const selling = sellingFor(config, pack); // the counter's preset and switches
@@ -136,10 +142,10 @@ export function runTurn(input: TurnInput, resolved?: Identity): Promise<TurnResu
     const chosen = paymentFor(config, pack);
     const method = chosen === "none" ? "none" : preview ? "demo" : chosen === "counter" ? "counter" : online.online === "demo" ? "demo" : "stripe";
     const stages = stagesFor(config, pack);
-    const channel = { qr: stages.receipt?.qr !== false, whatsapp: stages.receipt?.whatsapp !== false, email: stages.receipt?.email !== false };
+    const channel = { qr: stages.receipt?.qr !== false, whatsapp: stages.receipt?.whatsapp !== false, email: stages.receipt?.email !== false, sms: stages.receipt?.sms !== false };
     const base = publicBase();
     const payments = new Payments(method, payment, preview ? null : stripeConfig(), `${base ?? "http://localhost:3000"}/pay/done`);
-    const real = !preview && (online.whatsapp || online.email);
+    const real = !preview && (online.whatsapp || online.email || online.sms);
     const engine = createEngine({
       severalProducts: selling.severalProducts === false ? false : undefined, // it can only switch off: the pack says whether it can at all
       upsell: selling.upsell,
@@ -151,16 +157,19 @@ export function runTurn(input: TurnInput, resolved?: Identity): Promise<TurnResu
       ports: {
         catalog: await catalogFor(pack, shop.shopId),
         payment: payments,
-        notify: real ? new QueuedNotify(new ReceiptNotify(whatsappConfig(), emailConfig()), shop) : notify,
+        notify: real ? new QueuedNotify(new ReceiptNotify(whatsappConfig(), emailConfig(), fetch, smsConfig()), shop) : notify,
         sessions,
+        // A preview picks seats of its own, so an admin trying a counter out takes none from a customer.
+        seats: preview ? new MemorySeats(shopKey(shop), Date.now, sharedMap("previewSeats")) : dbEnabled() ? new PostgresSeats(shopKey(shop)) : new MemorySeats(shopKey(shop)),
         receipts: {
-          phone: channel.whatsapp,
-          channels: () => ({ whatsapp: !preview && channel.whatsapp && online.whatsapp, email: !preview && channel.email && online.email }),
+          phone: channel.whatsapp || (channel.sms && online.sms),
+          autoPrint: !preview && stages.receipt?.print === true,
+          channels: () => ({ whatsapp: !preview && channel.whatsapp && online.whatsapp, email: !preview && channel.email && online.email, sms: !preview && channel.sms && online.sms }),
           save: async (receipt) => (preview || !base || !channel.qr ? undefined : saveReceipt({ ...receipt, shopId: shop.shopId, shopName: identity.shop?.name, createdAt: Date.now() }, base)),
         },
       },
-      // An order staff must find again, or Stripe must name, gets a number that does not come round again soon.
-      ...(method === "demo" ? {} : { newOrderId: () => `AIVA-${crypto.randomInt(100_000, 1_000_000)}` }),
+      // An order staff must find again, or Stripe must name, or one that holds seats, gets a number that does not come round again soon.
+      ...(method === "demo" && !dbEnabled() ? {} : { newOrderId: () => `AIVA-${crypto.randomInt(100_000, 1_000_000)}` }),
       defaultPack: pack,
       timezone: identity.shop?.timezone, // the hours an item is served are the shop's own
       confidenceThreshold: config.thresholds.sttConfidence,

@@ -9,6 +9,7 @@ import type {
   FlowState,
   Option,
   Session,
+  SeatView,
   SlotValue,
   TurnInput,
   TurnResult,
@@ -31,6 +32,7 @@ import { comboIds, modifierDelta, modifierWords, sellingPoints, servedAt } from 
 import { loadPack } from "./pack";
 import { hasReply, inr, limitSentences, renderReply, replyLang } from "./replies";
 import { chipsFor, displayValue, plainValue } from "./view";
+import { bestSeats, clock12, hallOf, rowWish, seatsInText, showInText, showKey, showTimes, upcomingShows, validSeat, type RowWish } from "./seats";
 
 /**
  * The brain (PLAN 5.4, task 1.4): one function per turn. It understands what the customer said
@@ -133,6 +135,8 @@ interface Brain {
   receiptUrl?: string;
   receiptFailed?: boolean;
   staff?: boolean;
+  /** The screening being booked and the seats picked for it. */
+  seats?: { item: string; time: string; date: string; tomorrow: boolean; picked: string[] };
   lastReply?: string;
   reprompt?: boolean;
   /** An open yes/no question about a value the engine was not sure of. */
@@ -164,7 +168,11 @@ interface Ingest {
   confirmed?: boolean;
 }
 
-const PRE_PAY: FlowState[] = ["DISCOVER", "BROWSE", "COMPARE", "UPSELL", "CONFIRM"];
+const PRE_PAY: FlowState[] = ["DISCOVER", "BROWSE", "COMPARE", "SEATS", "UPSELL", "CONFIRM"];
+/** How long picked seats stay the customer's: while they decide, and once ordered (longer to walk to the counter than to scan a code). */
+const SEAT_HOLD_MS = 5 * 60_000;
+const SEAT_PAY_MS = 15 * 60_000;
+const SEAT_COUNTER_MS = 30 * 60_000;
 const NUMERIC = new Set(["count", "number", "money"]);
 
 /** Chrome sometimes reports 0, or nothing, for a good result: treat anything outside (0, 1] as "not reported". */
@@ -270,8 +278,33 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
     const channels = ports.receipts?.channels() ?? { whatsapp: false, email: false };
     const noPhone = ports.receipts?.phone === false;
     const free = b.pay?.method === "none";
-    if (!channels.whatsapp && !channels.email && !b.unpaid && !b.receiptUrl && !b.receiptFailed && !noPhone && !free) return {};
-    return { receipt: { ...channels, ...(noPhone ? { noPhone: true } : {}), ...(free ? { free: true } : {}), ...(b.unpaid ? { unpaid: true } : {}), ...(b.receiptUrl ? { url: b.receiptUrl } : {}), ...(b.receiptFailed ? { failed: true } : {}) } };
+    const autoPrint = ports.receipts?.autoPrint === true;
+    if (!channels.whatsapp && !channels.email && !channels.sms && !autoPrint && !b.unpaid && !b.receiptUrl && !b.receiptFailed && !noPhone && !free) return {};
+    return { receipt: { ...channels, ...(autoPrint ? { autoPrint: true } : {}), ...(noPhone ? { noPhone: true } : {}), ...(free ? { free: true } : {}), ...(b.unpaid ? { unpaid: true } : {}), ...(b.receiptUrl ? { url: b.receiptUrl } : {}), ...(b.receiptFailed ? { failed: true } : {}) } };
+  };
+
+  // --- seats of a show (cinema) ------------------------------------------------------------------
+  let seatMap: SeatView | undefined;
+  const hallFor = (item: CatalogItem) => (ports.seats ? hallOf(item.attrs) : null);
+  const showWords = (show: { time: string; tomorrow: boolean }) => `${clock12(show.time)}${show.tomorrow && hasReply(replies, "tomorrow_word") ? ` ${say("tomorrow_word")}` : ""}`;
+  /** On the order and the ticket: the time with its date, which still reads right after midnight. */
+  const ticketTime = (show: { time: string; date: string }) => `${clock12(show.time)}, ${new Date(`${show.date}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" })}`;
+  const holdSeats = async (picked: string[]) => !!b.seats && ports.seats!.hold(input.sessionId, showKey(b.seats.item, b.seats), picked, now() + SEAT_HOLD_MS);
+  const buildSeatMap = async (): Promise<SeatView | undefined> => {
+    const item = b.seats ? await catalog.get(b.seats.item) : null;
+    const hall = item ? hallFor(item) : null;
+    if (s.state !== "SEATS" || !b.seats || !item || !hall) return undefined;
+    const quantity = flow.catalog.quantityFrom ? specs.slots[flow.catalog.quantityFrom] : undefined;
+    return {
+      title: item.label,
+      ...(typeof item.attrs.hall === "string" && item.attrs.hall ? { hall: item.attrs.hall } : {}),
+      shows: upcomingShows(item.attrs, new Date(now()), timezone).map((x) => ({ time: x.time, label: clock12(x.time), tomorrow: x.tomorrow, selected: x.time === b.seats!.time })),
+      ...hall,
+      taken: await ports.seats!.taken(showKey(item.id, b.seats), input.sessionId),
+      mine: b.seats.picked,
+      need: qtyOf(s.slots),
+      max: quantity?.type === "count" ? quantity.max : 10,
+    };
   };
 
   const view = (extra: Partial<ViewModel> = {}): ViewModel => ({
@@ -288,6 +321,7 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
     options: b.options?.length && !b.asked ? b.options : undefined,
     ask: b.options?.length && b.asked ? b.options : undefined,
     compare: s.state === "COMPARE" ? b.compare : undefined,
+    ...(s.state === "SEATS" && seatMap ? { seats: seatMap } : {}),
     banner: b.staff ? "staff_requested" : b.reprompt ? "reprompt" : s.state === "PAY" && (b.pay?.method ?? "demo") === "demo" ? "demo_payment" : undefined,
     paymentQr: s.state === "PAY" ? b.qr : undefined,
     ...(s.state === "PAY" && b.pay && b.pay.method !== "demo" ? { pay: { method: b.pay.method, ...(b.pay.test ? { test: true } : {}), ...(b.pay.fallback ? { fallback: true } : {}) } } : {}),
@@ -311,6 +345,14 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
       const list = slot ? askChoices(slot) : [];
       if (slot && list.length) { b.optionsFor = slot; b.options = list; b.asked = true; }
     }
+    if (b.seats && ports.seats) {
+      // Seats belong to the visit only while it is about them. A step back gives them up; going on keeps them held.
+      if (!(["SEATS", "UPSELL", "CONFIRM", "PAY", "BILL"] as FlowState[]).includes(s.state)) {
+        await ports.seats.release(input.sessionId);
+        b.seats = undefined;
+      } else if ((s.state === "UPSELL" || s.state === "CONFIRM") && !input.system && b.seats.picked.length) await holdSeats(b.seats.picked);
+    }
+    seatMap = s.state === "SEATS" ? await buildSeatMap() : undefined;
     if (!input.system) s.lastActivity = now();
     s.meta = { ...s.meta, brain: b };
     await ports.sessions.set(s);
@@ -321,8 +363,15 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
   const close = async (reason: "completed" | "timeout" | "restart" | "staff", reply: string, greet = false) => {
     if (startedIn === "PAY" && b.pay?.ref && b.orderId) {
       // Nobody is left to pay it. One paid in the last seconds is still recorded as paid.
-      if ((await ports.payment.status?.(b.pay.ref)) === "paid") events.push({ type: "payment.success", orderId: b.orderId });
-      else await ports.payment.cancel?.(b.pay.ref);
+      if ((await ports.payment.status?.(b.pay.ref)) === "paid") {
+        events.push({ type: "payment.success", orderId: b.orderId });
+        if (b.seats) await ports.seats?.sell(b.orderId);
+      } else await ports.payment.cancel?.(b.pay.ref);
+    }
+    if (b.seats && ports.seats) {
+      // Seats of an order nobody will pay go back; one to be paid at the counter keeps them until its time runs out.
+      if (startedIn === "PAY" && b.orderId && b.pay?.method !== "counter" && !events.some((e) => e.type === "payment.success")) await ports.seats.unbook(b.orderId);
+      await ports.seats.release(input.sessionId);
     }
     events.push({ type: "session.closed", reason });
     await ports.sessions.delete(input.sessionId);
@@ -348,10 +397,12 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
         badges.push(say(bd.reply));
       }
     }
+    const screened = hallOf(item.attrs);
+    const times: Record<string, string> = screened ? { times: showTimes(item.attrs).map(clock12).join(" · ") } : {};
     return {
       id: item.id, title: item.label,
-      subtitle: say("card_sub", { ...item.attrs, unit: inr(item.price), n, price: inr(item.price * n) }),
-      price: item.price * n, badges,
+      subtitle: say("card_sub", { ...item.attrs, ...times, unit: inr(item.price), n, price: inr(item.price * n) }),
+      price: screened ? item.price : item.price * n, badges,
       ...picture(item.attrs),
     };
   };
@@ -391,7 +442,11 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
       if (item) {
         const how = modifierWords(item.attrs, l.mods ?? chosen(), (slot, option) => plainValue(specs.slots[slot], option, lang)); // "Latte (large, oat)"
         const qty = several ? (l.qty ?? 1) : l.perUnit ? qtyOf(s.slots) : 1;
-        lines.push({ id: item.id, label: how.length ? `${item.label} (${how.join(", ")})` : item.label, unitPrice: item.price, qty, ...(several ? { key: lineKey(l) } : {}), ...picture(item.attrs) });
+        const show = b.seats?.item === l.id ? b.seats : undefined;
+        const label = show
+          ? `${item.label}, ${ticketTime(show)}${show.picked.length ? ` (${show.picked.join(" ")})` : ""}`
+          : how.length ? `${item.label} (${how.join(", ")})` : item.label;
+        lines.push({ id: item.id, label, unitPrice: item.price, qty, ...(show?.picked.length ? { seats: [...show.picked] } : {}), ...(several ? { key: lineKey(l) } : {}), ...picture(item.attrs) });
       }
     }
     s.cart = lines;
@@ -680,6 +735,10 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
     // The quantity, or a detail that only changes the price (size, milk), changed after choosing: keep the choice and re-price the cart.
     const reprice = new Set([...(qtySlot ? [qtySlot] : []), ...flow.catalog.modifiers]);
     const onlyQty = reprice.size > 0 && r.accepted.length > 0 && r.accepted.every((x) => reprice.has(x.slot));
+    if (onlyQty && b.seats && (s.state === "SEATS" || s.state === "UPSELL" || s.state === "CONFIRM")) {
+      const item = await catalog.get(b.seats.item);
+      if (item) return openSeats(item);
+    }
     if (onlyQty && (s.state === "UPSELL" || s.state === "CONFIRM")) {
       if (several) {
         // "Make it two", "large": about the product added last, not the whole order.
@@ -736,6 +795,13 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
       return afterSlots({ accepted: [update], held: null, rest: [], matched: true, confirmed: true });
     }
     if (unpriced([item])) return needDestination();
+    if (hallFor(item)) {
+      fillDefaults();
+      b.lines = [{ id: item.id, perUnit: true }];
+      b.offer = undefined; b.offerCard = undefined;
+      if (b.seats?.item !== item.id) b.seats = undefined;
+      return openSeats(item);
+    }
     if (several) {
       fillDefaults();
       const mods = Object.fromEntries(flow.catalog.modifiers.flatMap((m) => (s.slots[m] ? [[m, s.slots[m].value as string | number]] : [])));
@@ -753,6 +819,11 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
       await rebuildCart();
       go("CHOSEN");
     }
+    return offerThenConfirm(item);
+  };
+
+  /** The add-on, if this counter and visit have one to offer; otherwise straight to the confirmation. */
+  const offerThenConfirm = async (item: CatalogItem): Promise<TurnResult> => {
     const spent = stages.offers > 0 && (b.offers ?? 0) >= stages.offers;
     const found = !selling.upsell || spent || (!several && s.upsellShown) ? undefined : offerFor(item.id);
     const offer = found && !(several && ((b.offered ?? []).includes(found.item) || b.lines.some((l) => l.id === found.item))) ? found : undefined;
@@ -771,6 +842,38 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
     return finish(confirmText());
   };
 
+  /** Pick the best free seats for the party and hold them. False when the show cannot take them. */
+  const pickSeats = async (hall: { rows: number; cols: number }, wish?: RowWish): Promise<boolean> => {
+    const show = b.seats!;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const taken = new Set(await ports.seats!.taken(showKey(show.item, show), input.sessionId));
+      const best = bestSeats(hall, taken, qtyOf(s.slots), wish);
+      if (!best.length) break;
+      if (await holdSeats(best)) { show.picked = best; return true; }
+    }
+    await ports.seats!.release(input.sessionId);
+    show.picked = [];
+    return false;
+  };
+
+  /** The seat map of a screening, with seats already picked: one tap or "yes" takes them. */
+  const openSeats = async (item: CatalogItem, wish?: RowWish, time?: string, reply = "seats"): Promise<TurnResult> => {
+    const shows = upcomingShows(item.attrs, new Date(now()), timezone);
+    const show = shows.find((x) => x.time === (time ?? b.seats?.time)) ?? shows[0];
+    b.seats = { item: item.id, ...show, picked: [] };
+    s.state = "SEATS";
+    const got = await pickSeats(hallFor(item)!, wish);
+    await rebuildCart();
+    return finish(say(got ? reply : "seats_full", { seats: b.seats.picked.join(", "), time: showWords(show), item: item.label }));
+  };
+
+  /** After one seat was tapped or named: say what is left to do. */
+  const seatsChanged = async (): Promise<TurnResult> => {
+    await rebuildCart();
+    const left = qtyOf(s.slots) - b.seats!.picked.length;
+    return finish(left > 0 ? say("seats_pick", { n: left }) : say("seats_ready", { seats: b.seats!.picked.join(", ") }));
+  };
+
   /** The line of the order whose name was said ("remove the coke"), or the only line there is. */
   const lineByName = (): CartLine | undefined => {
     const named = cardByName(s.cart.map((l) => ({ id: l.key ?? l.id, title: l.label })));
@@ -785,6 +888,10 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
     }
     return null;
   };
+
+  /** At a counter that shows everything: any product named, not only the ones on screen. */
+  const namedProduct = async (): Promise<Card | undefined> =>
+    cardByName((await catalog.search({ filters: { pack: pack.id, kind: flow.catalog.kind }, limit: 500 })).map((it) => ({ id: it.id, title: it.label })));
 
   /** "single": a word that only one card's title has. Brand words shared by several cards pick nothing. */
   const cardByName = (cards: Card[]): Card | undefined => {
@@ -874,6 +981,11 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
 
   const tap = input.tap;
   const button = tap?.kind === "button" ? tap.value : "";
+  /** The visit begins; a counter that shows its products at once does so now. */
+  const start = async () => {
+    go("START");
+    if (flow.catalog.showAtStart && !missingRequired(slotSpecs, s.slots).length && go("SLOTS_FULL")) b.cards = await searchCards(s.slots);
+  };
   const intents = u?.intents.intents ?? [];
 
   // Live partial transcript: preview the results, change nothing.
@@ -908,6 +1020,7 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
     return close("timeout", say("greet"), true);
   }
 
+  if (s.state === "SEATS") seatMap = await buildSeatMap(); // kept on screen while the customer is still speaking
   const pendingOptionsFor = b.optionsFor;
   const shownOptions = b.options;
   b.options = undefined;
@@ -951,6 +1064,21 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
         ? say(`ask_${missing[0]}`)
         : (b.lastReply?.trim().split(/(?<=[.!?।])\s+/).pop() ?? say("greet"));
     return finish(again); // finish puts "not open yet" in front
+  }
+
+  // A barcode: from a scanner (which types like a keyboard) or typed. Only at a counter whose catalogue has barcodes.
+  const code = button.startsWith("scan:") ? button.slice(5) : input.source === "typed" && /^\d{8,14}$/.test(input.text?.trim() ?? "") ? input.text!.trim() : "";
+  if (code && !input.partial && (["IDLE", ...PRE_PAY] as FlowState[]).includes(s.state)) {
+    const all = await catalog.search({ filters: { pack: pack.id, kind: flow.catalog.kind }, limit: 500 });
+    if (all.some((i) => i.attrs.barcode !== undefined)) {
+      if (s.state === "IDLE") await start();
+      const item = all.find((i) => String(i.attrs.barcode) === code);
+      if (!item) return finish(say("scan_unknown"), false);
+      b.pending = undefined;
+      b.queue = [];
+      s.state = "BROWSE";
+      return chooseCard(item.id, 1);
+    }
   }
 
   // The voice assistant shows the customer what they asked for. Each action is something a tap or a question could also do, run against the
@@ -1098,6 +1226,7 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
   }
 
   // The customer taps a detail chip to change it (before paying).
+  if (tap?.kind === "chip" && s.state === "SEATS") return finish(say("seats_help"));
   if (tap?.kind === "chip" && PRE_PAY.includes(s.state)) {
     delete s.slots[tap.value];
     dropOrder(); b.cards = [];
@@ -1154,7 +1283,7 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
       ? (["hear", "help", "thanks", "greet"] as const).find((k) => intents.includes(k))
       : undefined;
   if (talk) {
-    if (s.state === "IDLE") go("START");
+    if (s.state === "IDLE") await start();
     const missing = missingRequired(slotSpecs, s.slots);
     const lastSentence = (text?: string) => text?.trim().split(/(?<=[.!?।])\s+/).pop();
     if (s.state === "DISCOVER" && missing[0]) b.expecting = missing[0];
@@ -1178,7 +1307,7 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
 
   // --- one step of the flow, by state ----------------------------------------------------------
   if (s.state === "IDLE") {
-    go("START");
+    await start();
     if (!u && !tap) return finish(say("greet"));
     if (!u && button === TAP.start) return finish(say("greet"));
     u = u ?? undefined;
@@ -1197,11 +1326,19 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
         }
         const pick = ordinal();
         if (pick !== null && b.cards[pick]) return chooseCard(b.cards[pick].id);
-        if (u.updates.length) return afterSlots(ingest(pendingOptionsFor), pendingOptionsFor);
+        if (u.updates.length) {
+          // "Two tickets for Chola Moon": at a counter that shows everything, the name is the choice and the rest are its details.
+          const picked = flow.catalog.showAtStart ? cardByName(b.cards) : undefined;
+          if (picked) {
+            apply(ingest(pendingOptionsFor).accepted);
+            return chooseCard(picked.id);
+          }
+          return afterSlots(ingest(pendingOptionsFor), pendingOptionsFor);
+        }
         if (intents.includes("ask_price") && b.cards[0]) {
           return finish(say("price", { item: b.cards[0].title, price: inr(b.cards[0].price ?? 0) }));
         }
-        const named = cardByName(b.cards);
+        const named = cardByName(b.cards) ?? (flow.catalog.showAtStart ? await namedProduct() : undefined);
         if (named) return chooseCard(named.id);
       }
       return miss(missingRequired(slotSpecs, s.slots));
@@ -1219,6 +1356,67 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
       if (pick !== null && list[pick]) return chooseCard(list[pick].id);
       if (u?.updates.length) return afterSlots(ingest(pendingOptionsFor), pendingOptionsFor);
       return miss(missingRequired(slotSpecs, s.slots));
+    }
+
+    case "SEATS": {
+      const item = b.seats ? await catalog.get(b.seats.item) : null;
+      const hall = item ? hallFor(item) : null;
+      if (!b.seats || !item || !hall) {
+        s.state = "BROWSE";
+        return browseReply();
+      }
+      const seats = b.seats;
+      const need = qtyOf(s.slots);
+      const quantity = flow.catalog.quantityFrom;
+      const leave = () => {
+        s.state = "BROWSE";
+        s.cart = []; b.lines = [];
+        events.push({ type: "cart.updated", total: 0, lines: 0 });
+        return browseReply();
+      };
+      if (button.startsWith("seat:")) {
+        const seat = button.slice(5);
+        if (!validSeat(seat, hall)) return finish(say("seats_help"));
+        const picked = seats.picked.includes(seat) ? seats.picked.filter((x) => x !== seat) : [...seats.picked, seat].slice(-need);
+        if (!(await holdSeats(picked))) return finish(say("seat_taken", { seats: seat }));
+        seats.picked = picked;
+        return seatsChanged();
+      }
+      if (button.startsWith("show:")) return openSeats(item, undefined, button.slice(5));
+      if (button.startsWith("tickets:") && quantity) {
+        const n = Number(button.slice(8));
+        const spec = specs.slots[quantity];
+        if (spec?.type !== "count" || !Number.isInteger(n) || n < spec.min || n > spec.max) return finish(say("seats_help"));
+        s.slots[quantity] = { value: n, confidence: 1, source: "tap", confirmed: true };
+        return openSeats(item);
+      }
+      if (button === TAP.back) return leave();
+      if (u && input.text) {
+        const time = showInText(input.text, showTimes(item.attrs));
+        if (time && time !== seats.time) return openSeats(item, rowWish(input.text), time);
+        const named = seatsInText(input.text, hall);
+        if (named.length) {
+          const picked = [...named, ...seats.picked.filter((x) => !named.includes(x))].slice(0, need);
+          if (!(await holdSeats(picked))) return finish(say("seat_taken", { seats: named.join(", ") }));
+          seats.picked = picked;
+          return seatsChanged();
+        }
+        const wish = rowWish(input.text);
+        if (wish) return openSeats(item, wish);
+        const count = u.updates.find((x) => x.slot === quantity);
+        if (count && Number(count.value) !== need) {
+          apply([count], true);
+          return openSeats(item);
+        }
+      }
+      if (button === TAP.seatsDone || button === TAP.yes || u?.intents.clearAffirm === true) {
+        if (seats.picked.length !== need) return finish(say("seats_pick", { n: need - seats.picked.length }));
+        if (!(await holdSeats(seats.picked))) return openSeats(item, undefined, undefined, "seats_gone");
+        s.state = "UPSELL";
+        return offerThenConfirm(item);
+      }
+      if (u?.intents.clearDeny) return leave();
+      return finish(say("seats_help"));
     }
 
     case "UPSELL": {
@@ -1244,6 +1442,11 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
       const yes = button === TAP.yes || u?.intents.clearAffirm === true;
       const no = button === TAP.no || u?.intents.clearDeny === true;
       if (yes) {
+        // The seats must still be the customer's at the moment of ordering.
+        if (b.seats && ports.seats && (b.seats.picked.length !== qtyOf(s.slots) || !(await holdSeats(b.seats.picked)))) {
+          const item = await catalog.get(b.seats.item);
+          if (item) return openSeats(item, undefined, undefined, "seats_gone");
+        }
         for (const [name, def] of Object.entries(flow.slots)) if (def.critical && s.slots[name]) s.slots[name].confirmed = true;
         go("AFFIRM");
         b.orderId = (opts.newOrderId ?? (() => `AIVA-${String(Math.floor(Math.random() * 9000) + 1000)}`))();
@@ -1254,6 +1457,10 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
         b.receiptUrl = undefined;
         b.receiptFailed = undefined;
         events.push({ type: "order.created", orderId: b.orderId, total: total() });
+        if (b.seats && ports.seats) {
+          await ports.seats.book(input.sessionId, b.orderId, now() + (b.pay.method === "counter" ? SEAT_COUNTER_MS : SEAT_PAY_MS));
+          if (b.pay.method === "none") await ports.seats.sell(b.orderId);
+        }
         if (b.pay.method === "none") {
           // Nothing to pay: straight to the receipt, the order recorded.
           go("PAID");
@@ -1277,6 +1484,13 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
         events.push({ type: "cart.updated", total: 0, lines: 0 });
         return browseReply();
       }
+      // A billing counter keeps taking items while the bill is on screen.
+      const next = u && several && flow.catalog.showAtStart ? await namedProduct() : undefined;
+      if (next) {
+        apply(ingest(pendingOptionsFor).accepted);
+        s.state = "BROWSE";
+        return chooseCard(next.id);
+      }
       if (u?.updates.length) return afterSlots(ingest(pendingOptionsFor), pendingOptionsFor);
       return finish(say("need_yes")); // only a clear yes continues
     }
@@ -1291,8 +1505,9 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
         if (ports.receipts?.phone === false) return finish(say("bill_none", { order: b.orderId! }));
         return finish(say(unpaid ? "bill_unpaid" : "bill"));
       };
-      const paid = () => {
+      const paid = async () => {
         events.push({ type: "payment.success", orderId: b.orderId! });
+        if (b.seats) await ports.seats?.sell(b.orderId!);
         return toReceipt(false);
       };
       // Only the demo has a button that says it was paid. A real payment is what the provider says, nothing the screen or a voice can claim.
@@ -1316,6 +1531,7 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
           if ((await ports.payment.status?.(b.pay.ref)) === "paid") return paid(); // paid a moment ago: never lose that
           await ports.payment.cancel?.(b.pay.ref);
         }
+        if (b.seats && b.orderId) await ports.seats?.unbook(b.orderId);
         go("BACK");
         return finish(confirmText());
       }
@@ -1331,7 +1547,7 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
         const details = several ? [] : Object.entries(slotVars(s.slots)).filter(([k]) => k !== "n").map(([, v]) => String(v));
         return [`AIVA receipt ${b.orderId}`, ...lines, ...(details.length ? [details.join(" | ")] : []), `Total: Rs ${inr(total())}`, b.pay?.method === "none" ? "Nothing to pay." : b.unpaid ? "Please pay at the counter." : "Show this message at the gate.", ...(b.receiptUrl ? [b.receiptUrl] : [])].join("\n");
       };
-      const send = async (channel: "whatsapp" | "email", to: string, done: () => string) => {
+      const send = async (channel: "whatsapp" | "email" | "sms", to: string, done: () => string) => {
         b.pendingPhone = undefined;
         let simulated: boolean, queued: boolean | undefined;
         try {
@@ -1346,7 +1562,11 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
         s.meta = { ...s.meta, brain: b };
         return close("completed", queued ? say("bill_queued") : done()); // not through yet: it is tried again, and nothing is claimed
       };
-      const sendTo = (phone: string) => send("whatsapp", phone, () => say("bill_sent", { last2: phone.slice(-2) }));
+      // A phone number gets it by WhatsApp, or by SMS where that is what is set up.
+      const sendTo = (phone: string) => {
+        const channels = ports.receipts?.channels();
+        return send(!channels?.whatsapp && channels?.sms ? "sms" : "whatsapp", phone, () => say("bill_sent", { last2: phone.slice(-2) }));
+      };
       const email = tap?.kind === "button" ? emailFromTap(tap.value) : null;
       if (email !== null) {
         if (!ports.receipts?.channels().email || !b.orderId || !/^[^\s@,;<>]{1,64}@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/.test(email)) return finish(say("bill"));

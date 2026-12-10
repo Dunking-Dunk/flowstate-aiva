@@ -13,7 +13,7 @@ const withRoles = (roles: unknown) => parseConfig({ ...JSON.parse(JSON.stringify
 describe("pack manifests (add-on assistants)", () => {
   it("every pack declares what kind of assistant it is", () => {
     const all = readManifests();
-    expect(all.map((m) => m.id).sort()).toEqual(["cafe", "chennai-metro", "cinema-snacks", "home-appliances", "ticketing", "tv-retail"]);
+    expect(all.map((m) => m.id).sort()).toEqual(["billing", "cafe", "chennai-metro", "cinema-snacks", "cinema-tickets", "home-appliances", "ticketing", "tv-retail"]);
     expect(readManifest("tv-retail").role).toBe("sales");
     expect(readManifest("tv-retail").tools).toEqual(["screen", "advise", "explain"]);
     expect(readManifest("chennai-metro").tools).toEqual(["screen", "guide", "nearest"]);

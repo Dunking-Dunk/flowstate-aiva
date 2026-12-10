@@ -1,0 +1,148 @@
+{
+  "pack": "billing",
+  "demo": true,
+  "note": "A demo shop's shelf. Every name, price and barcode is invented. A barcode is 8 to 14 digits in the attribute barcode.",
+  "currency": "INR",
+  "items": [
+    {
+      "id": "rice-1kg",
+      "label": "Ponni rice 1 kg",
+      "price": 78,
+      "attrs": {
+        "kind": "item",
+        "category": "staples",
+        "barcode": "8900000000012"
+      }
+    },
+    {
+      "id": "atta-1kg",
+      "label": "Wheat atta 1 kg",
+      "price": 62,
+      "attrs": {
+        "kind": "item",
+        "category": "staples",
+        "barcode": "8900000000029"
+      }
+    },
+    {
+      "id": "sugar-1kg",
+      "label": "Sugar 1 kg",
+      "price": 48,
+      "attrs": {
+        "kind": "item",
+        "category": "staples",
+        "barcode": "8900000000036"
+      }
+    },
+    {
+      "id": "salt-1kg",
+      "label": "Crystal salt 1 kg",
+      "price": 24,
+      "attrs": {
+        "kind": "item",
+        "category": "staples",
+        "barcode": "8900000000043"
+      }
+    },
+    {
+      "id": "milk-500ml",
+      "label": "Toned milk 500 ml",
+      "price": 28,
+      "attrs": {
+        "kind": "item",
+        "category": "dairy",
+        "barcode": "8900000000050"
+      }
+    },
+    {
+      "id": "curd-400g",
+      "label": "Curd 400 g",
+      "price": 38,
+      "attrs": {
+        "kind": "item",
+        "category": "dairy",
+        "barcode": "8900000000067"
+      }
+    },
+    {
+      "id": "butter-100g",
+      "label": "Table butter 100 g",
+      "price": 62,
+      "attrs": {
+        "kind": "item",
+        "category": "dairy",
+        "barcode": "8900000000074"
+      }
+    },
+    {
+      "id": "bread",
+      "label": "Sandwich bread",
+      "price": 45,
+      "attrs": {
+        "kind": "item",
+        "category": "bakery",
+        "barcode": "8900000000081"
+      }
+    },
+    {
+      "id": "biscuits",
+      "label": "Marie biscuits",
+      "price": 30,
+      "attrs": {
+        "kind": "item",
+        "category": "bakery",
+        "barcode": "8900000000098"
+      }
+    },
+    {
+      "id": "tea-250g",
+      "label": "Tea powder 250 g",
+      "price": 140,
+      "attrs": {
+        "kind": "item",
+        "category": "drinks",
+        "barcode": "8900000000104"
+      }
+    },
+    {
+      "id": "coffee-100g",
+      "label": "Filter coffee 100 g",
+      "price": 95,
+      "attrs": {
+        "kind": "item",
+        "category": "drinks",
+        "barcode": "8900000000111"
+      }
+    },
+    {
+      "id": "soap",
+      "label": "Bath soap",
+      "price": 36,
+      "attrs": {
+        "kind": "item",
+        "category": "household",
+        "barcode": "8900000000128"
+      }
+    },
+    {
+      "id": "detergent-1kg",
+      "label": "Detergent 1 kg",
+      "price": 120,
+      "attrs": {
+        "kind": "item",
+        "category": "household",
+        "barcode": "8900000000135"
+      }
+    },
+    {
+      "id": "sunflower-oil-1l",
+      "label": "Sunflower oil 1 L",
+      "price": 155,
+      "attrs": {
+        "kind": "item",
+        "category": "staples",
+        "barcode": "8900000000142"
+      }
+    }
+  ]
+}

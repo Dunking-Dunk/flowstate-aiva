@@ -1,3 +1,4 @@
+import { keepPreset } from "./presetUpdates";
 import { z } from "zod";
 import { loadConfig, deepMerge, ConfigError } from "./config";
 import { createRegistry } from "./builtins";
@@ -21,7 +22,7 @@ type Settings = Record<string, unknown>;
 /** The keys that can be handed back to the level above ("Reset"). */
 export const RESETTABLE = [
   "preset", "selling.severalProducts", "selling.upsell", "selling.pictures", "payment", "tone", "note", "kioskStation", "roles", "stages.needs", "stages.cards",
-  "stages.compare", "stages.offers", "stages.receipt.qr", "stages.receipt.whatsapp", "stages.receipt.email", "notes.finding", "notes.offering",
+  "stages.compare", "stages.offers", "stages.receipt.qr", "stages.receipt.whatsapp", "stages.receipt.email", "stages.receipt.sms", "stages.receipt.print", "alsoSells", "notes.finding", "notes.offering",
 ];
 
 async function load(target: Target): Promise<{ pool: NonNullable<ReturnType<typeof getPool>>; shop: ShopRow; kiosk?: KioskRow }> {
@@ -62,6 +63,7 @@ function without(settings: Settings, path: string): Settings {
 /** Records what is live now as a version; the first time, what was live before it too, so the very first change can also be undone. */
 export async function recordVersion(pool: NonNullable<ReturnType<typeof getPool>>, target: Target, before: Settings, after: Settings, by?: string): Promise<void> {
   const kioskId = target.kioskId ?? null;
+  await keepPreset(pool, target.shopId, after);
   if (stable(before) === stable(after)) return;
   if ((await listVersions(pool, target.shopId, kioskId, 1)).length === 0) await addVersion(pool, target.shopId, kioskId, before, "before the first change");
   await addVersion(pool, target.shopId, kioskId, after, by ?? "admin");

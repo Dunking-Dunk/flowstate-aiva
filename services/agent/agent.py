@@ -75,7 +75,7 @@ def may_be_side_talk(text: str, view: dict) -> bool:
     """May the model leave this spoken sentence unanswered? Never when the store is waiting for an answer: a customer ignored is worse than a neighbour answered."""
     if not SILENCE_ON or len(text.split()) < MIN_SIDE_TALK_WORDS:
         return False
-    if view.get("state") in ("CONFIRM", "UPSELL", "PAY") or any(o.get("id") in ("yes", "no") for o in view.get("options") or []):
+    if view.get("state") in ("SEATS", "CONFIRM", "UPSELL", "PAY") or any(o.get("id") in ("yes", "no") for o in view.get("options") or []):
         return False
     return not shopper.is_yes_or_no(text)
 
@@ -306,6 +306,8 @@ class BrainAgent(Agent):
         state = view.get("state")
         if state in ("PAY", "BILL", "END"):
             return None
+        if state == "SEATS" and not shopper.is_asking(text):
+            return None  # a show time, seat numbers, a row, how many: the rules read them, and only they may hold a seat
         # Several products: "a coke too" or "show me fridges" while a yes or no is awaited changes the order, with every tool. A plain yes or no stays with the rules.
         adding_more = state in ("CONFIRM", "UPSELL") and role.kind == "sales" and tools.several and shopper.changes_the_order(text, tools.shop)
         if state == "UPSELL" and len(text.split()) < 4 and not shopper.is_asking(text) and not adding_more:
@@ -318,7 +320,7 @@ class BrainAgent(Agent):
             if shopper.is_yes_or_no(text) and not shopper.is_asking(text):
                 return None
             open_question = False
-        waiting = state == "CONFIRM" or open_question
+        waiting = state in ("SEATS", "CONFIRM") or open_question  # on the seat map a question is answered and the seats stay as they are
         # "Okay, I will take the Zest one" while an extra is on offer is about the product, not a yes to the extra.
         about_product = state == "UPSELL" and role.kind == "sales" and any(str(i["attrs"].get("brand") or "").lower() in text.lower() for i in tools.shop.items.values() if i["attrs"].get("brand"))
         if waiting and not (adding_more or about_product or shopper.is_asking(text) or shopper.is_adding(text)):

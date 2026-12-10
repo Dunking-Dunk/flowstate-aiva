@@ -17,6 +17,7 @@ const TurnInputSchema = z.object({
   sessionId: z.string().min(1).max(100),
   lang: LangSchema,
   source: z.enum(["voice", "typed", "tap"]),
+  pack: z.string().max(60).optional(),
   // The kiosk shows nothing on an error, so a long message is shortened, not refused.
   text: z.string().max(5000).transform((s) => s.slice(0, 500)).optional(),
   sttConfidence: z.number().optional(),

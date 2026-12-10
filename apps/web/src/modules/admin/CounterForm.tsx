@@ -42,11 +42,13 @@ function nest(values: Values, pack: string): Record<string, unknown> {
 }
 
 export default function CounterForm({
-  id, pack, presets, canHoldSeveral, standardManner, standard, saved, sources, stations, services, draft,
+  id, pack, presets, others, canHoldSeveral, standardManner, standard, saved, sources, stations, services, draft,
 }: {
   id: string;
   pack: string;
   presets: PresetView[];
+  /** The other catalogue types this counter could also offer. */
+  others: { id: string; name: string }[];
   canHoldSeveral: boolean;
   standardManner: string;
   /** What the catalogue type does with no preset. */
@@ -197,6 +199,16 @@ export default function CounterForm({
       )}
 
       <fieldset className={card}>
+        <legend className={legend}>A second service</legend>
+        {pick(
+          "alsoSells",
+          "Also offer at this counter",
+          [["none", "Nothing else"], ...others.map((o): [string, string] => [o.id, o.name])],
+          "The welcome screen then asks which one the customer wants. The live voice keeps this counter's own manner.",
+        )}
+      </fieldset>
+
+      <fieldset className={card}>
         <legend className={legend}>Money and receipts</legend>
         {pick(
           "payment",
@@ -207,6 +219,8 @@ export default function CounterForm({
         {check("stages.receipt.qr", "Receipt on the customer's phone", services.publicAddress ? "A code on the screen opens it." : "Needs PUBLIC_URL on the server; not offered until then.")}
         {check("stages.receipt.whatsapp", "Receipt by WhatsApp", services.whatsapp ? "Sent for real." : "Pretend: no WhatsApp keys on the server.")}
         {check("stages.receipt.email", "Receipt by email", services.email ? "Offered." : "No email keys on the server; not offered until then.")}
+        {check("stages.receipt.sms", "Receipt by SMS", services.sms ? (services.whatsapp ? "Used when WhatsApp is switched off here." : "Sent for real.") : "No SMS keys on the server; not offered until then.")}
+        {check("stages.receipt.print", "Print the receipt by itself", "Opens the print window when the receipt appears. With a receipt printer set as the browser's printer, and the browser started with kiosk printing, it prints without asking.")}
       </fieldset>
 
       <Notice note={note} />

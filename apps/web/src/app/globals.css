@@ -28,3 +28,8 @@ body {
     animation: none;
   }
 }
+
+/* A printed receipt fits a receipt roll as well as a sheet. */
+@page {
+  margin: 4mm;
+}

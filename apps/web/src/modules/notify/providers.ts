@@ -3,7 +3,8 @@ import type { Fetcher } from "@/modules/payment/stripe";
 
 /**
  * Real receipts, each only when its keys are set. WhatsApp goes through Meta's Cloud API with an approved message template (a business cannot send free text
- * to someone who has not written first). Email goes through Resend. The number or address is used for the one message and kept nowhere.
+ * to someone who has not written first). SMS goes through MSG91 with a template registered on DLT, as India requires. Email goes through Resend. The number or
+ * address is used for the one message and kept nowhere.
  */
 type Env = Record<string, string | undefined>;
 
@@ -24,6 +25,17 @@ export function whatsappConfig(env: Env = process.env): WhatsAppConfig | null {
   const phoneNumberId = env.WHATSAPP_PHONE_NUMBER_ID?.trim();
   const template = env.WHATSAPP_TEMPLATE?.trim();
   return token && phoneNumberId && template && /^\d+$/.test(phoneNumberId) ? { token, phoneNumberId, template, language: env.WHATSAPP_TEMPLATE_LANG?.trim() || "en" } : null;
+}
+
+export interface SmsConfig {
+  authKey: string;
+  templateId: string;
+}
+
+export function smsConfig(env: Env = process.env): SmsConfig | null {
+  const authKey = env.MSG91_AUTH_KEY?.trim();
+  const templateId = env.MSG91_TEMPLATE_ID?.trim();
+  return authKey && templateId ? { authKey, templateId } : null;
 }
 
 export function emailConfig(env: Env = process.env): EmailConfig | null {
@@ -49,10 +61,11 @@ export class ReceiptNotify implements NotificationModule {
     private readonly whatsapp: WhatsAppConfig | null = null,
     private readonly email: EmailConfig | null = null,
     private readonly fetcher: Fetcher = fetch,
+    private readonly sms: SmsConfig | null = null,
   ) {}
 
   /** The template's three places: {{1}} the order number, {{2}} the total, {{3}} what was bought. */
-  async send(channel: "whatsapp" | "email", to: string, payload: { orderId: string; total: number; message?: string; messageId?: string }): Promise<{ simulated: boolean }> {
+  async send(channel: "whatsapp" | "email" | "sms", to: string, payload: { orderId: string; total: number; message?: string; messageId?: string }): Promise<{ simulated: boolean }> {
     const message = payload.message ?? `Order ${payload.orderId}: Rs ${payload.total}`;
     if (channel === "whatsapp") {
       const w = this.whatsapp;
@@ -64,6 +77,22 @@ export class ReceiptNotify implements NotificationModule {
         type: "template",
         template: { name: w.template, language: { code: w.language }, components: [{ type: "body", parameters: [text(payload.orderId), text(`Rs ${payload.total.toLocaleString("en-IN")}`), text(message)] }] },
       }, "WhatsApp");
+      return { simulated: false };
+    }
+    if (channel === "sms") {
+      const m = this.sms;
+      if (!m) return { simulated: true };
+      // The template's three places: VAR1 the order number, VAR2 the total, VAR3 the receipt's address (empty when there is none).
+      const res = await this.fetcher("https://control.msg91.com/api/v5/flow", {
+        method: "POST",
+        headers: { authkey: m.authKey, "Content-Type": "application/json", accept: "application/json" },
+        body: JSON.stringify({ template_id: m.templateId, recipients: [{ mobiles: `91${to}`, VAR1: payload.orderId, VAR2: String(payload.total), VAR3: /https?:\/\/\S+/.exec(message)?.[0] ?? "" }] }),
+        signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
+      });
+      if (!res.ok) throw Object.assign(new Error(`SMS ${res.status}`), { status: res.status });
+      // A refusal can come with a 200: only "success" counts, and another try would be refused the same way.
+      const answer = (await res.json().catch(() => null)) as { type?: string } | null;
+      if (answer?.type !== "success") throw Object.assign(new Error("SMS refused"), { status: 400 });
       return { simulated: false };
     }
     const e = this.email;

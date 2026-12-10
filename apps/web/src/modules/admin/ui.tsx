@@ -19,6 +19,8 @@ export const PACKS = [
   { id: "cafe", label: "Cafe", does: "Coffee, tea, cold drinks and snacks, with size and milk" },
   { id: "cinema-snacks", label: "Cinema snacks", does: "Popcorn, drinks and combos at a cinema counter" },
   { id: "home-appliances", label: "Home appliances", does: "TVs, mixers, fridges, washing machines and ACs in a showroom" },
+  { id: "cinema-tickets", label: "Cinema tickets", does: "Films, show times and seats on a map, with a snack combo" },
+  { id: "billing", label: "Billing counter", does: "Scan, say or tap items into a running bill" },
 ] as const;
 export const packName = (id: string) => PACKS.find((p) => p.id === id)?.label ?? id;
 

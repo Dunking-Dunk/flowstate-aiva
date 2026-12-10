@@ -7,6 +7,8 @@
  *   menu_from, menu_to     "HH:MM", the hours it is served (breakfast from 07:00 to 11:30). Overnight windows (22:00 to 02:00) work.
  *   menu_days              "mon-fri", "sat,sun" or "daily" (the default): the days it is served.
  *   stock                  false: sold out right now. A manager flips this as the day goes.
+ *   barcode                8 to 14 digits: a billing counter adds the item when it is scanned.
+ *   shows, seat_rows, seat_cols   a film: "10:30,18:30" and the size of its hall. Seats are then picked on a map (engine/seats.ts).
  *   includes               "id,id": a combo made of these items. A combo is sold at its own price, and is not offered while any item in it is not.
  *
  * Pure functions, no I/O. The time is passed in with the shop's time zone, never read from the machine's.
@@ -127,6 +129,15 @@ export function ruleProblems(id: string, attrs: Attrs, known: (id: string) => At
   }
   if (has("points") && typeof attrs.points === "string" && sellingPoints(attrs).length > 5) out.push(`"${id}": give at most five selling points (separated by |)`);
   if (has("picture") && !(typeof attrs.picture === "string" && PICTURE.test(attrs.picture))) out.push(`"${id}": picture must be one uploaded here (or empty)`);
+  if (has("barcode") && !/^\d{8,14}$/.test(String(attrs.barcode))) out.push(`"${id}": barcode must be 8 to 14 digits`);
+  if (has("shows") || has("seat_rows") || has("seat_cols")) {
+    const times = String(attrs.shows ?? "").split(",").map((t) => t.trim());
+    if (!times.every((t) => minutes(t) !== null)) out.push(`"${id}": shows must be times like 10:30,18:30`);
+    for (const [k, max] of [["seat_rows", 12], ["seat_cols", 20]] as const) {
+      const n = Number(attrs[k]);
+      if (!Number.isInteger(n) || n < 1 || n > max) out.push(`"${id}": ${k} must be a whole number from 1 to ${max}`);
+    }
+  }
   if (has("includes")) {
     const parts = comboIds(attrs);
     if (parts.length < 2) out.push(`"${id}": a combo includes at least two items (includes: "latte,brownie")`);

@@ -1,0 +1,69 @@
+{
+  "id": "billing",
+  "initial": "IDLE",
+  "maxQuestions": 2,
+  "slots": {
+    "quantity": {
+      "default": "1"
+    }
+  },
+  "catalog": {
+    "severalProducts": true,
+    "kind": "item",
+    "filters": {},
+    "maxCards": 8,
+    "quantityFrom": "quantity",
+    "showAtStart": true
+  },
+  "states": {
+    "IDLE": {
+      "on": {
+        "START": "DISCOVER"
+      }
+    },
+    "DISCOVER": {
+      "on": {
+        "SLOTS_FULL": "BROWSE"
+      }
+    },
+    "BROWSE": {
+      "on": {
+        "CHOSEN": "UPSELL",
+        "NEED_SLOTS": "DISCOVER"
+      }
+    },
+    "UPSELL": {
+      "on": {
+        "DECIDED": "CONFIRM",
+        "NEED_SLOTS": "DISCOVER",
+        "REBROWSE": "BROWSE"
+      }
+    },
+    "CONFIRM": {
+      "on": {
+        "AFFIRM": "PAY",
+        "DENY": "BROWSE",
+        "NEED_SLOTS": "DISCOVER",
+        "REBROWSE": "BROWSE"
+      }
+    },
+    "PAY": {
+      "on": {
+        "PAID": "BILL",
+        "BACK": "CONFIRM"
+      }
+    },
+    "BILL": {
+      "on": {
+        "DONE": "END"
+      }
+    },
+    "END": {
+      "type": "final"
+    }
+  },
+  "global": {
+    "RESTART": "IDLE",
+    "TIMEOUT_30S": "END"
+  }
+}

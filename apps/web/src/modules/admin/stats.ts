@@ -12,6 +12,7 @@ const STEP_OF_STATE: Record<FlowState, number> = {
   DISCOVER: 0,
   BROWSE: 1,
   COMPARE: 1,
+  SEATS: 2,
   UPSELL: 2,
   CONFIRM: 3,
   PAY: 4,

@@ -33,7 +33,13 @@ export function insertEvent(db: Db, event: Record<string, unknown>, opts?: { onl
 export function insertAudit(db: Db, source: "config" | "pack", what: string, pack: string | null | undefined, detail: unknown, ts?: number, opts?: { onlyNew?: boolean; shop?: string; actor?: string }): Promise<void>;
 export function listAudit(db: Db, shop: string, limit?: number): Promise<{ ts: Date; source: string; what: string; pack: string | null; detail: unknown; actor: string | null }[]>;
 export function insertSettings(db: Db, what: string, keys: string[], override: unknown, ts?: number, opts?: { onlyNew?: boolean; shop?: string; by?: string }): Promise<void>;
-export function recordOrder(db: Db, order: { orderId: string; sessionId: string; pack: string; total: number; ts?: number; shopId?: string; kioskId?: string; payMethod?: string; lines?: { label: string; qty: number; unitPrice: number }[] }): Promise<void>;
+export function recordOrder(db: Db, order: { orderId: string; sessionId: string; pack: string; total: number; ts?: number; shopId?: string; kioskId?: string; payMethod?: string; seats?: number; lines?: { label: string; qty: number; unitPrice: number }[] }): Promise<void>;
+export function takenSeats(db: Queryable, shop: string | undefined, show: string, sessionId: string, now?: number): Promise<string[]>;
+export function holdSeats(db: Db, shop: string | undefined, sessionId: string, show: string, seats: string[], until: number, now?: number): Promise<boolean>;
+export function bookSeats(db: Queryable, shop: string | undefined, sessionId: string, orderId: string, until: number): Promise<void>;
+export function sellSeats(db: Queryable, orderId: string, shop?: string): Promise<void>;
+export function unbookSeats(db: Queryable, shop: string | undefined, orderId: string): Promise<void>;
+export function releaseSeats(db: Queryable, shop: string | undefined, sessionId: string): Promise<void>;
 export function markCounterPaid(db: Db, shop: string | undefined, orderId: string, who: string, ts?: number): Promise<boolean>;
 export function markPaid(db: Db, orderId: string, ts?: number): Promise<void>;
 export function recordHandoff(db: Db, handoff: { sessionId: string; pack: string; lang: string; ts?: number; shopId?: string; kioskId?: string }, opts?: { onlyNew?: boolean }): Promise<void>;
@@ -47,6 +53,8 @@ export interface ShopRow {
   timezone: string;
   currency: string;
   settings: Record<string, unknown>;
+  /** The preset versions this shop chose (core/presets.ts), by preset id. */
+  presets?: Record<string, unknown>;
   /** Changes not published yet. */
   draft?: Record<string, unknown> | null;
   templateVersion: number;
@@ -57,6 +65,9 @@ export interface ShopRow {
 export function createShop(db: Db, shop: { id: string; name: string; vertical: string; languages?: string[]; timezone?: string; currency?: string }): Promise<ShopRow>;
 export function getShop(db: Db, id: string): Promise<ShopRow | null>;
 export function listShops(db: Db): Promise<ShopRow[]>;
+export function setShopPresets(db: Db, id: string, presets: Record<string, unknown>): Promise<void>;
+export interface CounterRow { kioskId: string | null; name: string | null; chats: number; orders: number; paid: number; taken: number; owed: number; calls: number }
+export function counterReport(db: Db, shop: string | undefined, sinceMs: number): Promise<{ counters: CounterRow[]; items: { label: string; qty: number; taken: number }[] }>;
 export function setShopStatus(db: Db, id: string, status: "active" | "suspended"): Promise<void>;
 export type { CatalogItem };
 

@@ -1,0 +1,32 @@
+{
+  "pack": "cinema-tickets",
+  "slots": {
+    "tickets": {
+      "type": "count",
+      "min": 1,
+      "max": 8,
+      "options": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "chip": {
+        "label": {
+          "en": "Tickets",
+          "hi": "टिकट",
+          "hinglish": "Tickets",
+          "ta": "டிக்கெட்",
+          "thanglish": "Tickets"
+        },
+        "format": {
+          "en": "× {value}",
+          "hi": "× {value}",
+          "hinglish": "× {value}",
+          "ta": "× {value}",
+          "thanglish": "× {value}"
+        }
+      }
+    }
+  }
+}

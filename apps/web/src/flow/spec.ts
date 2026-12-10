@@ -12,7 +12,7 @@ import type { FlowState } from "@/core/types";
  * Staff handoff is not a state: it is a flag on the session (the screen stays where it is), so it
  * is not in `global`. RESTART and TIMEOUT_30S are global transitions.
  */
-const STATES: readonly FlowState[] = ["IDLE", "DISCOVER", "BROWSE", "COMPARE", "UPSELL", "CONFIRM", "PAY", "BILL", "END"];
+const STATES: readonly FlowState[] = ["IDLE", "DISCOVER", "BROWSE", "COMPARE", "SEATS", "UPSELL", "CONFIRM", "PAY", "BILL", "END"];
 
 const StateSchema = z.object({
   on: z.record(z.string(), z.string()).default({}),
@@ -42,6 +42,8 @@ export const FlowSpecSchema = z
       severalProducts: z.boolean().default(false),
       /** Most choices shown on screen (the cheapest, or the best match for the need). TVs show the three best; a counter can show all its fares. */
       maxCards: z.number().int().min(1).max(8).default(3),
+      /** Show the products as soon as the customer starts, without asking anything first (films, a billing counter). */
+      showAtStart: z.boolean().default(false),
       /** The slot that sets the quantity of each cart line (passengers for tickets). */
       quantityFrom: z.string().optional(),
       /** Slots that only change an item's price (size, milk): changing one after choosing keeps the choice and re-prices the cart, instead of starting the search again. */

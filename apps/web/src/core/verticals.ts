@@ -32,6 +32,10 @@ export function listVerticals(packsDir: string = PACKS_DIR): string[] {
 
 export const isVertical = (v: unknown, packsDir?: string): v is string => typeof v === "string" && VERTICAL_ID.test(v) && listVerticals(packsDir).includes(v);
 
+/** What a counter does: its own catalogue type first, then the second one it was given, if any. */
+export const offeredPacks = (config: { activePack: string; alsoSells?: string }): string[] =>
+  config.alsoSells && config.alsoSells !== config.activePack && isVertical(config.alsoSells) ? [config.activePack, config.alsoSells] : [config.activePack];
+
 /** A schema for "one of the verticals that exist", with the available ones in the message. */
 export const VerticalSchema = z.string().superRefine((v, ctx) => {
   if (!isVertical(v)) ctx.addIssue({ code: "custom", message: `"${v}" is not a vertical here (available: ${listVerticals().join(", ") || "none"})` });

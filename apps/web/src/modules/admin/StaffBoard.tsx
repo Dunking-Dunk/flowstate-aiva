@@ -100,7 +100,7 @@ export default function StaffBoard({ shopName, who }: { shopName: string; who: s
         <section className={card}>
           <p className="text-sm font-semibold uppercase tracking-wider text-[#5B6270]">Receipts that did not get through</p>
           <ul className="mt-1 text-base">
-            {board.failed.map((m) => <li key={m.id}>{m.orderId} · {m.channel === "whatsapp" ? `WhatsApp, number ending ${m.last2}` : "email"} · {time(m.at)}</li>)}
+            {board.failed.map((m) => <li key={m.id}>{m.orderId} · {m.channel === "email" ? "email" : `${m.channel === "sms" ? "SMS" : "WhatsApp"}, number ending ${m.last2}`} · {time(m.at)}</li>)}
           </ul>
         </section>
       )}

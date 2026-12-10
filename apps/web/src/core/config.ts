@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 import { hasLiveKeys } from "./modes";
-import { NotesSchema, PaymentSchema, SellingSchema, StagesSchema } from "./presets";
+import { NotesSchema, PaymentSchema, SellingSchema, StagesSchema, PresetSchema } from "./presets";
 import { VerticalSchema } from "./verticals";
 import { DATA_DIR, TENANT_CONFIG } from "./paths";
 
@@ -38,6 +38,10 @@ export const ConfigSchema = z.strictObject({
     .default({ hearing: "sarvam", voice: "sarvam" }),
   /** How this counter sells (packs/presets) and the switches changed from it; set on a shop or a counter. */
   preset: z.string().optional(),
+  /** The version of that preset the shop chose; filled in from the shop's record, never written by hand. */
+  presetCopy: PresetSchema.optional(),
+  /** A second thing this counter does: its welcome screen offers both. "none" switches off what the level above set. */
+  alsoSells: z.string().max(60).optional(),
   selling: SellingSchema.optional(),
   payment: PaymentSchema.optional(),
   stages: StagesSchema.optional(),

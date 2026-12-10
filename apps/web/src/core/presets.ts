@@ -32,7 +32,8 @@ export const StagesSchema = z
     /** Add-on offers in one visit; 0 means as many as the catalogue type makes. */
     offers: z.number().int().min(0).max(5),
     /** Where this counter's receipts can go. A channel also needs its keys on the server. */
-    receipt: z.strictObject({ qr: z.boolean(), whatsapp: z.boolean(), email: z.boolean() }).partial(),
+    /** "print": the receipt prints by itself (a thermal printer set as the browser's printer). */
+    receipt: z.strictObject({ qr: z.boolean(), whatsapp: z.boolean(), email: z.boolean(), sms: z.boolean(), print: z.boolean() }).partial(),
   })
   .partial();
 export type Stages = z.infer<typeof StagesSchema>;
@@ -43,8 +44,10 @@ export type Notes = z.infer<typeof NotesSchema>;
 
 export const PaymentSchema = z.enum(["online", "counter", "none"]);
 
-const PresetSchema = z.strictObject({
+export const PresetSchema = z.strictObject({
   id: z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/),
+  /** Raised when the preset is improved: shops that chose an older one are offered the update (core/presetUpdates.ts). */
+  version: z.number().int().min(1).default(1),
   name: z.string().min(1),
   summary: z.string().min(1),
   manner: z.string().min(1).max(400),
@@ -70,17 +73,24 @@ export function listPresets(): Preset[] {
 
 export const presetsFor = (pack: string): Preset[] => listPresets().filter((p) => p.packs.includes(pack));
 
-/** The preset in force for a counter of this catalogue type: none when it says "standard", nothing, or a preset that does not fit it. */
-export const presetOf = (config: { preset?: string }, pack: string): Preset | undefined => presetsFor(pack).find((p) => p.id === config.preset);
+/**
+ * The preset in force for a counter of this catalogue type: none when it says "standard", nothing, or a preset that does not fit it. `presetCopy` is the
+ * version the shop chose; without one it is the shipped file.
+ */
+export const presetOf = (config: { preset?: string; presetCopy?: Preset }, pack: string): Preset | undefined => {
+  const copy = config.presetCopy;
+  return copy && copy.id === config.preset && copy.packs.includes(pack) ? copy : presetsFor(pack).find((p) => p.id === config.preset);
+};
 
 /** What a counter does differently from its catalogue type: the preset's switches, then the counter's own. Only what is set. */
-export const sellingFor = (config: { preset?: string; selling?: Selling }, pack: string): Selling => ({ ...presetOf(config, pack)?.selling, ...config.selling });
+type Chosen = { preset?: string; presetCopy?: Preset };
+export const sellingFor = (config: Chosen & { selling?: Selling }, pack: string): Selling => ({ ...presetOf(config, pack)?.selling, ...config.selling });
 
-export const stagesFor = (config: { preset?: string; stages?: Stages }, pack: string): Stages => {
+export const stagesFor = (config: Chosen & { stages?: Stages }, pack: string): Stages => {
   const own = presetOf(config, pack)?.stages;
   return { ...own, ...config.stages, receipt: { ...own?.receipt, ...config.stages?.receipt } };
 };
-export const notesFor = (config: { preset?: string; notes?: Notes }, pack: string): Notes => ({ ...presetOf(config, pack)?.notes, ...config.notes });
-export const paymentFor = (config: { preset?: string; payment?: z.infer<typeof PaymentSchema> }, pack: string) => config.payment ?? presetOf(config, pack)?.payment ?? "online";
+export const notesFor = (config: Chosen & { notes?: Notes }, pack: string): Notes => ({ ...presetOf(config, pack)?.notes, ...config.notes });
+export const paymentFor = (config: Chosen & { payment?: z.infer<typeof PaymentSchema> }, pack: string) => config.payment ?? presetOf(config, pack)?.payment ?? "online";
 
 export const PresetIdSchema = z.string().max(60).refine((id) => id === STANDARD || listPresets().some((p) => p.id === id), "there is no such preset");

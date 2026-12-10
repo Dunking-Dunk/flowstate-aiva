@@ -19,11 +19,15 @@ export const CatalogFileSchema = z
   })
   .superRefine((file, ctx) => {
     const seen = new Set<string>();
+    const codes = new Set<string>();
     file.items.forEach((item, i) => {
       if (seen.has(item.id)) {
         ctx.addIssue({ code: "custom", message: `duplicate id "${item.id}"`, path: ["items", i, "id"] });
       }
       seen.add(item.id);
+      const code = item.attrs.barcode === undefined ? "" : String(item.attrs.barcode);
+      if (code && codes.has(code)) ctx.addIssue({ code: "custom", message: `"${item.id}": barcode ${code} is already used by another item`, path: ["items", i, "attrs"] });
+      if (code) codes.add(code);
       // The payment step cannot charge 0, so a free item for sale would leave the order stuck.
       if (item.attrs.kind !== "addon" && item.price === 0) {
         ctx.addIssue({ code: "custom", message: `"${item.id}" is for sale and needs a price above 0`, path: ["items", i, "price"] });

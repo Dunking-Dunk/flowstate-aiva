@@ -9,6 +9,7 @@ const STATE_NAME: Record<string, string> = {
   DISCOVER: "Asking",
   BROWSE: "Choosing",
   COMPARE: "Comparing",
+  SEATS: "Choosing seats",
   UPSELL: "Add-on offer",
   CONFIRM: "Confirming",
   PAY: "Paying",
