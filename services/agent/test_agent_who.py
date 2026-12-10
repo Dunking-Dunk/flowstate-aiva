@@ -220,13 +220,40 @@ def test_words_the_model_says_were_not_for_her_get_no_answer_and_change_nothing(
         a, room, brain = make()
         feed(a, [me()])
 
-        async def silent(text, confidence, spoken=False):
+        async def silent(text, confidence, spoken=False, on_wait=None):
             assert spoken
             return agent_mod.NOT_FOR_HER
 
         a.try_chat = silent
         assert await run(a, "did you see the match last night") == []
         assert brain.calls == [] and [m["action"] for m in heard(room)] == ["acted", "ignored"]
+
+    asyncio.run(go())
+
+
+def test_while_the_web_is_asked_she_says_so_first_and_otherwise_does_not():
+    async def go():
+        a, room, brain = make()
+        order = []
+
+        async def slow(text, confidence, spoken=False, on_wait=None):
+            on_wait()
+            await asyncio.sleep(0.05)
+            order.append("answered")
+            return "It cooks by pressure."
+
+        a.try_chat = slow
+        said = []
+        async for chunk in a.llm_node(ctx_with("how does a pressure cooker work"), [], None):
+            order.append("flush" if isinstance(chunk, agent_mod.FlushSentinel) else chunk)
+            said.append(chunk)
+        assert order == [agent_mod.LOOKING_LINE["en"], "flush", "answered", "It cooks by pressure."]
+
+        async def quick(text, confidence, spoken=False, on_wait=None):
+            return "Hello."
+
+        a.try_chat = quick
+        assert await run(a, "hello there to you") == ["Hello."]
 
     asyncio.run(go())
 

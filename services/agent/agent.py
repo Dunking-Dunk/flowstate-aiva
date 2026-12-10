@@ -15,7 +15,7 @@ import time
 import aiohttp
 import numpy as np
 from livekit import rtc
-from livekit.agents import Agent, AgentServer, AgentSession, JobContext, JobProcess, cli, llm
+from livekit.agents import Agent, AgentServer, AgentSession, FlushSentinel, JobContext, JobProcess, cli, llm
 from livekit.agents.voice import room_io
 from livekit.plugins import silero
 
@@ -57,6 +57,16 @@ SAME_SENTENCE_S = 3.0  # sound that resumes within this is the same sentence sti
 NOT_FOR_HER = "\0not for her"  # the model's answer to words said to somebody else: nothing is spoken (never a real reply: it starts with a NUL)
 SILENCE_ON = os.environ.get("AIVA_NOT_FOR_ME", "").strip().lower() not in ("0", "off", "false", "no")
 MIN_SIDE_TALK_WORDS = 4  # "two", "Egmore", "yes please": too little to tell who it was for, and too likely to be the answer to her question
+
+
+# Said while the web is being asked, which takes a few seconds: without it the customer thinks she did not hear.
+LOOKING_LINE = {
+    "en": "Let me check that for you.",
+    "hi": "एक पल, मैं देखकर बताती हूँ।",
+    "hinglish": "Ek second, main check karke batati hoon.",
+    "ta": "ஒரு நிமிடம், பார்த்துச் சொல்கிறேன்.",
+    "thanglish": "Oru nimisham, paathu solren.",
+}
 
 
 def may_be_side_talk(text: str, view: dict) -> bool:
@@ -240,7 +250,7 @@ class BrainAgent(Agent):
     def remember_turn(self, said: str, reply: str) -> None:
         self.history = (self.history + [(said, reply)])[-4:]
 
-    async def lead_screen(self, text: str, confidence: float | None, spoken: bool = False) -> str | None:
+    async def lead_screen(self, text: str, confidence: float | None, spoken: bool = False, on_wait=None) -> str | None:
         """The sales agent: the model decides what the screen shows by calling tools that the engine runs. Rules keep the moments that must stay exact
         (confirming, paying, a yes or no, a short answer to the add-on offer), and anything the model does not turn into a tool call goes the usual way."""
         role = self.role
@@ -285,7 +295,7 @@ class BrainAgent(Agent):
             question = self.store_question or question
         began = time.monotonic()
         silent_ok = spoken and may_be_side_talk(text, view)
-        led = await shopper.run_tools(self.http, self.brain, role, tools, text, self.lang, self.last_result, question, self.history, answer_only, may_stay_silent=silent_ok)
+        led = await shopper.run_tools(self.http, self.brain, role, tools, text, self.lang, self.last_result, question, self.history, answer_only, may_stay_silent=silent_ok, on_wait=on_wait)
         if led is None:
             log.info("timing: the model-led screen passed after %.2f s (no tool, so the rules answer)", time.monotonic() - began)
             return None
@@ -332,13 +342,14 @@ class BrainAgent(Agent):
         self.memory.remember(result["reply"]["text"])
         return result
 
-    async def try_chat(self, text: str, confidence: float | None, spoken: bool = False) -> str | None:
+    async def try_chat(self, text: str, confidence: float | None, spoken: bool = False, on_wait=None) -> str | None:
         """Hybrid only. Rules first: if the brain understands the sentence, return None and let it answer. Otherwise ask
         Gemini whether this is small talk. Its answer is used only if the guard passes, and always ends with the brain's own
-        question, so the conversation (and the order) carries on. Anything else returns None: the brain answers as usual."""
+        question, so the conversation (and the order) carries on. Anything else returns None: the brain answers as usual.
+        `on_wait` is called if the web has to be asked, so something can be said meanwhile."""
         if self.mode == "gemini" and self.role and self.role.has("screen"):
             started = time.monotonic()
-            if said := await self.lead_screen(text, confidence, spoken):
+            if said := await self.lead_screen(text, confidence, spoken, on_wait):
                 return said
             if time.monotonic() - started > (2.5 if model_layer.router() == "openrouter" else SLOW_MODEL_S):
                 # The model is slow or timing out: a second call would keep the customer waiting (and the kiosk, which gives up on the
@@ -383,6 +394,8 @@ class BrainAgent(Agent):
             log.info("sales advice: %s", "own words" if wording else f"catalog sentences ({why})")
             routed = chat.Routed("chat", wording or canonical)
         if routed.kind == "explain" and role and role.web_enabled:
+            if on_wait:
+                on_wait()
             explained, why = await webexplain.explain(self.http, routed.topic, self.lang, role.sources)
             log.info("web explain: %s", "answered from a trusted site" if explained else f"nothing said ({why})")
             if not explained:
@@ -424,7 +437,18 @@ class BrainAgent(Agent):
             yield await self.ask(lines.get(self.lang, lines["en"]))
             return
         started = time.monotonic()
-        said = await self.try_chat(text, confidence, spoken=True)
+        waiting = asyncio.Event()
+        answer = asyncio.ensure_future(self.try_chat(text, confidence, spoken=True, on_wait=waiting.set))
+        asked_web = asyncio.ensure_future(waiting.wait())
+        try:
+            await asyncio.wait({answer, asked_web}, return_when=asyncio.FIRST_COMPLETED)
+            if not answer.done():
+                yield LOOKING_LINE.get(self.lang, LOOKING_LINE["en"])
+                yield FlushSentinel()  # spoken now, not held until the answer's first sentence is there
+            said = await answer
+        finally:
+            asked_web.cancel()
+            answer.cancel()  # the customer spoke over her: the unfinished answer is dropped, as before
         if said == NOT_FOR_HER:
             log.info("turn left unanswered (not meant for her): %s", text[:80])
             if verdict:  # the kiosk was told "acted" before the model read the words: tell it what happened after all
@@ -655,7 +679,8 @@ async def entrypoint(ctx: JobContext) -> None:
         said = None
         started = time.monotonic()
         if fields.get("source") == "typed" and fields.get("text"):
-            said = await agent.try_chat(str(fields["text"]), None)  # typed questions get the same guarded treatment
+            hold = lambda: session.say(LOOKING_LINE.get(agent.lang, LOOKING_LINE["en"])) if agent.spoken() else None  # noqa: E731
+            said = await agent.try_chat(str(fields["text"]), None, on_wait=hold)  # typed questions get the same guarded treatment
         result = None if said else await agent.respond(**fields)
         if not fields.get("partial"):
             log.info("timing: the assistant took %.2f s to answer a %s", time.monotonic() - started, fields.get("source", "typed") + " input")

@@ -20,6 +20,7 @@ import logging
 import os
 import re
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 
 import aiohttp
@@ -310,6 +311,7 @@ class Ctx:
     last_result: dict | None = None  # the engine's latest result in this conversation (for tools that explain without changing state)
     http: aiohttp.ClientSession | None = None  # for a tool that asks the web
     said: str = ""  # the customer's sentence, to check a choice against it
+    on_wait: Callable[[], None] | None = None  # called before a slow step (the web), so the customer can be told
 
 
 def _refused(why: str) -> Outcome:
@@ -427,6 +429,8 @@ class SalesTools:
         question = str(args.get("question", ""))
         if not self.can_look_up or ctx.http is None or chat.has_personal_data(question):
             return _refused("the web cannot be asked")
+        if ctx.on_wait:
+            ctx.on_wait()
         said, why = await webexplain.explain(ctx.http, question, ctx.lang, self.role.sources)
         log.info("web look-up: %s", "answered from a trusted site" if said else f"nothing ({why})")
         if not said:
@@ -662,6 +666,7 @@ async def run_tools(
     history: list[tuple[str, str]],
     answer_only: bool = False,
     may_stay_silent: bool = False,
+    on_wait: Callable[[], None] | None = None,
 ) -> Led | None:
     """One customer sentence. None when no tool was called or anything failed before the screen changed: the usual path then answers.
     `answer_only`: the store is waiting for a yes or no (its question is `question`), so a question may be answered, and an extra added when asked for,
@@ -689,7 +694,7 @@ async def run_tools(
         "screen_now": screen_facts({"view": view, "reply": {"text": ""}}, shop)["screen"],
         "earlier": [{"customer": c[:160], "assistant": a[:400]} for c, a in history[-3:]],
     }
-    ctx = Ctx(brain, view, lang, last_result, http, text)
+    ctx = Ctx(brain, view, lang, last_result, http, text, on_wait)
     contents: list[dict] = [{"role": "user", "parts": [{"text": json.dumps(first, ensure_ascii=False)}]}]
     started = time.monotonic()
     last: Outcome | None = None
