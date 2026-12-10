@@ -3,6 +3,18 @@
   "name": "Snack counter",
   "summary": "For a queue: very short lines, several items, the combo mentioned once.",
   "manner": "Be a quick snack seller with a queue waiting: keep every line short and mention the combo once.",
-  "packs": ["cinema-snacks", "cafe"],
-  "selling": { "severalProducts": true, "upsell": true, "pictures": false }
+  "packs": [
+    "cinema-snacks",
+    "cafe"
+  ],
+  "selling": {
+    "severalProducts": true,
+    "upsell": true,
+    "pictures": false
+  },
+  "stages": {
+    "needs": "skip",
+    "compare": false,
+    "offers": 1
+  }
 }

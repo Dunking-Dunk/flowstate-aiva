@@ -135,9 +135,9 @@ export interface ViewModel {
   banner?: "reprompt" | "reset_soon" | "staff_requested" | "demo_payment";
   paymentQr?: string; // a demo string that cannot take money, or the payment page's address (see `pay`)
   /** How this order is paid, while it is being paid. Missing means the demo. */
-  pay?: { method: "demo" | "stripe" | "counter"; test?: boolean; fallback?: boolean };
+  pay?: { method: "demo" | "stripe" | "counter" | "none"; test?: boolean; fallback?: boolean };
   /** On the receipt screen: which ways of sending it are there, and whether the money is still to be taken. */
-  receipt?: { whatsapp: boolean; email: boolean; unpaid?: boolean; url?: string; failed?: boolean };
+  receipt?: { whatsapp: boolean; email: boolean; unpaid?: boolean; url?: string; failed?: boolean; noPhone?: boolean; free?: boolean };
   /** How to get somewhere by metro, drawn as a card. Added by the voice assistant from the metro data; the engine never makes one. */
   route?: RouteCard;
 }

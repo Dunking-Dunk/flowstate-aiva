@@ -24,7 +24,7 @@ export default async function ReceiptPage({ params }: { params: Promise<{ token:
           ))}
         </ul>
         <p className="flex justify-between border-t border-gray-300 pt-3 text-xl font-bold"><span>Total</span><span>{rupees(receipt.total)}</span></p>
-        <p className={`mt-4 rounded-xl px-4 py-3 text-center font-semibold ${receipt.unpaid ? "bg-amber-100 text-amber-900" : "bg-blue-50 text-blue-900"}`}>{receipt.unpaid ? "To be paid at the counter" : "Paid"}</p>
+        <p className={`mt-4 rounded-xl px-4 py-3 text-center font-semibold ${receipt.unpaid ? "bg-amber-100 text-amber-900" : "bg-blue-50 text-blue-900"}`}>{receipt.free ? "Nothing to pay" : receipt.unpaid ? "To be paid at the counter" : "Paid"}</p>
         <p className="mt-3 text-center text-xs text-gray-500">Not a tax invoice.</p>
       </div>
     </main>

@@ -8,7 +8,7 @@ import { checkoutState, createCheckout, expireCheckout, isTestKey, type Fetcher,
  */
 export class Payments implements PaymentModule {
   constructor(
-    private readonly method: "demo" | "stripe" | "counter",
+    private readonly method: "demo" | "stripe" | "counter" | "none",
     private readonly demo: DemoPayment = new DemoPayment(),
     private readonly stripe: StripeConfig | null = null,
     private readonly returnUrl: string = "",
@@ -16,6 +16,7 @@ export class Payments implements PaymentModule {
   ) {}
 
   async createQr(order: { orderId: string; total: number }): Promise<PaymentStart> {
+    if (this.method === "none") return { method: "none", demo: false, qr: "" };
     if (!Number.isFinite(order.total) || order.total <= 0) throw new Error(`cannot charge ${order.total}`);
     if (this.method === "counter") return { method: "counter", demo: false, qr: "" };
     if (this.method === "stripe" && this.stripe) {

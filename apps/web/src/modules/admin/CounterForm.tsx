@@ -9,7 +9,7 @@ import type { Integrations } from "@/core/integrations";
 /** One counter's choices: the preset, its three switches, the assistant's words, and (metro) the station it stands in. Only what was changed is saved. */
 type Switches = { severalProducts: boolean; upsell: boolean; pictures: boolean };
 type PresetView = { id: string; name: string; summary: string; manner: string; selling: Switches };
-export type CounterSettings = Switches & { preset: string; manner: string; station: string; payment: "online" | "counter" };
+export type CounterSettings = Switches & { preset: string; manner: string; station: string; payment: "online" | "counter" | "none" };
 
 const STANDARD = "standard";
 const ONLINE: Record<Integrations["online"], string> = { demo: "On the screen (demo, no money)", stripe_test: "By phone with Stripe (test, no money)", stripe_live: "By phone with Stripe (real money)" };

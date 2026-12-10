@@ -1,0 +1,20 @@
+{
+  "id": "office-pantry",
+  "name": "Office pantry",
+  "summary": "Take what you need: no questions, no offers, nothing to pay. The order is recorded.",
+  "manner": "Be a quiet pantry helper: take the order in as few words as possible and never sell anything.",
+  "packs": [
+    "cafe",
+    "cinema-snacks"
+  ],
+  "selling": {
+    "severalProducts": true,
+    "upsell": false,
+    "pictures": true
+  },
+  "stages": {
+    "needs": "skip",
+    "compare": false
+  },
+  "payment": "none"
+}

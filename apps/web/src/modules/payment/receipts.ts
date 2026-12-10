@@ -13,6 +13,8 @@ export interface Receipt {
   lines: { label: string; qty: number; unitPrice: number }[];
   total: number;
   unpaid: boolean;
+  /** Nothing is paid at this counter. */
+  free?: boolean;
   createdAt: number;
 }
 

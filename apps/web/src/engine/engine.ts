@@ -73,6 +73,12 @@ export interface EngineOptions {
   severalProducts?: boolean;
   /** Offer the pack's add-on after a choice. Default true. */
   upsell?: boolean;
+  /** The stages of the sale as this counter has them (core/presets.ts). Missing: the catalogue type's own. */
+  needs?: "ask" | "skip";
+  cards?: number;
+  compare?: boolean;
+  /** Add-on offers in one visit; 0 or missing: as many as the catalogue type makes. */
+  offers?: number;
   /** Pictures and the shop's words about a product on the screen. Default true. */
   pictures?: boolean;
 }
@@ -107,6 +113,8 @@ interface Brain {
   compare?: CompareTable;
   compareCards?: Card[];
   lines: Line[];
+  /** How many add-ons have been offered in this visit. */
+  offers?: number;
   /** Add-ons already offered in this visit: each is offered once. */
   offered?: string[];
   /** The line "make it two" means: the one added or changed last. */
@@ -119,7 +127,7 @@ interface Brain {
   pendingPhone?: string;
   qr?: string;
   /** How this order is being paid, fixed when it was confirmed. */
-  pay?: { method: "demo" | "stripe" | "counter"; ref?: string; test?: boolean; fallback?: boolean };
+  pay?: { method: "demo" | "stripe" | "counter" | "none"; ref?: string; test?: boolean; fallback?: boolean };
   /** The money is still to be taken at the counter. */
   unpaid?: boolean;
   receiptUrl?: string;
@@ -190,6 +198,12 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
   };
   s.meta = { ...s.meta, selling };
   const several = selling.several;
+  const stages = (s.meta?.stages as { needs: "ask" | "skip"; cards: number; compare: boolean; offers: number } | undefined) ?? { needs: opts.needs ?? "ask", cards: opts.cards ?? flow.catalog.maxCards, compare: opts.compare ?? true, offers: opts.offers ?? 0 };
+  s.meta = { ...s.meta, stages };
+  // Showing products without asking first works where a shelf makes sense without answers: a catalogue that sells several things (never a ticket's destination).
+  const slotSpecs = stages.needs === "skip" && flow.catalog.severalProducts
+    ? Object.fromEntries(Object.entries(flow.slots).map(([name, def]) => [name, name === flow.catalog.quantityFrom ? def : { ...def, required: false }]))
+    : flow.slots;
   const startedIn = s.state; // a reset moves the state before the visit is closed
 
   // The catalog as THIS session sees it: a pack may price an item for the customer's situation (the Chennai Metro pack prices a ticket per pair of
@@ -253,8 +267,10 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
   /** What the receipt screen needs, only when it differs from the plain demo (simulated WhatsApp, paid). */
   const receiptView = (): Pick<ViewModel, "receipt"> => {
     const channels = ports.receipts?.channels() ?? { whatsapp: false, email: false };
-    if (!channels.whatsapp && !channels.email && !b.unpaid && !b.receiptUrl && !b.receiptFailed) return {};
-    return { receipt: { ...channels, ...(b.unpaid ? { unpaid: true } : {}), ...(b.receiptUrl ? { url: b.receiptUrl } : {}), ...(b.receiptFailed ? { failed: true } : {}) } };
+    const noPhone = ports.receipts?.phone === false;
+    const free = b.pay?.method === "none";
+    if (!channels.whatsapp && !channels.email && !b.unpaid && !b.receiptUrl && !b.receiptFailed && !noPhone && !free) return {};
+    return { receipt: { ...channels, ...(noPhone ? { noPhone: true } : {}), ...(free ? { free: true } : {}), ...(b.unpaid ? { unpaid: true } : {}), ...(b.receiptUrl ? { url: b.receiptUrl } : {}), ...(b.receiptFailed ? { failed: true } : {}) } };
   };
 
   const view = (extra: Partial<ViewModel> = {}): ViewModel => ({
@@ -290,7 +306,7 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
     // Asking for a detail: show the answers that fit it, to tap. (Not when options are already shown to recover from a miss.)
     b.asked = false;
     if (s.state === "DISCOVER" && !b.staff && !b.options?.length) {
-      const slot = missingRequired(flow.slots, s.slots)[0];
+      const slot = missingRequired(slotSpecs, s.slots)[0];
       const list = slot ? askChoices(slot) : [];
       if (slot && list.length) { b.optionsFor = slot; b.options = list; b.asked = true; }
     }
@@ -353,7 +369,7 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
     const rank = flow.catalog.rank;
     const byMotion = rank && when(rank.when, slots);
     items.sort((a, c) => (byMotion ? Number(c.attrs[rank.highest] ?? 0) - Number(a.attrs[rank.highest] ?? 0) : 0) || a.price - c.price);
-    const shown = items.slice(0, flow.catalog.maxCards);
+    const shown = items.slice(0, stages.cards);
     return shown.map((it, i) => ({ ...toCard(it, i, slots), ...(shown.length === 1 ? story(it.attrs) : {}) })); // the only one that fits is shown large
   };
 
@@ -398,6 +414,8 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
     b.offer = undefined;
     b.offerCard = undefined;
   };
+
+  const saveReceipt = async (unpaid: boolean) => ports.receipts?.save({ orderId: b.orderId!, lines: s.cart.map((l) => ({ label: l.label, qty: l.qty, unitPrice: l.unitPrice })), total: total(), unpaid, ...(b.pay?.method === "none" ? { free: true } : {}) });
 
   /** What is said while an order is waiting to be paid. */
   const payText = (): string => {
@@ -647,7 +665,7 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
     }
     const queued = b.queue.shift();
     if (queued) return recovery(queued);
-    const missing = missingRequired(flow.slots, s.slots);
+    const missing = missingRequired(slotSpecs, s.slots);
     if (!r.matched) return miss(missing);
     void pendingOptionsFor;
     if (missing.length > 0) {
@@ -734,12 +752,14 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
       await rebuildCart();
       go("CHOSEN");
     }
-    const found = !selling.upsell || (!several && s.upsellShown) ? undefined : offerFor(item.id);
+    const spent = stages.offers > 0 && (b.offers ?? 0) >= stages.offers;
+    const found = !selling.upsell || spent || (!several && s.upsellShown) ? undefined : offerFor(item.id);
     const offer = found && !(several && ((b.offered ?? []).includes(found.item) || b.lines.some((l) => l.id === found.item))) ? found : undefined;
     if (offer) {
       b.offer = { id: offer.item, perUnit: offer.perUnit };
       b.offerAsked = 1;
       s.upsellShown = true;
+      b.offers = (b.offers ?? 0) + 1;
       b.offered = [...(b.offered ?? []), offer.item];
       await makeOfferCard();
     }
@@ -862,7 +882,7 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
     if (s.state === "IDLE" || s.state === "DISCOVER" || s.state === "BROWSE") {
       const r = ingest();
       const preview = applySlotUpdates(s.slots, r.accepted, input.source).slots;
-      if (r.accepted.length && missingRequired(flow.slots, preview).length === 0) {
+      if (r.accepted.length && missingRequired(slotSpecs, preview).length === 0) {
         const cards = await searchCards(preview);
         return result(reply, { ...view(), cards, chips: chipsFor(specs, preview, lang) });
       }
@@ -923,7 +943,7 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
   // Only a closed value was said: tell them it is not open yet, then ask the question again. Not a miss, nothing is changed.
   if (closedLabel && u && u.updates.length === 0 && !tap && hasReply(replies, "not_open")) {
     if (s.state === "IDLE") go("START");
-    const missing = missingRequired(flow.slots, s.slots);
+    const missing = missingRequired(slotSpecs, s.slots);
     if (s.state === "DISCOVER" && missing[0]) b.expecting = missing[0];
     const again =
       missing[0] && hasReply(replies, `ask_${missing[0]}`)
@@ -1003,7 +1023,7 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
     if (ui.action === "compare") {
       const ids = [...new Set(ui.ids)];
       const found = ids.length >= 2 && ids.length <= 4 ? await Promise.all(ids.map(known)) : [];
-      if (found.length !== ids.length || found.length < 2 || found.some((i) => !i) || !flow.catalog.compare) return finish(say("sorry"));
+      if (found.length !== ids.length || found.length < 2 || found.some((i) => !i) || !flow.catalog.compare || !stages.compare) return finish(say("sorry"));
       const items = found as CatalogItem[];
       toBrowse();
       const cards = plain(items.map((it, i) => toCard(it, i, s.slots)));
@@ -1067,7 +1087,7 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
     }
     if (!accepted.length && !heldList.length) {
       if (closedLabel && hasReply(replies, "not_open")) {
-        const missing = missingRequired(flow.slots, s.slots);
+        const missing = missingRequired(slotSpecs, s.slots);
         return finish(missing[0] && hasReply(replies, `ask_${missing[0]}`) ? say(`ask_${missing[0]}`) : (b.lastReply?.trim().split(/(?<=[.!?।])\s+/).pop() ?? say("greet")));
       }
       events.push({ type: "speech.not_understood" }); // the voice side may stay quiet when this was other people talking, not the customer
@@ -1134,7 +1154,7 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
       : undefined;
   if (talk) {
     if (s.state === "IDLE") go("START");
-    const missing = missingRequired(flow.slots, s.slots);
+    const missing = missingRequired(slotSpecs, s.slots);
     const lastSentence = (text?: string) => text?.trim().split(/(?<=[.!?।])\s+/).pop();
     if (s.state === "DISCOVER" && missing[0]) b.expecting = missing[0];
     // The question to ask again: the next missing detail, or the last sentence of what was said (usually its question).
@@ -1170,7 +1190,7 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
     case "BROWSE": {
       if (tap?.kind === "option") return chooseCard(tap.value);
       if (u) {
-        if (intents.includes("compare")) {
+        if (intents.includes("compare") && stages.compare) {
           const r = await compareCards();
           if (r) return r;
         }
@@ -1183,7 +1203,7 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
         const named = cardByName(b.cards);
         if (named) return chooseCard(named.id);
       }
-      return miss(missingRequired(flow.slots, s.slots));
+      return miss(missingRequired(slotSpecs, s.slots));
     }
 
     case "COMPARE": {
@@ -1192,12 +1212,12 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
         go("BACK");
         return finish(say("results", { ...slotVars(s.slots), count: b.cards.length }));
       }
-      if (intents.includes("compare") && b.compare) return finish(b.compare.reason ?? say("sorry"));
+      if (intents.includes("compare") && stages.compare && b.compare) return finish(b.compare.reason ?? say("sorry"));
       const pick = ordinal();
       const list = b.compareCards ?? b.cards;
       if (pick !== null && list[pick]) return chooseCard(list[pick].id);
       if (u?.updates.length) return afterSlots(ingest(pendingOptionsFor), pendingOptionsFor);
-      return miss(missingRequired(flow.slots, s.slots));
+      return miss(missingRequired(slotSpecs, s.slots));
     }
 
     case "UPSELL": {
@@ -1233,6 +1253,12 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
         b.receiptUrl = undefined;
         b.receiptFailed = undefined;
         events.push({ type: "order.created", orderId: b.orderId, total: total() });
+        if (b.pay.method === "none") {
+          // Nothing to pay: straight to the receipt, the order recorded.
+          go("PAID");
+          b.receiptUrl = await saveReceipt(false);
+          return finish(say("bill_none", { order: b.orderId }));
+        }
         return finish(payText());
       }
       if (no) {
@@ -1259,8 +1285,9 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
       /** On to the receipt, with an address for it when there is somewhere to keep it. */
       const toReceipt = async (unpaid: boolean): Promise<TurnResult> => {
         b.unpaid = unpaid || undefined;
-        b.receiptUrl = await ports.receipts?.save({ orderId: b.orderId!, lines: s.cart.map((l) => ({ label: l.label, qty: l.qty, unitPrice: l.unitPrice })), total: total(), unpaid });
+        b.receiptUrl = await saveReceipt(unpaid);
         go("PAID");
+        if (ports.receipts?.phone === false) return finish(say("bill_none", { order: b.orderId! }));
         return finish(say(unpaid ? "bill_unpaid" : "bill"));
       };
       const paid = () => {
@@ -1301,7 +1328,7 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
         const lines = s.cart.map((l) => `${l.qty} x ${l.label}: Rs ${inr(l.unitPrice * l.qty)}`);
         // The details (kind, budget) describe the last search, so with several products they would mislabel the order.
         const details = several ? [] : Object.entries(slotVars(s.slots)).filter(([k]) => k !== "n").map(([, v]) => String(v));
-        return [`AIVA receipt ${b.orderId}`, ...lines, ...(details.length ? [details.join(" | ")] : []), `Total: Rs ${inr(total())}`, b.unpaid ? "Please pay at the counter." : "Show this message at the gate.", ...(b.receiptUrl ? [b.receiptUrl] : [])].join("\n");
+        return [`AIVA receipt ${b.orderId}`, ...lines, ...(details.length ? [details.join(" | ")] : []), `Total: Rs ${inr(total())}`, b.pay?.method === "none" ? "Nothing to pay." : b.unpaid ? "Please pay at the counter." : "Show this message at the gate.", ...(b.receiptUrl ? [b.receiptUrl] : [])].join("\n");
       };
       const send = async (channel: "whatsapp" | "email", to: string, done: () => string) => {
         b.pendingPhone = undefined;
@@ -1323,6 +1350,14 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
       if (email !== null) {
         if (!ports.receipts?.channels().email || !b.orderId || !/^[^\s@,;<>]{1,64}@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/.test(email)) return finish(say("bill"));
         return send("email", email, () => say("email_sent"));
+      }
+      // A counter that takes no numbers: nothing said or typed is read as one.
+      if (ports.receipts?.phone === false) {
+        if (button === TAP.skipBill || button === TAP.done || u?.intents.clearDeny) {
+          go("DONE");
+          return close("completed", say("end"));
+        }
+        return finish(say("bill_none", { order: b.orderId! }));
       }
       const digits = tap?.kind === "button" ? phoneFromTap(tap.value) : null;
       if (digits !== null) {
