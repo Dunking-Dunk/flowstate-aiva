@@ -23,9 +23,20 @@ export const PRESENCE = {
   blinkMs: 400,
   /** How long with nobody near before the visit is over. */
   leaveMs: 5000,
+  /** How much longer an order already begun is held for someone who stepped out of view. Short: the next person must not inherit it. */
+  returnMs: 15_000,
   /** Frames further apart than this mean the page was asleep: what happened meanwhile is unknown. */
   gapMs: 1500,
 };
+
+/**
+ * Is there an order here worth holding for a customer who steps away for a moment? Something in the cart, or a choice on screen.
+ * A bare hello is not, and neither is a finished sale: the next person must not see someone's receipt.
+ */
+export function worthKeeping(view: { state: string; cart: unknown[] } | undefined): boolean {
+  if (!view || view.state === "BILL" || view.state === "END") return false;
+  return view.cart.length > 0 || ["BROWSE", "COMPARE", "UPSELL", "CONFIRM", "PAY"].includes(view.state);
+}
 
 export type PresenceEvent = "arrived" | "left" | null;
 
