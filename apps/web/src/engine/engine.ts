@@ -176,6 +176,11 @@ const SEAT_COUNTER_MS = 30 * 60_000;
 const NUMERIC = new Set(["count", "number", "money"]);
 
 /** Chrome sometimes reports 0, or nothing, for a good result: treat anything outside (0, 1] as "not reported". */
+/** "Go back" or "show me the options again": the customer wants the choices, not an answer to the question on screen. Same in every pack and language. */
+const WANTS_BACK =
+  /\b(go|take me|get me|bring me) back\b|\bback to (the )?(list|options|choices|start|menu|tickets)\b|\b(show|see|bring)( me)?( all)?( the)? (all|other|more)( the)? (options|choices|tickets|items|products)\b|\bchange (my |the )?(choice|selection|order|ticket)\b|\b(wapas|peeche|piche) (jao|chalo|le jao)\b|वापस (जाओ|चलो|ले चलो)|पीछे (जाओ|चलो)|திரும்பிப்? போ|பின்னால் போ|மீண்டும் தேர்வு/i;
+export const wantsBack = (text: string | undefined): boolean => !!text && WANTS_BACK.test(text);
+
 const knownConfidence = (c: number | undefined): number | undefined =>
   typeof c === "number" && Number.isFinite(c) && c > 0 && c <= 1 ? c : undefined;
 
@@ -1278,8 +1283,9 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
 
   // Small talk ("hello", "can you hear me", "what are the options", "thanks"): answer it, then ask the current question
   // again. It is not a miss, so it never leads to "Sorry" or to the tap-one-below screen, and it changes nothing.
+  const backAtTheEnd = (s.state === "UPSELL" || s.state === "CONFIRM") && wantsBack(input.text); // "show me the other options" is a way back there, not small talk
   const talk =
-    !b.pending && !tap && u && u.updates.length === 0
+    !b.pending && !tap && !backAtTheEnd && u && u.updates.length === 0
       ? (["hear", "help", "thanks", "greet"] as const).find((k) => intents.includes(k))
       : undefined;
   if (talk) {
@@ -1312,6 +1318,23 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
     if (!u && button === TAP.start) return finish(say("greet"));
     u = u ?? undefined;
   }
+
+  /** Back to the choices, whatever was picked dropped (several-products shops keep the order and go back to the shelves). */
+  const backToChoices = async (event: "DENY" | "REBROWSE"): Promise<TurnResult> => {
+    if (several) {
+      // "No, add more": back to the shelves, the order kept.
+      s.state = "BROWSE";
+      dropOrder();
+      if (!b.cards.length) b.cards = await searchCards(s.slots);
+      b.compare = undefined;
+      b.compareCards = undefined;
+      return finish(hasReply(replies, "what_else") ? say("what_else") : say("results", { ...slotVars(s.slots), count: b.cards.length }));
+    }
+    go(event);
+    s.cart = []; b.lines = []; b.offer = undefined; b.offerCard = undefined;
+    events.push({ type: "cart.updated", total: 0, lines: 0 });
+    return browseReply();
+  };
 
   switch (s.state) {
     case "DISCOVER":
@@ -1420,6 +1443,7 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
     }
 
     case "UPSELL": {
+      if (button === TAP.back || wantsBack(input.text)) return backToChoices("REBROWSE");
       const yes = button === TAP.addonYes || u?.intents.clearAffirm === true;
       const no = button === TAP.addonNo || u?.intents.clearDeny === true;
       if (!yes && !no && u?.updates.length) return afterSlots(ingest(pendingOptionsFor), pendingOptionsFor);
@@ -1439,8 +1463,10 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
     }
 
     case "CONFIRM": {
-      const yes = button === TAP.yes || u?.intents.clearAffirm === true;
-      const no = button === TAP.no || u?.intents.clearDeny === true;
+      // "Go back" or "show the options" at the review is a no: back to the choices, in every pack.
+      const goBack = button === TAP.back || wantsBack(input.text);
+      const yes = !goBack && (button === TAP.yes || u?.intents.clearAffirm === true);
+      const no = goBack || button === TAP.no || u?.intents.clearDeny === true;
       if (yes) {
         // The seats must still be the customer's at the moment of ordering.
         if (b.seats && ports.seats && (b.seats.picked.length !== qtyOf(s.slots) || !(await holdSeats(b.seats.picked)))) {
@@ -1469,21 +1495,7 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
         }
         return finish(payText());
       }
-      if (no) {
-        if (several) {
-          // "No, add more": back to the shelves, the order kept.
-          s.state = "BROWSE";
-          dropOrder();
-          if (!b.cards.length) b.cards = await searchCards(s.slots);
-          b.compare = undefined;
-          b.compareCards = undefined;
-          return finish(hasReply(replies, "what_else") ? say("what_else") : say("results", { ...slotVars(s.slots), count: b.cards.length }));
-        }
-        go("DENY");
-        s.cart = []; b.lines = []; b.offer = undefined; b.offerCard = undefined;
-        events.push({ type: "cart.updated", total: 0, lines: 0 });
-        return browseReply();
-      }
+      if (no) return backToChoices("DENY");
       // A billing counter keeps taking items while the bill is on screen.
       const next = u && several && flow.catalog.showAtStart ? await namedProduct() : undefined;
       if (next) {

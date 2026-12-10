@@ -534,6 +534,11 @@ export function ConfirmScreen({ view, t, onTap }: { view: ViewModel; t: Strings;
           </div>
         </section>
       )}
+      {view.state === "UPSELL" && (
+        <Button size="touch" variant="ghost" onClick={() => onTap("button", TAP.back)} className="self-start landscape:h-12">
+          {view.several ? t.addMore : t.noChange}
+        </Button>
+      )}
       {view.state === "CONFIRM" && (
         // Held at the bottom of the screen: a long order scrolls behind, and paying is never out of sight.
         <div className="sticky -bottom-6 z-10 mt-auto flex flex-col gap-3 bg-background/95 py-3 portrait:-bottom-8">
