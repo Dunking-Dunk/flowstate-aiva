@@ -271,7 +271,7 @@ export async function recordHandoff(db, h, { onlyNew = false } = {}) {
 const SHOP_ID = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const shopRow = (r) => ({
   id: r.id, name: r.name, vertical: r.vertical, status: r.status, languages: r.languages, timezone: r.timezone, currency: r.currency,
-  settings: r.settings, templateVersion: r.template_version, tags: r.tags ?? [], onboarding: r.onboarding ?? {}, createdAt: r.created_at,
+  settings: r.settings, draft: r.draft ?? null, templateVersion: r.template_version, tags: r.tags ?? [], onboarding: r.onboarding ?? {}, createdAt: r.created_at,
 });
 
 /** A new shop. The id is lowercase words joined by '-'. Throws when it is not, or when it is taken. */
@@ -312,7 +312,7 @@ export async function setShopStatus(db, id, status) {
 const sha256 = (s) => crypto.createHash("sha256").update(s).digest("hex");
 const PAIRING_MS = 10 * 60 * 1000;
 const kioskRow = (r) => ({
-  id: r.id, shopId: r.shop_id, name: r.name, pack: r.pack, settings: r.settings, paired: r.paired_at !== null, pairedAt: r.paired_at, lastSeenAt: r.last_seen_at,
+  id: r.id, shopId: r.shop_id, name: r.name, pack: r.pack, settings: r.settings, draft: r.draft ?? null, paired: r.paired_at !== null, pairedAt: r.paired_at, lastSeenAt: r.last_seen_at,
   pairingOpen: r.pair_code_hash !== null && r.pair_expires_at !== null && new Date(r.pair_expires_at) > new Date(),
 });
 
@@ -403,6 +403,7 @@ export async function touchKiosk(db, id) {
 export async function deleteKiosk(db, id) {
   const r = await db.query("delete from kiosks where id = $1", [id]);
   if (!r.rowCount) throw new Error(`There is no kiosk "${id}".`);
+  await db.query("delete from config_versions where kiosk_id = $1", [id]); // a new counter with the same name starts with no history
 }
 
 /** Replaces a shop's own settings (the caller has already checked and merged them). */
@@ -414,6 +415,35 @@ export async function setShopSettings(db, id, settings) {
 export async function setKioskSettings(db, id, settings) {
   const r = await db.query("update kiosks set settings = $2::jsonb where id = $1", [id, JSON.stringify(settings ?? {})]);
   if (!r.rowCount) throw new Error(`There is no kiosk "${id}".`);
+}
+
+// --- draft and published versions --------------------------------------------------------------------------------------------------------------
+
+/** The unpublished changes of a shop or a counter; null for none. */
+export async function setDraft(db, table, id, draft) {
+  if (table !== "shops" && table !== "kiosks") throw new Error(`no drafts in ${table}`);
+  await db.query(`update ${table} set draft = $2::jsonb where id = $1`, [id, draft === null ? null : JSON.stringify(draft)]);
+}
+
+const versionRow = (r) => ({ id: Number(r.id), shopId: r.shop_id, kioskId: r.kiosk_id, version: r.version, settings: r.settings, publishedAt: r.published_at, publishedBy: r.published_by });
+
+export async function addVersion(db, shopId, kioskId, settings, by) {
+  await db.query(
+    `insert into config_versions (shop_id, kiosk_id, version, settings, published_by)
+     select $1, $2, coalesce(max(version), 0) + 1, $3::jsonb, $4 from config_versions where shop_id = $1 and kiosk_id is not distinct from $2`,
+    [shopId, kioskId, JSON.stringify(settings ?? {}), by],
+  );
+}
+
+/** Newest first. kioskId null: the shop's own versions. */
+export async function listVersions(db, shopId, kioskId, limit = 10) {
+  const r = await db.query("select * from config_versions where shop_id = $1 and kiosk_id is not distinct from $2 order by version desc limit $3", [shopId, kioskId, limit]);
+  return r.rows.map(versionRow);
+}
+
+export async function getVersion(db, id) {
+  const r = (await db.query("select * from config_versions where id = $1", [id])).rows[0];
+  return r ? versionRow(r) : null;
 }
 
 // --- people ----------------------------------------------------------------------------------------------------------------------------------

@@ -264,6 +264,59 @@ describe.skipIf(!URL)("shops on the request path", () => {
     });
   });
 
+  describe("draft and publish", () => {
+    it("a draft is seen only by a preview, goes live on publish, and an earlier version can be put back", async () => {
+      const { saveDraft, publishDraft, discardDraft, restoreVersion, history } = await import("@/core/publish");
+      const { configFor, identityFor, saveSettings } = await import("@/core/shops");
+      const { checkConfig } = await import("@/core/platform");
+      const { kioskId } = await shopWithKiosk("set-p");
+      const target = { shopId: "set-p", kioskId };
+      const counterNow = async (preview = false) => {
+        const who = await identityFor("set-p", kioskId);
+        if (!who.ok) throw new Error(who.error);
+        return configFor({ ...who.identity, preview }, () => checkConfig());
+      };
+      const stored = async () => (await data.getKiosk(db, kioskId))!;
+
+      await saveDraft(target, { tone: "Be formal.", stages: { cards: 2 } }, [], "shop_manager");
+      expect((await stored()).settings).toEqual({});
+      expect((await counterNow()).tone).toBeUndefined();
+      expect((await counterNow(true)).tone).toBe("Be formal.");
+
+      await publishDraft(target, "a manager");
+      expect((await counterNow()).tone).toBe("Be formal.");
+      expect((await stored()).draft).toBeNull();
+      expect((await history(target)).map((v) => v.version)).toEqual([2, 1]); // what was there before the first change is kept too
+
+      // Reset hands a key back to the level above; a draft equal to what is live is no draft.
+      expect((await saveDraft(target, {}, ["stages.cards"], "shop_manager")).draft).toEqual({ tone: "Be formal." });
+      await discardDraft(target);
+      await expect(publishDraft(target)).rejects.toThrow(/nothing to publish/);
+      expect((await saveDraft(target, { tone: "Be formal." }, [], "shop_manager")).draft).toBeNull();
+
+      const first = (await history(target)).at(-1)!;
+      await restoreVersion(target, first.id, "shop_manager", "a manager");
+      expect((await stored()).settings).toEqual({});
+      expect((await history(target))[0].version).toBe(3);
+      await expect(restoreVersion({ shopId: "set-p" }, first.id, "shop_manager")).rejects.toThrow(/no such version/); // a counter's version is not the shop's
+
+      // A change saved at once is carried into a waiting draft, so publishing it does not undo the change.
+      await saveDraft(target, { note: "By the door." }, [], "shop_manager");
+      await saveSettings(target, { handsFree: true }, "shop_manager");
+      await publishDraft(target);
+      expect((await stored()).settings).toEqual({ handsFree: true, note: "By the door." });
+    });
+
+    it("a draft is checked like any change", async () => {
+      const { saveDraft } = await import("@/core/publish");
+      const { kioskId } = await shopWithKiosk("set-q");
+      const target = { shopId: "set-q", kioskId };
+      await expect(saveDraft(target, { speech: { voice: "deepgram" } }, [], "shop_manager")).rejects.toThrow();
+      await expect(saveDraft(target, {}, ["languages"], "shop_manager")).rejects.toThrow(/cannot be reset/);
+      await expect(saveDraft({ shopId: "set-p", kioskId }, { handsFree: true }, [], "shop_manager")).rejects.toThrow(/no kiosk/);
+    });
+  });
+
   describe("isolation", () => {
     it("two shops sell the same pack at their own prices, and each counter sees only its own", async () => {
       const a = await shopWithKiosk("iso-a");
