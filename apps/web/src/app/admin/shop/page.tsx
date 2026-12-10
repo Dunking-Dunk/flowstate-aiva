@@ -34,6 +34,7 @@ export default async function ShopSettingsPage() {
         effective={{
           languages: effective.languages,
           handsFree: effective.handsFree,
+          camera: effective.camera,
           saveConversations: effective.saveConversations,
           roles: shop.settings.roles as never,
           thresholds: effective.thresholds,
