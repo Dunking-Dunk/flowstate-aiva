@@ -444,7 +444,7 @@ function EditableLine({ line, t, onTap }: { line: CartLine; t: Strings; onTap: T
 /** Under the choices, while an order of several products is being put together: what is in it, and the way to finish. */
 export function OrderBar({ view, t, onTap }: { view: ViewModel; t: Strings; onTap: Tap }) {
   return (
-    <section aria-label={t.order} className={cn(panel, "mt-5 flex shrink-0 flex-wrap items-center gap-3 rounded-2xl border-primary/40 px-4 py-3")}>
+    <section aria-label={t.order} className={cn(panel, "sticky -bottom-3 z-10 mt-5 flex shrink-0 flex-wrap items-center gap-3 rounded-2xl border-primary/40 px-4 py-3 shadow-lg")}>
       <h2 className={cn("m-0 flex items-center gap-2", eyebrow)}>
         <ShoppingBag aria-hidden="true" className="h-5 w-5" />
         {t.order}
@@ -506,7 +506,7 @@ function CartSummary({ cart, totalValue, t, onTap }: { cart: CartLine[]; totalVa
 export function ConfirmScreen({ view, t, onTap }: { view: ViewModel; t: Strings; onTap: Tap }) {
   const offer = view.state === "UPSELL" ? view.cards[0] : undefined;
   return (
-    <div className="mx-auto flex w-full max-w-[760px] flex-1 flex-col gap-4 portrait:max-w-none">
+    <div className="mx-auto flex w-full max-w-[760px] flex-1 flex-col gap-3 portrait:max-w-none portrait:gap-4">
       <Chips view={view} t={t} onTap={onTap} />
       <CartSummary cart={view.cart} totalValue={view.total} t={t} onTap={view.several ? onTap : undefined} />
       {offer && (
@@ -534,7 +534,8 @@ export function ConfirmScreen({ view, t, onTap }: { view: ViewModel; t: Strings;
         </section>
       )}
       {view.state === "CONFIRM" && (
-        <div className="mt-auto flex flex-col gap-3">
+        // Held at the bottom of the screen: a long order scrolls behind, and paying is never out of sight.
+        <div className="sticky -bottom-6 z-10 mt-auto flex flex-col gap-3 bg-background/95 py-3 portrait:-bottom-8">
           <div className="flex gap-3 portrait:flex-col">
             <Button size="touch" onClick={() => onTap("button", TAP.yes)} className="h-20 flex-[2] text-2xl portrait:h-28 portrait:flex-none portrait:text-4xl">
               {t.yesPay} {inr(view.total)}
