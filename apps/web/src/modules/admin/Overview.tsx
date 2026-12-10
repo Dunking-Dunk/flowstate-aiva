@@ -1,5 +1,6 @@
 import { TableCell, TableRow } from "@/components/ui/table";
 import Link from "next/link";
+import { Languages as LanguagesIcon, MessagesSquare, PhoneCall, ShoppingBag, TrendingUp, UserCheck } from "lucide-react";
 import type { Conversation } from "@/modules/analytics/conversations";
 import type { Stats } from "./stats";
 import { Badge, Card, Empty, LANGUAGE, OUTCOME_TONE, PageHeader, PackTabs, Table, Tile, cell, inr, packName, percent, quiet, when } from "./ui";
@@ -17,8 +18,8 @@ function Funnel({ stats }: { stats: Stats }) {
           return (
             <li key={step.label} className="flex items-center gap-3" title={`${step.label}: ${step.count} (${share}%)`}>
               <span className="w-[130px] shrink-0">{step.label}</span>
-              <span className="h-[26px] flex-1">
-                <span className="block h-full rounded-r bg-blue-600" style={{ width: `${share}%` }} />
+              <span className="h-3 flex-1 overflow-hidden rounded-full bg-muted">
+                <span className="block h-full rounded-full bg-blue-600" style={{ width: `${share}%` }} />
               </span>
               <span className="w-[84px] shrink-0 text-right tabular-nums">
                 {step.count} ({share}%)
@@ -48,7 +49,9 @@ function Languages({ stats }: { stats: Stats }) {
               <span>{LANGUAGE[l.lang] ?? l.lang}</span>
               <strong className="tabular-nums">{l.count}</strong>
             </div>
-            <div className="mt-1.5 h-2.5 rounded-r bg-blue-600" style={{ width: `${(l.count / most) * 100}%` }} />
+            <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-muted">
+              <div className="h-full rounded-full bg-blue-600" style={{ width: `${(l.count / most) * 100}%` }} />
+            </div>
           </li>
         ))}
       </ul>
@@ -78,19 +81,19 @@ export default function Overview({
       />
 
       {stats.sessions === 0 ? (
-        <Empty>
+        <Empty icon={<MessagesSquare />}>
           No sessions yet. Use the <a href="/" target="_blank" rel="noreferrer" className="underline">kiosk</a>, or write sample data with{" "}
           <code>node scripts/seed-events.mjs</code>.
         </Empty>
       ) : (
         <div className="flex flex-col gap-5">
           <div className="grid grid-cols-2 gap-4 md:grid-cols-3">
-            <Tile label="Sessions" value={String(stats.sessions)} note="shoppers who started" />
-            <Tile label="Conversion" value={percent(stats.orders, stats.sessions)} note={`${stats.orders} orders, ${stats.paid} paid`} strong />
-            <Tile label="Sales value (demo)" value={inr(stats.salesValue)} note="paid orders only, no real money" />
-            <Tile label="No staff needed" value={percent(stats.noStaff, stats.sessions)} note={`${stats.noStaff} of ${stats.sessions} never called staff`} />
-            <Tile label="Not in English" value={percent(stats.notEnglish, stats.sessions)} note={`${stats.notEnglish} used another language`} />
-            <Tile label="Called staff" value={String(stats.handoffs)} note="button or voice" />
+            <Tile label="Sessions" value={String(stats.sessions)} note="shoppers who started" icon={<MessagesSquare />} />
+            <Tile label="Conversion" value={percent(stats.orders, stats.sessions)} note={`${stats.orders} orders, ${stats.paid} paid`} strong icon={<TrendingUp />} />
+            <Tile label="Sales value (demo)" value={inr(stats.salesValue)} note="paid orders only, no real money" icon={<ShoppingBag />} />
+            <Tile label="No staff needed" value={percent(stats.noStaff, stats.sessions)} note={`${stats.noStaff} of ${stats.sessions} never called staff`} icon={<UserCheck />} />
+            <Tile label="Not in English" value={percent(stats.notEnglish, stats.sessions)} note={`${stats.notEnglish} used another language`} icon={<LanguagesIcon />} />
+            <Tile label="Called staff" value={String(stats.handoffs)} note="button or voice" icon={<PhoneCall />} />
           </div>
 
           <div className="grid gap-5 md:grid-cols-[2fr_1fr]">

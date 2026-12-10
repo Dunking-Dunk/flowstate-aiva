@@ -76,6 +76,13 @@ body {
 }
 
 /* A new screen (a new set of tickets, a route, a confirmation) eases in, so a change the assistant makes is seen as a change. */
+/* The customer's screen: shadcn/ui's controls in the kiosk's blue. Always light (ThemeProvider keeps it so). */
+.kiosk {
+  --primary: 221 83% 53%;
+  --primary-foreground: 0 0% 100%;
+  --ring: 221 83% 53%;
+}
+
 @keyframes screen-in {
   from {
     opacity: 0;

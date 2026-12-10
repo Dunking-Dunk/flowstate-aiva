@@ -1,6 +1,5 @@
 "use client";
 
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -8,9 +7,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { FleetRow } from "@/core/fleet";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { ArrowRight, Plus, Power, PowerOff, Store } from "lucide-react";
 import { api, look, slugOf } from "./client";
+import Confirm from "./Confirm";
+import Searchable from "./Searchable";
 import Notice from "./Notice";
-import { Badge, inr } from "./ui";
+import { Badge, Empty, inr } from "./ui";
 
 /**
  * The platform admin's list of shops: how each is doing (counters online, chats, estimated cost, a template update waiting), open one as its manager would see it,
@@ -43,115 +46,112 @@ export default function ShopsConsole({ shops, kinds, tags }: { shops: FleetRow[]
 
   const shown = shops.filter((s) => !filter || s.tags.includes(filter) || s.vertical === filter);
 
+  const power = (s: FleetRow) =>
+    s.status === "active" ? (
+      <Confirm title={`Switch off ${s.name}?`} detail="Its counters stop being served until you switch it on again." action="Switch off" danger onConfirm={() => void setStatus(s, "suspended")}>
+        <Button type="button" variant="ghost" size="icon" disabled={busy === s.id} aria-label={`Switch off ${s.name}`} title="Switch off" className="text-muted-foreground">
+          <PowerOff aria-hidden="true" />
+        </Button>
+      </Confirm>
+    ) : (
+      <Button type="button" variant="ghost" size="icon" disabled={busy === s.id} aria-label={`Switch on ${s.name}`} title="Switch on" onClick={() => void setStatus(s, "active")}>
+        <Power aria-hidden="true" />
+      </Button>
+    );
+
+  const newShop = (
+    <Dialog open={wizard} onOpenChange={setWizard}>
+      <DialogTrigger asChild>
+        <Button type="button">
+          <Plus aria-hidden="true" />
+          New shop
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>New shop</DialogTitle>
+          <DialogDescription>What it is, who manages it, then what is left to do.</DialogDescription>
+        </DialogHeader>
+        <NewShopWizard kinds={kinds} onDone={() => router.refresh()} onOpen={(id) => void openShop(id)} />
+      </DialogContent>
+    </Dialog>
+  );
+
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <label className="flex items-center gap-2 text-[15px]">
-          <span className="font-semibold">Show</span>
-          <NativeSelect value={filter} onChange={(e) => setFilter(e.target.value)} className="w-48">
-            <option value="">All shops</option>
-            {kinds.map((k) => (
-              <option key={k.id} value={k.id}>
-                {k.name}
-              </option>
-            ))}
-            {tags.map((t) => (
-              <option key={t} value={t}>
-                Tag: {t}
-              </option>
-            ))}
-          </NativeSelect>
-        </label>
-        <Button type="button" onClick={() => setWizard((w) => !w)} >
-          {wizard ? "Close" : "New shop"}
-        </Button>
-      </div>
-
       <Notice note={note} />
-      {wizard && <NewShopWizard kinds={kinds} onDone={() => router.refresh()} onOpen={(id) => void openShop(id)} />}
 
-      {/* On a phone each shop is a card, so Open and Switch off are never off to the side. */}
-      <ul className="flex flex-col gap-3 md:hidden">
-        {shown.length === 0 && <li className="rounded-[18px] border border-border bg-card px-4 py-8 text-center text-muted-foreground">No shops here yet.</li>}
-        {shown.map((s) => (
-          <li key={s.id} className={`rounded-[18px] border border-border bg-card p-4 ${s.status === "suspended" ? "opacity-60" : ""}`}>
-            <Link href={`/admin/shops/${encodeURIComponent(s.id)}`} className="font-semibold underline">{s.name}</Link>
-            <span className="block font-mono text-xs text-muted-foreground">{s.id} · {kinds.find((k) => k.id === s.vertical)?.name ?? s.vertical}</span>
-            <span className="mt-1 flex flex-wrap gap-1">
-              {s.status === "suspended" && <Badge tone="dark">Switched off</Badge>}
-              {s.templateUpdate && <Badge tone="blue">Menu update waiting</Badge>}
-              {s.tags.map((t) => <Badge key={t} tone="soft">{t}</Badge>)}
-            </span>
-            <p className="mt-2 text-sm text-muted-foreground">
-              {s.kiosks === 0 ? "No counters yet" : `${s.online} of ${s.kiosks} ${s.kiosks === 1 ? "counter" : "counters"} online`} · {s.conversations30d} {s.conversations30d === 1 ? "chat" : "chats"} in 30 days ({s.conversationsToday} today) · {inr(Math.round(s.cost30d))}
-            </p>
-            <div className="mt-3 flex gap-4">
-              <Button type="button" disabled={busy === s.id} onClick={() => void openShop(s.id)} variant="link" className="h-auto p-0">Open</Button>
-              <Button type="button" disabled={busy === s.id} onClick={() => void setStatus(s, s.status === "active" ? "suspended" : "active")} variant="link" className="h-auto p-0 text-muted-foreground">{s.status === "active" ? "Switch off" : "Switch on"}</Button>
-            </div>
-          </li>
-        ))}
-      </ul>
-
-      <div className="hidden overflow-x-auto rounded-[18px] border border-border bg-card md:block">
-        <Table className="w-full min-w-[820px] text-[15px]">
-          <TableHeader>
-            <TableRow className="text-muted-foreground">
-              {["Shop", "Counters", "Chats (30 days)", "Cost (30 days)", "", ""].map((h, i) => (
-                <TableHead key={i} scope="col" className="border-b border-border px-4 py-3 font-semibold">
-                  {h}
-                </TableHead>
+      <Searchable
+        label="Search shops"
+        aside={
+          <>
+            <NativeSelect aria-label="Show" value={filter} onChange={(e) => setFilter(e.target.value)} className="h-10 w-48">
+              <option value="">All shops</option>
+              {kinds.map((k) => (
+                <option key={k.id} value={k.id}>
+                  {k.name}
+                </option>
               ))}
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {shown.length === 0 && (
-              <TableRow>
-                <TableCell colSpan={6} className="px-4 py-8 text-center text-muted-foreground">
-                  No shops here yet.
-                </TableCell>
-              </TableRow>
-            )}
+              {tags.map((t) => (
+                <option key={t} value={t}>
+                  Tag: {t}
+                </option>
+              ))}
+            </NativeSelect>
+            {newShop}
+          </>
+        }
+      >
+        {shown.length === 0 ? (
+          <Empty icon={<Store />}>No shops here yet.</Empty>
+        ) : (
+          <ul className="grid gap-4 lg:grid-cols-2">
             {shown.map((s) => (
-              <TableRow key={s.id} className={s.status === "suspended" ? "opacity-60" : ""}>
-                <TableCell className="border-b border-border px-4 py-3">
-                  <Link href={`/admin/shops/${encodeURIComponent(s.id)}`} className="font-semibold underline">{s.name}</Link>
-                  <span className="block font-mono text-xs text-muted-foreground">
-                    {s.id} · {kinds.find((k) => k.id === s.vertical)?.name ?? s.vertical}
+              <li key={s.id} data-row className={`flex flex-col rounded-xl border border-border bg-card shadow-sm ${s.status === "suspended" ? "opacity-70" : ""}`}>
+                <div className="flex items-start gap-3 p-4">
+                  <span aria-hidden="true" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-muted text-lg font-bold uppercase text-muted-foreground">
+                    {s.name.slice(0, 1)}
                   </span>
-                  <span className="mt-1 flex flex-wrap gap-1">
-                    {s.status === "suspended" && <Badge tone="dark">Switched off</Badge>}
-                    {s.templateUpdate && <Badge tone="blue">Menu update waiting</Badge>}
-                    {s.tags.map((t) => (
-                      <Badge key={t} tone="soft">
-                        {t}
-                      </Badge>
-                    ))}
-                  </span>
-                </TableCell>
-                <TableCell className="border-b border-border px-4 py-3 tabular-nums">
-                  {s.kiosks === 0 ? <span className="text-muted-foreground">None yet</span> : `${s.online} of ${s.kiosks} online`}
-                </TableCell>
-                <TableCell className="border-b border-border px-4 py-3 tabular-nums">
-                  {s.conversations30d}
-                  <span className="block text-sm text-muted-foreground">{s.conversationsToday} today</span>
-                </TableCell>
-                <TableCell className="border-b border-border px-4 py-3 tabular-nums">{inr(Math.round(s.cost30d))}</TableCell>
-                <TableCell className="border-b border-border px-4 py-3">
-                  <Button type="button" disabled={busy === s.id} onClick={() => void openShop(s.id)} variant="link" className="h-auto p-0">
+                  <div className="min-w-0 flex-1">
+                    <Link href={`/admin/shops/${encodeURIComponent(s.id)}`} className="font-semibold hover:underline">{s.name}</Link>
+                    <p className="truncate font-mono text-xs text-muted-foreground">
+                      {s.id} · {kinds.find((k) => k.id === s.vertical)?.name ?? s.vertical}
+                    </p>
+                    <p className="mt-1.5 flex flex-wrap gap-1">
+                      {s.status === "suspended" ? <Badge tone="warn">Switched off</Badge> : s.online > 0 ? <Badge tone="good">Online</Badge> : <Badge tone="soft">Offline</Badge>}
+                      {s.templateUpdate && <Badge tone="blue">Menu update waiting</Badge>}
+                      {s.tags.map((t) => (
+                        <Badge key={t} tone="soft">{t}</Badge>
+                      ))}
+                    </p>
+                  </div>
+                  {power(s)}
+                </div>
+                <dl className="grid grid-cols-3 border-t border-border px-4 py-3 text-sm">
+                  <div>
+                    <dt className="text-xs text-muted-foreground">Counters online</dt>
+                    <dd className="font-semibold tabular-nums">{s.kiosks === 0 ? "None yet" : `${s.online} of ${s.kiosks}`}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-muted-foreground">Chats, 30 days</dt>
+                    <dd className="font-semibold tabular-nums">{s.conversations30d} <span className="font-normal text-muted-foreground">({s.conversationsToday} today)</span></dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-muted-foreground">Cost, 30 days</dt>
+                    <dd className="font-semibold tabular-nums">{inr(Math.round(s.cost30d))}</dd>
+                  </div>
+                </dl>
+                <div className="mt-auto flex justify-end border-t border-border px-4 py-2">
+                  <Button type="button" variant="ghost" size="sm" disabled={busy === s.id} onClick={() => void openShop(s.id)}>
                     Open
+                    <ArrowRight aria-hidden="true" />
                   </Button>
-                </TableCell>
-                <TableCell className="border-b border-border px-4 py-3">
-                  <Button type="button" disabled={busy === s.id} onClick={() => void setStatus(s, s.status === "active" ? "suspended" : "active")} variant="link" className="h-auto p-0 text-muted-foreground">
-                    {s.status === "active" ? "Switch off" : "Switch on"}
-                  </Button>
-                </TableCell>
-              </TableRow>
+                </div>
+              </li>
             ))}
-          </TableBody>
-        </Table>
-      </div>
+          </ul>
+        )}
+      </Searchable>
       <p className="text-sm text-muted-foreground">Cost is an estimate from saved chats at published rates, not the vendors' bill.</p>
     </div>
   );
@@ -191,7 +191,7 @@ function NewShopWizard({ kinds, onDone, onOpen }: { kinds: Kind[]; onDone: () =>
 
   const steps = ["What it is", "Who manages it", "What is left"];
   return (
-    <section className="rounded-[18px] border-2 border-blue-600 bg-card p-5" aria-label="New shop">
+    <section aria-label="New shop">
       <ol className="mb-4 flex flex-wrap gap-2 text-sm font-semibold">
         {steps.map((s, i) => (
           <li key={s} aria-current={step === i + 1 ? "step" : undefined} className={`rounded-full px-3 py-1 ${step === i + 1 ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"}`}>

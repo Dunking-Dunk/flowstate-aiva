@@ -6,6 +6,13 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Switch } from "@/components/ui/switch";
+import { Package, Pencil, Plus, RotateCcw, Trash2 } from "lucide-react";
+import Confirm from "./Confirm";
+import Notice from "./Notice";
+import Searchable from "./Searchable";
+import { Badge, Empty } from "./ui";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
@@ -43,7 +50,7 @@ const inr = (n: number) => `₹${n.toLocaleString("en-IN")}`;
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
 const HIDDEN = new Set(["kind", "stock", "pack", "menu_from", "menu_to", "menu_days", "includes", "picture", "description", "points", "good_for"]);
 /** Keys the table does not spell out as "key: value" (the item is still saved with all of them). */
-const TABLE_HIDDEN = new Set(["category", "summary", "brand", "warranty_years"]);
+const TABLE_HIDDEN = new Set(["category", "summary", "brand", "warranty_years", "hall", "shows", "seat_rows", "seat_cols"]);
 /** "washing-machine" -> "Washing machine", "tv" -> "TV". */
 const pretty = (id: string) => (id.length <= 3 ? id.toUpperCase() : (id.charAt(0).toUpperCase() + id.slice(1)).replace(/[-_]/g, " "));
 const isMod = (k: string) => /^mod_[a-z0-9]+_[a-z0-9][a-z0-9-]*$/.test(k);
@@ -83,6 +90,12 @@ function draftOf(item: Item | null, defaultKind: string): Draft {
   };
 }
 
+/** A film in one line: its hall, its show times and how many seats. */
+function filmLine(a: Record<string, Attr>): string {
+  const seats = Number(a.seat_rows) * Number(a.seat_cols);
+  return [a.hall, a.shows && `shows ${String(a.shows).split(",").join(", ")}`, seats > 0 && `${seats} seats`].filter(Boolean).join(" · ");
+}
+
 /** Short tags for what an item carries beyond a price: its choices, its hours, that it is a combo. */
 function summary(item: Item): string[] {
   const out: string[] = [];
@@ -100,7 +113,6 @@ export default function CatalogEditor({ pack, items, edited, kinds }: { pack: st
   const categories = [...new Set(items.map((i) => (i.attrs.kind === "addon" ? "" : String(i.attrs.category ?? ""))).filter(Boolean))];
   const shownItems = !only ? items : only === "addon" ? items.filter((i) => i.attrs.kind === "addon") : items.filter((i) => String(i.attrs.category ?? "") === only);
   const [draft, setDraft] = useState<Draft | null>(null);
-  const [asking, setAsking] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -131,7 +143,6 @@ export default function CatalogEditor({ pack, items, edited, kinds }: { pack: st
       if (!res.ok) return setMsg({ ok: false, text: data.message ?? "Could not save. Nothing was changed." });
       setMsg({ ok: true, text: done });
       setDraft(null);
-      setAsking(null);
       router.refresh();
     } catch {
       setMsg({ ok: false, text: "Could not reach the server. Nothing was changed." });
@@ -172,31 +183,38 @@ export default function CatalogEditor({ pack, items, edited, kinds }: { pack: st
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-muted-foreground">
+        <p className="text-sm text-muted-foreground">
           {items.length} items. {edited ? "You have changed this list; the standard menu is kept aside." : "This is the standard menu. Your changes are saved separately."}
         </p>
-        <div className="flex gap-2">
-          <Button type="button" disabled={busy} onClick={() => setDraft(draftOf(null, kinds[0] ?? "fare"))} >
+        <div className="flex flex-wrap gap-2">
+          {edited && (
+            <Confirm title="Go back to the standard menu?" detail="Your own items and prices on this list are dropped." action="Go back" danger onConfirm={() => void call("POST", { pack, reset: true }, "Back to the standard menu.")}>
+              <Button type="button" disabled={busy} variant="outline">
+                <RotateCcw aria-hidden="true" />
+                Back to the standard menu
+              </Button>
+            </Confirm>
+          )}
+          <Button type="button" disabled={busy} onClick={() => (setMsg(null), setDraft(draftOf(null, kinds[0] ?? "fare")))}>
+            <Plus aria-hidden="true" />
             Add an item
           </Button>
-          {edited && (
-            <Button type="button" disabled={busy} onClick={() => void call("POST", { pack, reset: true }, "Back to the standard menu.")} variant="outline">
-              Back to the standard menu
-            </Button>
-          )}
         </div>
       </div>
 
-      {msg && (
-        <p role={msg.ok ? "status" : "alert"} className={`whitespace-pre-wrap rounded-lg p-3 text-sm font-medium ${msg.ok ? "bg-success text-success-foreground" : "bg-destructive/10"}`}>
-          {msg.text}
-        </p>
-      )}
+      {!draft && <Notice note={msg} />}
 
-      {draft && (
-        <form onSubmit={save} className="rounded-[18px] border-2 border-blue-600 bg-card p-5">
-          <h3 className="text-lg font-bold">{draft.isNew ? "Add an item" : `Change ${draft.label}`}</h3>
-          <div className="mt-4 grid gap-4 md:grid-cols-2">
+      <Sheet open={!!draft} onOpenChange={(open) => !open && setDraft(null)}>
+        <SheetContent side="right" className="flex w-full flex-col gap-0 overflow-y-auto p-0 sm:max-w-2xl">
+          {draft && (
+        <>
+          <SheetHeader className="border-b border-border px-6 py-4 text-left">
+            <SheetTitle>{draft.isNew ? "Add an item" : `Change ${draft.label}`}</SheetTitle>
+            <SheetDescription>{draft.isNew ? "It is offered to the next customer once saved." : "The next customer sees the change."}</SheetDescription>
+          </SheetHeader>
+        <form onSubmit={save} className="flex flex-1 flex-col">
+          <div className="flex-1 px-6 py-5">
+          <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <label htmlFor="c-label" className={label}>Name customers hear</label>
               <Input id="c-label" required value={draft.label} onChange={(e) => setDraft({ ...draft, label: e.target.value })} className="w-full" />
@@ -224,7 +242,7 @@ export default function CatalogEditor({ pack, items, edited, kinds }: { pack: st
           </div>
 
           {draft.kind !== "addon" && (
-            <fieldset className="mt-4">
+            <fieldset className="mt-6">
               <legend className={label}>Choices that change the price</legend>
               <p className={`${hint} mb-2`}>For example a size: group "size", choice "large", plus ₹30. A customer who says "large" pays the base price plus that. A choice at no charge needs no row.</p>
               {draft.mods.map((m, i) => (
@@ -240,7 +258,7 @@ export default function CatalogEditor({ pack, items, edited, kinds }: { pack: st
           )}
 
           {draft.kind !== "addon" && (
-            <fieldset className="mt-4">
+            <fieldset className="mt-6">
               <legend className={label}>When it is served</legend>
               <div className="flex flex-wrap items-center gap-2 text-[15px]">
                 <Input aria-label="Served from" type="time" value={draft.from} onChange={(e) => setDraft({ ...draft, from: e.target.value })} className="w-32" />
@@ -259,7 +277,7 @@ export default function CatalogEditor({ pack, items, edited, kinds }: { pack: st
           )}
 
           {draft.kind !== "addon" && items.filter((i) => i.id !== draft.id && i.attrs.kind !== "addon" && !i.attrs.includes).length > 1 && (
-            <fieldset className="mt-4">
+            <fieldset className="mt-6">
               <legend className={label}>A combo of other items</legend>
               <p className={`${hint} mb-2`}>Tick the items this combo is made of. It is sold at the price above, and is not offered while any of them is out of stock or not being served.</p>
               <div className="flex max-h-40 flex-wrap gap-x-5 gap-y-1 overflow-y-auto text-[15px]">
@@ -274,7 +292,7 @@ export default function CatalogEditor({ pack, items, edited, kinds }: { pack: st
           )}
 
           {draft.kind !== "addon" && (
-            <fieldset className="mt-4">
+            <fieldset className="mt-6">
               <legend className={label}>On the screen</legend>
               <p className={`${hint} mb-2`}>The picture is shown beside the item; the rest when a customer looks at it on its own. The assistant may repeat what you write here, so write only what is true.</p>
               <div className="flex flex-wrap items-start gap-4">
@@ -297,7 +315,7 @@ export default function CatalogEditor({ pack, items, edited, kinds }: { pack: st
             </fieldset>
           )}
 
-          <fieldset className="mt-4">
+          <fieldset className="mt-6">
             <legend className={label}>Details shown in comparisons</legend>
             {draft.extra.map((row, i) => (
               <div key={i} className="mb-2 flex gap-2">
@@ -309,88 +327,111 @@ export default function CatalogEditor({ pack, items, edited, kinds }: { pack: st
             <Button type="button" onClick={() => setDraft({ ...draft, extra: [...draft.extra, { key: "", value: "" }] })} variant="link" className="h-auto p-0">Add a detail</Button>
           </fieldset>
 
-          <div className="mt-5 flex gap-3">
-            <Button type="submit" disabled={busy} size="lg">{busy ? "Saving..." : "Save"}</Button>
-            <Button type="button" onClick={() => setDraft(null)} variant="outline" size="lg">Cancel</Button>
+          </div>
+          <div className="sticky bottom-0 flex flex-col gap-3 border-t border-border bg-background px-6 py-4">
+            <Notice note={msg} />
+            <div className="flex justify-end gap-3">
+              <Button type="button" onClick={() => setDraft(null)} variant="outline">Cancel</Button>
+              <Button type="submit" disabled={busy}>{busy ? "Saving..." : "Save"}</Button>
+            </div>
           </div>
         </form>
-      )}
+        </>
+          )}
+        </SheetContent>
+      </Sheet>
 
-      {categories.length > 1 && (
-        <div role="group" aria-label="Show one kind" className="mb-3 flex flex-wrap gap-2">
-          {[["", "All", items.length], ...categories.map((c) => [c, pretty(c), items.filter((i) => String(i.attrs.category ?? "") === c).length]), ...(items.some((i) => i.attrs.kind === "addon") ? [["addon", "Add-ons", items.filter((i) => i.attrs.kind === "addon").length]] : [])].map(([id, name, n]) => (
-            <Button key={String(id)} type="button" size="sm" variant={only === id ? "default" : "outline"} aria-pressed={only === id} onClick={() => setOnly(String(id))} className="rounded-full">
-              {name} <span className="opacity-60">{n}</span>
-            </Button>
-          ))}
-        </div>
-      )}
-      <div className="overflow-x-auto rounded-[18px] border border-border bg-card">
-        <Table className="w-full min-w-[640px] text-[15px]">
-          <TableHeader>
-            <TableRow className="text-muted-foreground">
-              {["Item", "Price", "Details", "Stock", ""].map((h) => (
-                <TableHead key={h} scope="col" className="border-b border-border px-4 py-3 font-semibold">{h}</TableHead>
-              ))}
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {shownItems.map((item) => {
-              const addon = item.attrs.kind === "addon";
-              const out = item.attrs.stock === false;
-              return (
-                <TableRow key={item.id} className={out ? "opacity-60" : ""}>
-                  <TableCell className="border-b border-border px-4 py-3">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    {typeof item.attrs.picture === "string" && item.attrs.picture && <img src={item.attrs.picture} alt="" className="mr-3 float-left h-12 w-12 rounded-lg object-contain" />}
-                    <span className="font-semibold">{item.label}</span>
-                    <span className="block font-mono text-xs text-muted-foreground">{item.id}</span>
-                  </TableCell>
-                  <TableCell className="border-b border-border px-4 py-3 tabular-nums">{inr(item.price)}</TableCell>
-                  <TableCell className="border-b border-border px-4 py-3 text-sm text-muted-foreground">
-                    <span className="mr-2 rounded-md bg-muted px-2 py-0.5 font-semibold text-foreground">{addon ? "add-on" : item.attrs.category ? pretty(String(item.attrs.category)) : String(item.attrs.kind ?? "")}</span>
-                    {typeof item.attrs.summary === "string" && item.attrs.summary ? (
-                      <>
-                        {item.attrs.summary}
-                        {item.attrs.brand ? ` · ${item.attrs.brand}` : ""}
-                        {item.attrs.warranty_years ? ` · ${item.attrs.warranty_years} yr warranty` : ""}
-                      </>
-                    ) : (
-                      Object.entries(item.attrs).filter(([k]) => shown(k) && !TABLE_HIDDEN.has(k)).map(([k, v]) => `${k}: ${v}`).join(" · ")
-                    )}
-                    {summary(item).map((t) => (
-                      <span key={t} className="ml-2 inline-block rounded-md border border-border px-2 py-0.5 text-foreground">{t}</span>
-                    ))}
-                  </TableCell>
-                  <TableCell className="border-b border-border px-4 py-3">
-                    {addon ? (
-                      "-"
-                    ) : (
-                      <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => toggleStock(item)} className={out ? "border-foreground" : "border-transparent bg-success text-success-foreground"}>
-                        {out ? "Out of stock" : "In stock"}
-                      </Button>
-                    )}
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap border-b border-border px-4 py-3 text-right">
-                    {asking === item.id ? (
-                      <span className="inline-flex items-center gap-2">
-                        Remove it?
-                        <Button type="button" disabled={busy} onClick={() => void call("DELETE", { pack, id: item.id }, "Removed.")} size="sm">Yes</Button>
-                        <Button type="button" onClick={() => setAsking(null)} variant="link" className="h-auto p-0">No</Button>
-                      </span>
-                    ) : (
-                      <>
-                        <Button type="button" onClick={() => setDraft(draftOf(item, kinds[0] ?? "fare"))} variant="link" className="h-auto p-0 mr-3">Change</Button>
-                        <Button type="button" onClick={() => setAsking(item.id)} variant="link" className="h-auto p-0 text-muted-foreground">Remove</Button>
-                      </>
-                    )}
-                  </TableCell>
+      {items.length === 0 ? (
+        <Empty icon={<Package />}>Nothing on the list yet. Add the first item.</Empty>
+      ) : (
+        <Searchable
+          label="Search items"
+          aside={
+            categories.length > 1 && (
+              <div role="group" aria-label="Show one kind" className="flex flex-wrap gap-1.5">
+                {[["", "All", items.length], ...categories.map((c) => [c, pretty(c), items.filter((i) => String(i.attrs.category ?? "") === c).length]), ...(items.some((i) => i.attrs.kind === "addon") ? [["addon", "Add-ons", items.filter((i) => i.attrs.kind === "addon").length]] : [])].map(([id, name, n]) => (
+                  <Button key={String(id)} type="button" size="sm" variant={only === id ? "default" : "outline"} aria-pressed={only === id} onClick={() => setOnly(String(id))} className="rounded-full">
+                    {name} <span className="opacity-60">{n}</span>
+                  </Button>
+                ))}
+              </div>
+            )
+          }
+        >
+          <div className="overflow-x-auto rounded-xl border border-border bg-card">
+            <Table className="w-full min-w-[640px] text-[15px]">
+              <TableHeader>
+                <TableRow className="text-muted-foreground hover:bg-transparent">
+                  {["Item", "Details", "Price", "Stock", ""].map((h, i) => (
+                    <TableHead key={i} scope="col" className="border-b border-border px-4 text-xs font-semibold uppercase tracking-wider">{h}</TableHead>
+                  ))}
                 </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
-      </div>
+              </TableHeader>
+              <TableBody>
+                {shownItems.map((item) => {
+                  const addon = item.attrs.kind === "addon";
+                  const out = item.attrs.stock === false;
+                  const picture = typeof item.attrs.picture === "string" ? item.attrs.picture : "";
+                  return (
+                    <TableRow key={item.id}>
+                      <TableCell className={`border-b border-border px-4 py-3 ${out ? "opacity-50" : ""}`}>
+                        <div className="flex items-center gap-3">
+                          {picture ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img src={picture} alt="" className="h-12 w-12 shrink-0 rounded-lg bg-muted object-contain" />
+                          ) : (
+                            <span aria-hidden="true" className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
+                              <Package className="h-5 w-5" />
+                            </span>
+                          )}
+                          <span className="min-w-0">
+                            <span className="block font-semibold">{item.label}</span>
+                            <span className="block font-mono text-xs text-muted-foreground">{item.id}</span>
+                          </span>
+                        </div>
+                      </TableCell>
+                      <TableCell className={`border-b border-border px-4 py-3 text-sm text-muted-foreground ${out ? "opacity-50" : ""}`}>
+                        <span className="flex flex-wrap items-center gap-1.5">
+                          <Badge tone="soft">{addon ? "add-on" : item.attrs.category ? pretty(String(item.attrs.category)) : String(item.attrs.kind ?? "")}</Badge>
+                          {summary(item).map((t) => (
+                            <Badge key={t}>{t}</Badge>
+                          ))}
+                        </span>
+                        <span className="mt-1 block empty:hidden">
+                          {typeof item.attrs.summary === "string" && item.attrs.summary
+                            ? `${item.attrs.summary}${item.attrs.brand ? ` · ${item.attrs.brand}` : ""}${item.attrs.warranty_years ? ` · ${item.attrs.warranty_years} yr warranty` : ""}`
+                            : [filmLine(item.attrs), ...Object.entries(item.attrs).filter(([k]) => shown(k) && !TABLE_HIDDEN.has(k)).map(([k, v]) => `${k.replace(/_/g, " ")}: ${v}`)].filter(Boolean).join(" · ")}
+                        </span>
+                      </TableCell>
+                      <TableCell className={`border-b border-border px-4 py-3 font-semibold tabular-nums ${out ? "opacity-50" : ""}`}>{inr(item.price)}</TableCell>
+                      <TableCell className="border-b border-border px-4 py-3">
+                        {addon ? (
+                          <span className="text-muted-foreground">-</span>
+                        ) : (
+                          <label className="flex items-center gap-2 whitespace-nowrap text-sm">
+                            <Switch checked={!out} disabled={busy} onCheckedChange={() => toggleStock(item)} aria-label={`${item.label} in stock`} />
+                            <span className={out ? "font-semibold text-warning-foreground" : "text-muted-foreground"}>{out ? "Out of stock" : "In stock"}</span>
+                          </label>
+                        )}
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap border-b border-border px-4 py-3 text-right">
+                        <Button type="button" variant="ghost" size="icon" aria-label={`Change ${item.label}`} title="Change" onClick={() => (setMsg(null), setDraft(draftOf(item, kinds[0] ?? "fare")))}>
+                          <Pencil aria-hidden="true" />
+                        </Button>
+                        <Confirm title={`Remove ${item.label}?`} detail="Customers are no longer offered it." action="Remove" danger onConfirm={() => void call("DELETE", { pack, id: item.id }, "Removed.")}>
+                          <Button type="button" variant="ghost" size="icon" disabled={busy} aria-label={`Remove ${item.label}`} title="Remove" className="text-muted-foreground hover:text-destructive">
+                            <Trash2 aria-hidden="true" />
+                          </Button>
+                        </Confirm>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          </div>
+        </Searchable>
+      )}
     </div>
   );
 }

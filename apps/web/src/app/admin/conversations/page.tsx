@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import Link from "next/link";
+import { CircleHelp, IndianRupee, MessagesSquare, Repeat, Search } from "lucide-react";
 import { currentConfig } from "@/core/configStore";
 import { isPack } from "@/core/packData";
 import ClearConversations from "@/modules/admin/ClearConversations";
@@ -71,14 +72,13 @@ export default async function ConversationsPage({ searchParams }: { searchParams
       )}
 
       <div className="mb-5 grid grid-cols-2 gap-4 md:grid-cols-4">
-        <Tile label="Conversations" value={String(list.length)} note={list.length === all.length ? "all saved" : `of ${all.length} saved`} />
-        <Tile label="Average turns" value={turnsAvg} note="exchanges per conversation" />
-        <Tile label="Had trouble" value={percent(struggled, list.length)} note={`${struggled} needed buttons or a repeat`} />
-        <Tile label="Ended in payment" value={percent(paid, list.length)} note={`${paid} paid`} />
+        <Tile label="Conversations" value={String(list.length)} note={list.length === all.length ? "all saved" : `of ${all.length} saved`} icon={<MessagesSquare />} />
+        <Tile label="Average turns" value={turnsAvg} note="exchanges per conversation" icon={<Repeat />} />
+        <Tile label="Had trouble" value={percent(struggled, list.length)} note={`${struggled} needed buttons or a repeat`} icon={<CircleHelp />} />
+        <Tile label="Ended in payment" value={percent(paid, list.length)} note={`${paid} paid`} icon={<IndianRupee />} />
       </div>
 
-      <Card className="mb-5">
-        <form method="get" action="/admin/conversations" className="flex flex-wrap items-end gap-3">
+      <form method="get" action="/admin/conversations" className="mb-4 flex flex-wrap items-end gap-3">
           {pack && <input type="hidden" name="pack" value={pack} />}
           <label className="flex flex-col gap-1 text-sm font-semibold">
             Search the words
@@ -104,7 +104,8 @@ export default async function ConversationsPage({ searchParams }: { searchParams
               ))}
             </NativeSelect>
           </label>
-          <Button type="submit" >
+          <Button type="submit">
+            <Search aria-hidden="true" />
             Filter
           </Button>
           {(q || outcome || lang) && (
@@ -112,11 +113,10 @@ export default async function ConversationsPage({ searchParams }: { searchParams
               Clear filters
             </Link>
           )}
-        </form>
-      </Card>
+      </form>
 
       {list.length === 0 ? (
-        <Empty>{all.length === 0 ? "No conversations saved yet. Use the kiosk and they appear here." : "No conversation matches these filters."}</Empty>
+        <Empty icon={<MessagesSquare />}>{all.length === 0 ? "No conversations saved yet. Use the kiosk and they appear here." : "No conversation matches these filters."}</Empty>
       ) : (
         <Card note={list.length > SHOWN ? `Showing the latest ${SHOWN} of ${list.length}.` : undefined}>
           <Table head={["Started (IST)", "Pack", "Language", "Started with", "Turns", "Order", "Outcome"]}>

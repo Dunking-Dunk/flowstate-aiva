@@ -1,6 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { CircleCheckBig, Lock, Mic, RotateCcw, SendHorizontal, Square, UserRound } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { cn } from "@/lib/utils";
 import type { Expression } from "@/core/providers";
 import type { LangCode, TurnInput, TurnResult } from "@/core/types";
 import { BrowserSTT } from "@/modules/stt/browser";
@@ -22,6 +26,7 @@ import {
   PromptScreen,
   RecoveryScreen,
   samplesFor,
+  Steps,
   SuggestionCards,
   type Tap,
 } from "./kiosk/screens";
@@ -34,7 +39,7 @@ import { usePresence } from "@/modules/vision/usePresence";
 import { avatarCues, EMPTY_SCENE, Gaze, gestureFor, type Scene } from "@/modules/avatar/director";
 import { presenceMessage, presenceSender } from "@/modules/vision/people";
 import { PRESENCE, worthKeeping } from "@/modules/vision/presence";
-import { IdleScreen, useAttract } from "./kiosk/IdleScreen";
+import { IdleScreen, OnOffer, useAttract } from "./kiosk/IdleScreen";
 import { StaffPanel, useDevices } from "./kiosk/StaffPanel";
 import { PresenceStrip } from "./kiosk/PresenceStrip";
 import { JudgeView } from "./kiosk/JudgeView";
@@ -168,6 +173,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
   const appliedSeq = useRef(0);
   const t = strings(lang);
   const fit = useFitToScreen();
+  const [frame, setFrame] = useState<HTMLDivElement | null>(null); // pop-ups are drawn inside it, at its scale
 
   const loadConfig = useCallback(() => {
     fetch("/api/config")
@@ -706,7 +712,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
   const modeLine = liveOn ? t.liveVoice : t.browserVoice;
 
   const setupNote = showSetup && health?.setup && health.tier !== undefined && cfg && (
-    <SetupModal info={{ tier: health.tier, setup: health.setup }} config={cfg} onClose={() => setShowSetup(false)} />
+    <SetupModal container={frame} info={{ tier: health.tier, setup: health.setup }} config={cfg} onClose={() => setShowSetup(false)} />
   );
   // Nobody there: with the camera, a few seconds after the last person left; without it, after a minute untouched.
   const [attract, wake] = useAttract(
@@ -715,6 +721,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
   );
   const panel = staffPanel && (
     <StaffPanel
+      container={frame}
       devices={devices}
       onDevices={setDevices}
       judge={judge}
@@ -738,9 +745,6 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
     <PresenceStrip presence={presence} customerId={verdicts.find((h) => h.role === "orderer" && h.from)?.from ?? null} listening={listening} t={t} />
   );
   const judgeView = judge && <JudgeView presence={presence} heard={verdicts} onClose={() => setJudge(false)} />;
-  const headerButton =
-    "flex h-12 items-center rounded-full bg-white px-5 text-[17px] font-semibold text-slate-900 shadow-sm ring-1 ring-slate-900/15 transition hover:ring-slate-900/40 portrait:h-[60px] portrait:text-xl";
-
   const stopPreview = () => void fetch("/api/kiosk/preview", { method: "DELETE" }).finally(() => window.location.reload());
   const header = (
     <>
@@ -780,23 +784,19 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
       <div className="flex items-center gap-4">
         {cameraNote}
         {!onGreeting && <LanguagePicker lang={lang} onLang={pickLang} auto={autoLang} autoAvailable={autoAvailable} onAuto={pickAuto} allowed={cfg?.languages ?? DEFAULT_LANGUAGES} />}
-        <button type="button" onClick={() => setShowSetup(true)} className={headerButton}>
+        <Button type="button" variant="ghost" size="pill" onClick={() => setShowSetup(true)}>
           Help
-        </button>
+        </Button>
         {/* A new tab, so the customer's screen stays as it is. The admin asks for its own password. */}
-        <a href="/admin" target="_blank" rel="noreferrer" className={headerButton}>
-          Admin
-        </a>
-        <button
-          onClick={() => onTap("button", TAP.staff)}
-          className="flex h-12 items-center gap-2.5 rounded-full bg-white px-5 text-[17px] font-semibold text-slate-900 shadow-sm ring-1 ring-slate-900/15 transition hover:ring-slate-900/40 portrait:h-[60px] portrait:text-xl"
-        >
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#171717" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-            <circle cx="12" cy="8" r="4" />
-            <path d="M4 21c0-4 4-6 8-6s8 2 8 6" />
-          </svg>
+        <Button asChild variant="ghost" size="pill">
+          <a href="/admin" target="_blank" rel="noreferrer">
+            Admin
+          </a>
+        </Button>
+        <Button type="button" variant="outline" size="pill" onClick={() => onTap("button", TAP.staff)}>
+          <UserRound aria-hidden="true" />
           {t.callStaff}
-        </button>
+        </Button>
       </div>
     </header>
     </>
@@ -811,15 +811,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
         listening ? "ring-8 ring-blue-200" : ""
       } h-[76px] w-[76px] portrait:h-28 portrait:w-28`}
     >
-      {listening ? (
-        <span className="h-6 w-6 rounded bg-white" aria-hidden="true" />
-      ) : (
-        <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-          <rect x="9" y="3" width="6" height="11" rx="3" />
-          <path d="M5 11a7 7 0 0 0 14 0" />
-          <path d="M12 18v3" />
-        </svg>
-      )}
+      {listening ? <Square aria-hidden="true" className="h-7 w-7 fill-white text-white" /> : <Mic aria-hidden="true" className="h-8 w-8 text-white" />}
     </button>
   );
 
@@ -844,14 +836,17 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
                 ? t.micNoSpeech
                 : t.orType}
         </span>
-        <input
+        <Input
           value={typed}
           onChange={(e) => setTyped(e.target.value)}
           placeholder={t.typeHere}
-          className="h-[56px] rounded-2xl border-0 bg-white px-5 text-lg shadow-sm outline-none ring-1 ring-slate-900/10 transition focus:ring-2 focus:ring-blue-500 portrait:h-16 portrait:text-[22px]"
+          className="h-14 w-full rounded-2xl bg-card px-5 text-lg shadow-sm focus-visible:ring-2 portrait:h-16 portrait:text-[22px] md:text-lg portrait:md:text-[22px]"
         />
       </label>
-      <button className="h-[56px] rounded-2xl bg-slate-900 px-7 text-[17px] font-semibold text-white transition hover:bg-slate-700 portrait:h-16 portrait:text-xl">{t.send}</button>
+      <Button type="submit" size="touch" className="h-14 px-6 text-[17px] portrait:h-16 portrait:text-xl">
+        <SendHorizontal aria-hidden="true" />
+        {t.send}
+      </Button>
     </form>
   );
 
@@ -861,7 +856,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
       {setupNote}
       {judgeView}
       {panel}
-      <div style={fit} className="flex flex-col overflow-hidden bg-gradient-to-br from-slate-50 via-white to-blue-50/70 text-slate-900 print:hidden">
+      <div ref={setFrame} style={fit} className="kiosk flex flex-col overflow-hidden bg-gradient-to-br from-slate-50 via-white to-blue-50/70 text-foreground print:hidden">
         {header}
         <div className="flex min-h-0 flex-1 items-center gap-14 px-12 py-8 portrait:flex-col portrait:items-stretch portrait:gap-10 portrait:px-14 [@media(max-height:860px)]:py-4">
           {/* Wrapped as on the order screen below, so the 3D character stays loaded when the screen changes. */}
@@ -887,7 +882,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
             <main className="flex max-h-full w-full max-w-[780px] flex-col gap-8 overflow-y-auto px-1 [justify-content:safe_center] landscape:flex-1 portrait:max-w-none [@media(max-height:860px)]:gap-4 [@media(min-height:861px)_and_(max-height:1100px)]:gap-5">
               <div className="flex flex-col gap-3">
                 <h1 className="m-0 text-[52px] font-extrabold leading-[1.05] tracking-tight portrait:text-7xl [@media(max-height:860px)]:text-[40px]">{t.greetingTitle}</h1>
-                <p className="m-0 text-xl text-slate-500 portrait:text-3xl">{t.greetingSub}</p>
+                <p className="m-0 text-xl text-slate-500 portrait:text-3xl">{(cfg?.languages ?? DEFAULT_LANGUAGES).length > 1 || autoAvailable ? t.greetingSub : t.greetingSubOne}</p>
               </div>
               <LanguagePicker lang={lang} onLang={pickLang} auto={autoLang} autoAvailable={autoAvailable} onAuto={pickAuto} large allowed={cfg?.languages ?? DEFAULT_LANGUAGES} />
               <div className="relative">
@@ -900,15 +895,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
                   className="relative flex h-24 w-full items-center justify-center gap-5 rounded-full bg-gradient-to-b from-blue-500 to-blue-700 text-[28px] font-semibold text-white shadow-[0_20px_44px_-14px_rgba(37,99,235,0.75)] transition active:scale-[0.99] disabled:bg-none disabled:bg-gray-300 disabled:shadow-none portrait:h-40 portrait:text-[42px]"
                 >
                   <span className="flex h-16 w-16 items-center justify-center rounded-full bg-white portrait:h-24 portrait:w-24">
-                    {listening ? (
-                      <span className="h-6 w-6 rounded-md bg-blue-600" aria-hidden="true" />
-                    ) : (
-                      <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#2563EB" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-                        <rect x="9" y="3" width="6" height="11" rx="3" />
-                        <path d="M5 11a7 7 0 0 0 14 0" />
-                        <path d="M12 18v3" />
-                      </svg>
-                    )}
+                    {listening ? <Square aria-hidden="true" className="h-7 w-7 fill-blue-600 text-blue-600" /> : <Mic aria-hidden="true" className="h-8 w-8 text-blue-600 portrait:h-12 portrait:w-12" />}
                   </span>
                   {connecting ? t.connecting : listening ? t.listening : t.tapToSpeak}
                 </button>
@@ -930,7 +917,11 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
                   ))}
                 </div>
               )}
-              <SuggestionCards samples={configTried ? samplesFor(pack, lang) : []} label={t.trySaying} onSay={(s) => sayText(s, "typed")} />
+              {configTried && samplesFor(pack, lang).length === 0 ? (
+                <OnOffer t={t} onSay={(s) => sayText(s, "typed")} />
+              ) : (
+                <SuggestionCards samples={configTried ? samplesFor(pack, lang) : []} label={t.trySaying} onSay={(s) => sayText(s, "typed")} />
+              )}
               {typeBox}
             </main>
             </>
@@ -943,10 +934,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
         )}
         <footer className="flex h-16 shrink-0 items-center justify-between border-t border-slate-200/80 bg-white/70 px-12 text-[15px] text-slate-500 backdrop-blur portrait:h-[96px] portrait:px-14 portrait:text-xl">
           <span className="flex items-center gap-2.5">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <rect x="4" y="11" width="16" height="10" rx="2" />
-              <path d="M8 11V7a4 4 0 0 1 8 0v4" />
-            </svg>
+            <Lock aria-hidden="true" className="h-4 w-4" />
             {t.privacy.replace("30", String(Math.round((cfg?.thresholds.resetMs ?? 30_000) / 1000)))}
           </span>
           <span className="flex items-center gap-2.5">
@@ -970,7 +958,8 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
   else if (state === "BILL") screen = <BillScreen view={v} t={t} orderId={orderId} onTap={onTap} />;
   else if (state === "END")
     screen = (
-      <div className="flex flex-1 items-center justify-center">
+      <div className="flex flex-1 flex-col items-center justify-center gap-6">
+        <CircleCheckBig aria-hidden="true" className="h-28 w-28 text-emerald-600 portrait:h-40 portrait:w-40" />
         <h1 className="m-0 text-6xl font-bold portrait:text-8xl">{t.thanks}</h1>
       </div>
     );
@@ -983,7 +972,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
       {setupNote}
       {judgeView}
       {panel}
-      <div style={fit} className="flex flex-col overflow-hidden bg-gradient-to-br from-slate-50 via-white to-blue-50/60 text-slate-900 print:hidden">
+      <div ref={setFrame} style={fit} className="kiosk flex flex-col overflow-hidden bg-gradient-to-br from-slate-50 via-white to-blue-50/60 text-foreground print:hidden">
         {header}
         <div className="flex min-h-0 flex-1 portrait:flex-col">
           <aside className="flex shrink-0 flex-col gap-4 landscape:w-[420px] landscape:py-6 landscape:pl-10 landscape:pr-6 portrait:px-14 portrait:pt-8">
@@ -996,7 +985,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
             synthetic={browserTalking}
             onCharacterUnavailable={() => setWebgl(false)}
               t={t}
-              className="landscape:min-h-0 landscape:flex-1 portrait:h-[560px]"
+              className={cn("landscape:min-h-0 landscape:flex-1", state === "BILL" ? "portrait:h-[380px]" : "portrait:h-[560px]")} // the receipt and its keypad need the height
             />
             {strip}
             {heard && (
@@ -1011,6 +1000,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
               key={`${staff ? "staff" : state}|${v.options?.map((o) => o.id).join(",") ?? ""}|${v.cards.map((c) => c.id).join(",")}|${v.route ? v.route.to : ""}`}
               className="screen-in flex flex-1 flex-col"
             >
+              {!staff && <Steps state={state} t={t} />}
               {v.route && !staff && <RouteCardView route={v.route} />}
               {screen}
               {v.several && !staff && v.cart.length > 0 && (state === "DISCOVER" || state === "BROWSE" || state === "COMPARE") && <OrderBar view={v} t={t} onTap={onTap} />}
@@ -1027,12 +1017,9 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
           >
             <span>{secondsLeft !== null && !presence.present ? t.resetIn(secondsLeft) : t.stillThere}</span>
             {secondsLeft !== null && !presence.present && (
-              <button
-                onClick={() => setPoke((n) => n + 1)}
-                className="h-12 rounded-full bg-white px-5 text-base font-semibold text-neutral-900"
-              >
+              <Button type="button" variant="secondary" size="pill" onClick={() => setPoke((n) => n + 1)}>
                 {t.imHere}
-              </button>
+              </Button>
             )}
           </div>
         )}
@@ -1041,12 +1028,10 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
           <footer className="flex h-[112px] shrink-0 items-center gap-5 border-t border-slate-200/80 bg-white/80 px-10 backdrop-blur portrait:h-[208px] portrait:px-14">
             {micButton}
             {typeBox}
-            <button
-              onClick={() => onTap("button", TAP.restart)}
-              className="h-[52px] px-3 text-[17px] font-medium underline portrait:h-16 portrait:text-xl"
-            >
+            <Button type="button" variant="ghost" size="pill" onClick={() => onTap("button", TAP.restart)} className="text-muted-foreground">
+              <RotateCcw aria-hidden="true" />
               {t.startOver}
-            </button>
+            </Button>
           </footer>
         )}
       </div>

@@ -7,6 +7,8 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { Chips, Choice, SaveBar, SwitchRow } from "./form";
+import Notice from "./Notice";
 import type { AppConfig } from "@/core/config";
 
 /**
@@ -95,9 +97,6 @@ export default function ConfigEditor({
   const [isOverridden, setIsOverridden] = useState(overridden);
   const router = useRouter();
 
-  const toggleLang = (code: Lang) =>
-    setLanguages((l) => (l.includes(code) ? l.filter((x) => x !== code) : [...l, code]));
-
   async function call(method: "POST" | "DELETE", body?: unknown) {
     setBusy(true);
     setMsg(null);
@@ -185,8 +184,8 @@ export default function ConfigEditor({
   };
 
   return (
-    <section className="rounded-[18px] border border-border p-6" aria-labelledby="edit-title">
-      <h2 id="edit-title" className="text-[13px] font-semibold uppercase tracking-wider text-muted-foreground">
+    <section className="rounded-xl border border-border bg-card p-5 shadow-sm" aria-labelledby="edit-title">
+      <h2 id="edit-title" className="text-base font-semibold tracking-tight">
         Change settings
       </h2>
       <p className={hint}>
@@ -209,19 +208,19 @@ export default function ConfigEditor({
           <p className={hint}>Each assistant is an add-on pack with its own data, tools and manner (below). A shopper already in a session keeps the one they started with.</p>
         </div>
 
-        <fieldset>
-          <legend className={label}>Languages offered</legend>
-          {LANGUAGES.map((l) => (
-            <div key={l.code} className="mb-1.5">
-              <label className="flex items-center gap-2 text-[15px]">
-                <Checkbox checked={languages.includes(l.code)} onCheckedChange={() => toggleLang(l.code)} />
-                {l.label}
-                {l.draft && <span className="rounded-md border border-foreground px-1.5 text-xs font-semibold uppercase">draft</span>}
-              </label>
-              {l.draft && languages.includes(l.code) && <p className={hint}>{l.draft}</p>}
-            </div>
+        <div>
+          <span className={label}>Languages offered</span>
+          <Chips
+            label="Languages offered"
+            options={LANGUAGES.map((l) => ({ value: l.code, label: l.draft ? <>{l.label} <span className="ml-1.5 text-[10px] font-semibold uppercase opacity-60">draft</span></> : l.label }))}
+            value={languages}
+            // kept in the order they were switched on, which is the order the kiosk offers them
+            onChange={(next) => setLanguages([...languages.filter((l) => next.includes(l)), ...(next as Lang[]).filter((l) => !languages.includes(l))])}
+          />
+          {LANGUAGES.filter((l) => l.draft && languages.includes(l.code)).map((l) => (
+            <p key={l.code} className={hint}>{l.label}: {l.draft}</p>
           ))}
-        </fieldset>
+        </div>
 
         <div>
           <label htmlFor="conf" className={label}>
@@ -361,30 +360,14 @@ export default function ConfigEditor({
           </div>
         </fieldset>
 
-        <fieldset className="md:col-span-2">
-          <legend className={label}>Kiosk behaviour</legend>
-          <label className="mb-2 flex items-start gap-2 text-[15px]">
-            <Checkbox checked={handsFree} onCheckedChange={(checked) => setHandsFree(checked === true)} className="mt-0.5" />
-            <span>
-              <span className="font-semibold">Keep listening (hands-free)</span>
-              <span className="block text-sm text-muted-foreground">After the first tap on the microphone the kiosk listens again by itself after each answer, so customers just talk.</span>
-            </span>
-          </label>
-          <label className="mb-2 flex items-start gap-2 text-[15px]">
-            <Checkbox checked={camera} onCheckedChange={(checked) => setCamera(checked === true)} className="mt-0.5" />
-            <span>
-              <span className="font-semibold">Camera presence</span>
-              <span className="block text-sm text-muted-foreground">Greets a customer who stops and starts over when they leave. The video stays in the counter's browser. Tell customers a camera is in use.</span>
-            </span>
-          </label>
-          <label className="flex items-start gap-2 text-[15px]">
-            <Checkbox checked={saveConvos} onCheckedChange={(checked) => setSaveConvos(checked === true)} className="mt-0.5" />
-            <span>
-              <span className="font-semibold">Save conversations</span>
-              <span className="block text-sm text-muted-foreground">Keeps what customers say (phone numbers and emails hidden) for the Conversations page. Switch off to stop recording.</span>
-            </span>
-          </label>
-        </fieldset>
+        <div className="md:col-span-2">
+          <span className={label}>Kiosk behaviour</span>
+          <div className="rounded-lg border border-border p-4">
+            <SwitchRow label="Keep listening (hands-free)" hint="After the first tap on the microphone the kiosk listens again by itself after each answer, so customers just talk." checked={handsFree} onChange={setHandsFree} />
+            <SwitchRow label="Camera presence" hint="Greets a customer who stops and starts over when they leave. The video stays in the counter's browser. Tell customers a camera is in use." checked={camera} onChange={setCamera} />
+            <SwitchRow label="Save conversations" hint="Keeps what customers say (phone numbers and emails hidden) for the Conversations page. Switch off to stop recording." checked={saveConvos} onChange={setSaveConvos} />
+          </div>
+        </div>
 
         <div>
           <label htmlFor="turn" className={label}>
@@ -397,48 +380,26 @@ export default function ConfigEditor({
         </div>
 
         <fieldset className="md:col-span-2">
-          <legend className={label}>Optional features (they also need their keys)</legend>
+          <legend className={label}>Optional features (they also need their keys; Auto is on when the key is there)</legend>
           <div className="grid gap-3 md:grid-cols-2">
             {KEYED.map((k) => (
               <div key={k.id} className="flex items-start justify-between gap-3 rounded-xl bg-muted p-3">
                 <div>
-                  <label htmlFor={k.id} className="text-[15px] font-semibold">
-                    {k.label}
-                  </label>
+                  <span className="text-[15px] font-semibold">{k.label}</span>
                   <p className="text-sm text-muted-foreground">{k.note}</p>
                 </div>
-                <NativeSelect
-                  id={k.id}
-                  value={mods[k.id]}
-                  onChange={(e) => setMods((m) => ({ ...m, [k.id]: e.target.value }))}
-                  className="shrink-0"
-                >
-                  <option value="auto">Auto (on with keys)</option>
-                  <option value="on">On</option>
-                  <option value="off">Off</option>
-                </NativeSelect>
+                <Choice label={k.label} value={mods[k.id]} onChange={(v) => setMods((m) => ({ ...m, [k.id]: v }))} options={[["auto", "Auto"], ["on", "On"], ["off", "Off"]]} />
               </div>
             ))}
           </div>
         </fieldset>
 
-        <div className="flex flex-wrap items-center gap-3 md:col-span-2">
-          <Button type="submit" disabled={busy} size="lg">
-            {busy ? "Saving..." : "Save settings"}
-          </Button>
-          <Button
-            type="button"
-            disabled={busy || !isOverridden}
-            onClick={() => void call("DELETE")}
-            variant="outline" size="lg"
-          >
-            Back to defaults
-          </Button>
-          {msg && (
-            <p role={msg.ok ? "status" : "alert"} className={`max-w-full whitespace-pre-wrap rounded-lg p-3 text-sm font-medium ${msg.ok ? "bg-success text-success-foreground" : "bg-destructive/10"}`}>
-              {msg.text}
-            </p>
-          )}
+        <div className="md:col-span-2">
+          <SaveBar>
+            <Button type="submit" disabled={busy}>{busy ? "Saving..." : "Save settings"}</Button>
+            <Button type="button" disabled={busy || !isOverridden} onClick={() => void call("DELETE")} variant="outline">Back to defaults</Button>
+            <div className="min-w-0 flex-1 empty:hidden"><Notice note={msg} /></div>
+          </SaveBar>
         </div>
       </form>
     </section>

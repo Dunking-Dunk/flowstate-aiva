@@ -27,7 +27,7 @@ It is used only to tell two voices apart during one visit. No recording is kept 
 ## Libraries installed from npm and PyPI
 
 Not copied into the repository; installed by `npm ci` and `pip install`. Main ones: Next.js, React, `livekit-client`, `livekit-server-sdk`, Zod,
-Tailwind CSS, Radix UI, `next-themes`, Lucide icons (ISC), `clsx`, `tailwind-merge`, `class-variance-authority` (MIT, ISC or Apache-2.0); `livekit-agents` and its plugins for Deepgram, Silero, Google, OpenAI and Sarvam (Apache-2.0); `aiohttp`,
+Tailwind CSS, Radix UI, `next-themes`, Lucide icons (ISC), Sonner (MIT), `clsx`, `tailwind-merge`, `class-variance-authority` (MIT, ISC or Apache-2.0); `livekit-agents` and its plugins for Deepgram, Silero, Google, OpenAI and Sarvam (Apache-2.0); `aiohttp`,
 `httpx`, `pillow`, `aiortc` (permissive licences: BSD, MIT or HPND); `sherpa-onnx` (Apache-2.0) and `numpy` (BSD) for voice ID. The exact versions are in `apps/web/package-lock.json` and
 `services/agent/requirements.txt`. Run a licence report (for example `npx license-checker --production`) before a release and keep the output.
 

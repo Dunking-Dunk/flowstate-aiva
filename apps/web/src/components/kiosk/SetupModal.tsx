@@ -1,5 +1,9 @@
 "use client";
 
+import { useRef } from "react";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+
 /**
  * The setup note shown every time the kiosk page is opened, for whoever is setting up or reviewing it: which tier is running, which
  * keys are missing and what that costs, what each tier is, the recommended settings and the way into the admin. Customers who come
@@ -28,17 +32,23 @@ const STATE = {
 const code = "rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[13px]";
 const heading = "m-0 text-sm font-bold uppercase tracking-wider text-slate-500";
 
-export function SetupModal({ info, config, onClose }: { info: SetupInfo; config: SetupConfig; onClose: () => void }) {
+export function SetupModal({ info, config, onClose, container }: { info: SetupInfo; config: SetupConfig; onClose: () => void; container?: HTMLElement | null }) {
+  const done = useRef<HTMLButtonElement>(null);
   const s = config.settings;
   const admin = config.admin;
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 print:hidden" onKeyDown={(e) => e.key === "Escape" && onClose()}>
-      <div role="dialog" aria-modal="true" aria-labelledby="setup-title" className="flex max-h-full w-full max-w-[720px] flex-col overflow-hidden rounded-3xl bg-white text-slate-900 shadow-2xl">
-        <div className="border-b border-slate-200 px-6 py-4">
-          <h2 id="setup-title" className="m-0 text-2xl font-extrabold">
-            Setup check
-          </h2>
-          <p className={`m-0 mt-1 text-[15px] font-semibold ${info.tier === 1 ? "text-emerald-700" : "text-amber-800"}`}>{info.setup.summary}</p>
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent
+        container={container}
+        onOpenAutoFocus={(e) => {
+          e.preventDefault(); // to the way on, not the first link
+          done.current?.focus();
+        }}
+        className="kiosk flex max-h-[92vh] w-full max-w-[720px] flex-col gap-0 overflow-hidden rounded-3xl p-0 print:hidden sm:rounded-3xl"
+      >
+        <div className="border-b border-border px-6 py-4">
+          <DialogTitle className="m-0 text-2xl font-extrabold">Setup check</DialogTitle>
+          <DialogDescription className={`m-0 mt-1 text-[15px] font-semibold ${info.tier === 1 ? "text-emerald-700" : "text-amber-800"}`}>{info.setup.summary}</DialogDescription>
         </div>
 
         <div className="flex min-h-0 flex-col gap-5 overflow-y-auto px-6 py-4 text-[15px] leading-snug">
@@ -115,12 +125,12 @@ export function SetupModal({ info, config, onClose }: { info: SetupInfo; config:
           </section>
         </div>
 
-        <div className="border-t border-slate-200 px-6 py-4">
-          <button autoFocus onClick={onClose} className="h-14 w-full rounded-full bg-blue-600 text-lg font-semibold text-white hover:bg-blue-700">
+        <div className="border-t border-border px-6 py-4">
+          <Button ref={done} type="button" onClick={onClose} className="h-14 w-full rounded-full text-lg font-semibold">
             Continue to the kiosk
-          </button>
+          </Button>
         </div>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }
