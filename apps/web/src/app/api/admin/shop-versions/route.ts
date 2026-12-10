@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import type { SettingsActor } from "@/core/shopSettings";
 import { z } from "zod";
 import { authorize } from "@/core/adminAccess";
 import { failure, readBody } from "@/core/adminGuard";
@@ -18,7 +19,7 @@ export async function POST(req: Request) {
   const parsed = Body.safeParse(read.body);
   if (!parsed.success) return NextResponse.json({ error: "invalid", message: z.prettifyError(parsed.error) }, { status: 400 });
   try {
-    await restoreVersion({ shopId: access.shop }, parsed.data.restore, access.actor.role, access.who);
+    await restoreVersion({ shopId: access.shop }, parsed.data.restore, access.actor.role as SettingsActor, access.who);
     return NextResponse.json({ ok: true });
   } catch (err) {
     return failure(err);

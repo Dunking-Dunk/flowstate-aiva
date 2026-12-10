@@ -53,6 +53,13 @@ export const SHARED_REPLIES: Replies = {
     ta: "பொருந்தும் ஒன்று இதோ. வேண்டுமென்றால் தொடுங்கள்.",
     thanglish: "Porundhura onnu itho. Venumna thodunga.",
   },
+  bill_queued: {
+    en: "Your receipt is on its way. It can take a few minutes.",
+    hi: "आपकी रसीद भेजी जा रही है। कुछ मिनट लग सकते हैं।",
+    hinglish: "Aapki receipt bheji ja rahi hai. Kuch minute lag sakte hain.",
+    ta: "உங்கள் ரசீது அனுப்பப்படுகிறது. சில நிமிடங்கள் ஆகலாம்.",
+    thanglish: "Unga receipt anuppittu irukom. Konjam nimisham aagalam.",
+  },
   bill_none: {
     en: "Done! Your order number is {order}.",
     hi: "हो गया! आपका ऑर्डर नंबर {order} है।",

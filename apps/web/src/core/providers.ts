@@ -89,6 +89,6 @@ export interface NotificationModule {
   send(
     channel: "whatsapp" | "email",
     to: string,
-    payload: { orderId: string; total: number; message?: string },
-  ): Promise<{ simulated: boolean }>; // throws when a real send fails
+    payload: { orderId: string; total: number; message?: string; messageId?: string },
+  ): Promise<{ simulated: boolean; queued?: boolean }>; // throws when a real send fails
 }

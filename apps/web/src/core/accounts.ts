@@ -100,10 +100,10 @@ export function userOfSession(cookie: string | undefined, now: number = Date.now
 
 // --- who is asking --------------------------------------------------------------------------------------------------------------------------------
 
-export type Role = "platform_admin" | "shop_manager";
+export type Role = "platform_admin" | "shop_manager" | "staff";
 export interface Actor {
   role: Role;
-  /** The one shop a manager belongs to; null for the platform admin. */
+  /** The one shop a manager or a staff member belongs to; null for the platform admin. */
   shopId: string | null;
   userId: string | null;
   email: string | null;
@@ -113,7 +113,7 @@ export interface Actor {
 
 /** For the change log: who did it. */
 export function actorLabel(actor: Actor): string {
-  if (actor.via === "user") return `${actor.role === "platform_admin" ? "platform" : "manager"}:${actor.email}`;
+  if (actor.via === "user") return `${actor.role === "platform_admin" ? "platform" : actor.role === "staff" ? "staff" : "manager"}:${actor.email}`;
   return actor.via === "pin" ? "platform:pin" : "platform:open";
 }
 
@@ -154,7 +154,7 @@ export async function resolveActor(c: Credentials): Promise<ActorResult> {
     if (!read) return { ok: false, status: 503, error: "shop_unavailable" };
     const user = read.u;
     if (user && !user.disabled) {
-      if (user.role === "shop_manager" && user.shopId) {
+      if (user.role !== "platform_admin" && user.shopId) {
         const shop = await readOrNull(async () => ({ s: await getShop(pool!, user.shopId!) }), "read shop");
         if (!shop) return { ok: false, status: 503, error: "shop_unavailable" };
         if (!shop.s) return { ok: false, status: 401, error: "login_required" };
@@ -190,7 +190,7 @@ const needPool = () => {
 /** A new person. The platform's own demo shop is run by the platform admin, so no manager is made for it. */
 export async function addUser(input: { email: string; password: string; role: Role; shopId?: string | null }): Promise<UserRow> {
   const pool = needPool();
-  if (input.role === "shop_manager" && (!input.shopId || input.shopId === "demo")) {
+  if (input.role !== "platform_admin" && (!input.shopId || input.shopId === "demo")) {
     throw new ConfigError(input.shopId === "demo" ? "The demo shop is run by the platform admin. Make a shop of your own first." : "A shop manager needs a shop.");
   }
   const passwordHash = await hashPassword(input.password);

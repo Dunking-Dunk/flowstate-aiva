@@ -169,6 +169,7 @@ describe.skipIf(!URL)("roles on a real database", () => {
       return Object.keys(PERMISSIONS) as (keyof typeof PERMISSIONS)[];
     };
     const EXPECT: Record<string, { platform: boolean; manager: boolean }> = {
+      "staff.work": { platform: true, manager: true },
       "shops.manage": { platform: true, manager: false },
       "platform.settings": { platform: true, manager: false },
       "shop.settings": { platform: true, manager: true },
@@ -420,6 +421,27 @@ describe.skipIf(!URL)("roles on a real database", () => {
       } finally {
         process.env.ADMIN_PIN = saved;
       }
+    });
+  });
+
+  describe("counter staff", () => {
+    it("may do the counter's work in their own shop, and nothing else anywhere", async () => {
+      const { PERMISSIONS, authorize } = await import("@/core/adminAccess");
+      const users = await import("@/app/api/admin/users/route");
+      const made = await users.POST(req("/api/admin/users", { cookie: mgrA, body: { email: "till@acct-a.example", password: "acct-a-till-pass-1", role: "staff" } }));
+      expect(made.status, await made.clone().text()).toBe(201);
+      const staff = (await login("till@acct-a.example", "acct-a-till-pass-1")).cookie!;
+      for (const permission of Object.keys(PERMISSIONS) as (keyof typeof PERMISSIONS)[]) {
+        const s = await authorize(req("/x", { cookie: staff }), permission);
+        expect(s.ok, permission).toBe(permission === "staff.work");
+      }
+      const other = await authorize(req("/x?shop=acct-b", { cookie: staff }), "staff.work");
+      expect(other.ok).toBe(false);
+      // A manager cannot make a platform admin this way, and staff cannot make anyone.
+      const up = await users.POST(req("/api/admin/users", { cookie: mgrA, body: { email: "x@acct-a.example", password: "long-enough-pass-1", role: "platform_admin" } }));
+      expect(up.status).toBe(403);
+      const byStaff = await users.POST(req("/api/admin/users", { cookie: staff, body: { email: "y@acct-a.example", password: "long-enough-pass-1", role: "staff" } }));
+      expect(byStaff.status).toBe(403);
     });
   });
 });

@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import { SESSION_COOKIE, resolveActor } from "@/core/accounts";
 import { VIEW_SHOP_COOKIE } from "@/core/adminAccess";
@@ -40,6 +41,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
     );
   }
   const { actor } = who;
+  if (actor.role === "staff") redirect("/staff"); // counter staff have one screen, and nothing here is theirs
   const protectedAdmin = actor.via !== "open";
   const setup = actor.role === "platform_admin" ? keySetup() : undefined;
 

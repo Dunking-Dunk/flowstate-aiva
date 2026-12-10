@@ -266,6 +266,69 @@ export async function recordHandoff(db, h, { onlyNew = false } = {}) {
   );
 }
 
+// --- the counter's work (the staff screen) ------------------------------------------------------------------------------------------------------
+
+/** A call for staff stays on the screen this long; an order waiting to be paid or handed over, longer. */
+const CALL_MINUTES = 30;
+const BOARD_HOURS = 12;
+
+/** What staff of one shop have to do now: who asked for help, which orders wait for money or to be handed over, and receipts that did not get through. */
+export async function staffBoard(db, shop, now = Date.now()) {
+  const id = shopOf(shop);
+  const callsFrom = when(now - CALL_MINUTES * 60_000);
+  const ordersFrom = when(now - BOARD_HOURS * 3_600_000);
+  const calls = (await db.query(
+    `select h.id, h.kiosk_id, h.lang, h.requested_at, h.claimed_by, k.name as counter from handoffs h left join kiosks k on k.id = h.kiosk_id
+      where h.shop_id = $1 and h.resolved_at is null and h.requested_at >= $2 order by h.requested_at`, [id, callsFrom])).rows;
+  // An order nobody paid on the screen was abandoned, so it is not work for anyone.
+  const orders = (await db.query(
+    `select o.order_id, o.total, o.created_at, o.paid_at, o.pay_method, k.name as counter from orders o left join kiosks k on k.id = o.kiosk_id
+      where o.shop_id = $1 and o.created_at >= $2 and o.handed_at is null and (o.paid_at is not null or o.pay_method in ('counter', 'none')) order by o.created_at limit 100`, [id, ordersFrom])).rows;
+  const lines = orders.length ? (await db.query("select order_id, item_label, qty from order_lines where order_id = any($1) order by order_id, position", [orders.map((o) => o.order_id)])).rows : [];
+  const failed = (await db.query("select id, order_id, channel, last2, updated_at from messages where shop_id = $1 and state = 'failed' and updated_at >= $2 order by updated_at desc limit 20", [id, ordersFrom])).rows;
+  return {
+    calls: calls.map((c) => ({ id: Number(c.id), counter: c.counter ?? null, lang: c.lang, at: c.requested_at, claimedBy: c.claimed_by })),
+    orders: orders.map((o) => ({
+      orderId: o.order_id, total: o.total, at: o.created_at, counter: o.counter ?? null, payMethod: o.pay_method, paid: o.paid_at !== null,
+      lines: lines.filter((l) => l.order_id === o.order_id).map((l) => ({ label: l.item_label, qty: l.qty })),
+    })),
+    failed: failed.map((m) => ({ id: m.id, orderId: m.order_id, channel: m.channel, last2: m.last2, at: m.updated_at })),
+  };
+}
+
+/** "I'm coming": the first to say so keeps it. False when there is no such open call in this shop. */
+export async function claimCall(db, shop, callId, who, ts = Date.now()) {
+  const r = await db.query("update handoffs set claimed_by = $3, claimed_at = $4 where id = $1 and shop_id = $2 and claimed_by is null and resolved_at is null", [callId, shopOf(shop), who, when(ts)]);
+  return r.rowCount > 0;
+}
+
+export async function resolveCall(db, shop, callId, ts = Date.now()) {
+  const r = await db.query("update handoffs set resolved_at = $3 where id = $1 and shop_id = $2 and resolved_at is null", [callId, shopOf(shop), when(ts)]);
+  return r.rowCount > 0;
+}
+
+/** The customer went back to the assistant: their call, if nobody is on the way yet, is over. */
+export async function cancelCalls(db, sessionId, ts = Date.now()) {
+  await db.query("update handoffs set resolved_at = $2 where session_id = $1 and resolved_at is null and claimed_by is null", [sessionId, when(ts)]);
+}
+
+export async function markHandedOver(db, shop, orderId, who, ts = Date.now()) {
+  const r = await db.query(
+    "update orders set handed_at = $3, handed_by = $4 where order_id = $1 and shop_id = $2 and handed_at is null and (paid_at is not null or pay_method = 'none')",
+    [orderId, shopOf(shop), when(ts), who],
+  );
+  return r.rowCount > 0;
+}
+
+/** One row a message: written when first tried, and updated by each later try. */
+export async function saveMessage(db, m) {
+  await db.query(
+    `insert into messages (id, shop_id, kiosk_id, order_id, channel, state, attempts, last2) values ($1, $2, $3, $4, $5, $6, $7, $8)
+     on conflict (id) do update set state = excluded.state, attempts = excluded.attempts, updated_at = now() where messages.attempts <= excluded.attempts`,
+    [m.id, shopOf(m.shopId), m.kioskId ?? null, m.orderId, m.channel, m.state, m.attempts, m.last2],
+  );
+}
+
 // --- shops -----------------------------------------------------------------------------------------------------------------------------------
 
 const SHOP_ID = /^[a-z0-9]+(-[a-z0-9]+)*$/;
@@ -454,10 +517,10 @@ const userRow = (r) => ({ id: r.id, email: r.email, role: r.role, shopId: r.shop
 export async function createUser(db, { email, passwordHash, role, shopId }) {
   const mail = String(email ?? "").trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+$/.test(mail)) throw new Error(`"${email}" is not an email address.`);
-  if (role !== "platform_admin" && role !== "shop_manager") throw new Error(`Unknown role "${role}".`);
-  if (role === "shop_manager" && !shopId) throw new Error("A shop manager needs a shop.");
+  if (role !== "platform_admin" && role !== "shop_manager" && role !== "staff") throw new Error(`Unknown role "${role}".`);
+  if (role !== "platform_admin" && !shopId) throw new Error(role === "staff" ? "Counter staff need a shop." : "A shop manager needs a shop.");
   try {
-    const r = await db.query("insert into users (email, password_hash, role, shop_id) values ($1, $2, $3, $4) returning *", [mail, passwordHash, role, role === "shop_manager" ? shopId : null]);
+    const r = await db.query("insert into users (email, password_hash, role, shop_id) values ($1, $2, $3, $4) returning *", [mail, passwordHash, role, role === "platform_admin" ? null : shopId]);
     return userRow(r.rows[0]);
   } catch (err) {
     if (err.code === "23505") throw new Error(`There is already a person with the email ${mail}.`);

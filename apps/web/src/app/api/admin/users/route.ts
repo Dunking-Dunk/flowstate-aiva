@@ -22,11 +22,11 @@ export async function GET(req: Request) {
 const NewUser = z.strictObject({
   email: z.string().min(3).max(200),
   password: z.string().min(1).max(200),
-  role: z.enum(["shop_manager", "platform_admin"]).default("shop_manager"),
+  role: z.enum(["shop_manager", "staff", "platform_admin"]).default("shop_manager"),
   shopId: z.string().min(1).max(60).optional(),
 });
 
-/** POST: add a person. A manager may add managers to their own shop; only the platform admin may add a platform admin or a manager of another shop. */
+/** POST: add a person. A manager may add managers and counter staff to their own shop; only the platform admin may add a platform admin or a manager of another shop. */
 export async function POST(req: Request) {
   const read = await readBody(req);
   if ("response" in read) return read.response;

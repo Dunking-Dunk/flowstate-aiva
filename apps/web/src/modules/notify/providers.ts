@@ -35,9 +35,13 @@ export function emailConfig(env: Env = process.env): EmailConfig | null {
 /** A template parameter may not hold new lines, tabs or runs of spaces. */
 const oneLine = (s: string): string => s.replace(/\s*\n\s*/g, "; ").replace(/\s{2,}/g, " ").trim().slice(0, 900);
 
-async function post(fetcher: Fetcher, url: string, token: string, body: unknown, who: string): Promise<void> {
-  const res = await fetcher(url, { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(8000) });
-  if (!res.ok) throw new Error(`${who} ${res.status}`); // the answer may repeat the number or address: only the status is kept
+/** The customer is standing there for the first try, so it is short: what does not go through now is tried again later. */
+const SEND_TIMEOUT_MS = 4000;
+
+async function post(fetcher: Fetcher, url: string, token: string, body: unknown, who: string, headers: Record<string, string> = {}): Promise<void> {
+  const res = await fetcher(url, { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", ...headers }, body: JSON.stringify(body), signal: AbortSignal.timeout(SEND_TIMEOUT_MS) });
+  // The answer may repeat the number or address: only the status is kept, and it says whether another try can help.
+  if (!res.ok) throw Object.assign(new Error(`${who} ${res.status}`), { status: res.status });
 }
 
 export class ReceiptNotify implements NotificationModule {
@@ -48,7 +52,7 @@ export class ReceiptNotify implements NotificationModule {
   ) {}
 
   /** The template's three places: {{1}} the order number, {{2}} the total, {{3}} what was bought. */
-  async send(channel: "whatsapp" | "email", to: string, payload: { orderId: string; total: number; message?: string }): Promise<{ simulated: boolean }> {
+  async send(channel: "whatsapp" | "email", to: string, payload: { orderId: string; total: number; message?: string; messageId?: string }): Promise<{ simulated: boolean }> {
     const message = payload.message ?? `Order ${payload.orderId}: Rs ${payload.total}`;
     if (channel === "whatsapp") {
       const w = this.whatsapp;
@@ -64,7 +68,7 @@ export class ReceiptNotify implements NotificationModule {
     }
     const e = this.email;
     if (!e) return { simulated: true };
-    await post(this.fetcher, "https://api.resend.com/emails", e.apiKey, { from: e.from, to: [to], subject: `Your receipt ${payload.orderId}`, text: message }, "Email");
+    await post(this.fetcher, "https://api.resend.com/emails", e.apiKey, { from: e.from, to: [to], subject: `Your receipt ${payload.orderId}`, text: message }, "Email", payload.messageId ? { "Idempotency-Key": payload.messageId } : {}); // a retry after a lost answer does not send it twice
     return { simulated: false };
   }
 }

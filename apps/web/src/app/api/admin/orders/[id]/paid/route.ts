@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 
 /** POST: staff took the money for a counter order. A manager only their own shop's; the platform admin the shop they opened. */
 export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
-  const access = await authorize(req, "kiosks.manage");
+  const access = await authorize(req, "staff.work");
   if (!access.ok) return access.response;
   const { id } = await ctx.params;
   const pool = getPool();

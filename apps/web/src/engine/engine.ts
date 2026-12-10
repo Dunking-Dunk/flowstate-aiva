@@ -1333,9 +1333,9 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
       };
       const send = async (channel: "whatsapp" | "email", to: string, done: () => string) => {
         b.pendingPhone = undefined;
-        let simulated: boolean;
+        let simulated: boolean, queued: boolean | undefined;
         try {
-          ({ simulated } = await ports.notify.send(channel, to, { orderId: b.orderId!, total: total(), message: receiptText() }));
+          ({ simulated, queued } = await ports.notify.send(channel, to, { orderId: b.orderId!, total: total(), message: receiptText() }));
         } catch (err) {
           console.error("receipt: not sent:", (err as Error).message);
           b.receiptFailed = true;
@@ -1344,7 +1344,7 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
         events.push({ type: "bill.sent", channel, simulated });
         go("DONE");
         s.meta = { ...s.meta, brain: b };
-        return close("completed", done());
+        return close("completed", queued ? say("bill_queued") : done()); // not through yet: it is tried again, and nothing is claimed
       };
       const sendTo = (phone: string) => send("whatsapp", phone, () => say("bill_sent", { last2: phone.slice(-2) }));
       const email = tap?.kind === "button" ? emailFromTap(tap.value) : null;

@@ -4,7 +4,7 @@ import { maskRecord, type LogRecord } from "@/modules/analytics/records";
 import type { CartLine } from "@/core/types";
 import { sharedMap } from "@/core/shared";
 import { forgetCatalog } from "./catalog";
-import { insertAudit, insertEvent, insertSettings, insertTurn, markPaid, recordHandoff, recordOrder, syncCatalog } from "./data.mjs";
+import { insertAudit, insertEvent, insertSettings, insertTurn, markPaid, cancelCalls, recordHandoff, recordOrder, syncCatalog } from "./data.mjs";
 import { getPool, guarded, inBackground } from "./pool";
 
 /**
@@ -42,6 +42,12 @@ export function mirrorEvent(record: LogRecord): void {
 export function mirrorTurn(record: TurnRecord): void {
   const pool = getPool();
   if (pool) inBackground(() => insertTurn(pool, record as unknown as Record<string, unknown>), "write turn");
+}
+
+/** The customer left the "staff are coming" screen for the assistant: written after the call itself, in the visit's own order. */
+export function mirrorCallCancelled(sessionId: string): void {
+  const pool = getPool();
+  if (pool) inOrder(sessionId, () => cancelCalls(pool, sessionId), "cancel call");
 }
 
 /** An order was created this turn: its lines are what the cart showed. */

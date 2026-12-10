@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import type { SettingsActor } from "@/core/shopSettings";
 import { z } from "zod";
 import { authorize } from "@/core/adminAccess";
 import { failure, readBody } from "@/core/adminGuard";
@@ -45,11 +46,11 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
   try {
     const target = { shopId: got.kiosk.shopId, kioskId: id };
     const { settings, draft, reset, publish, discard, restore } = parsed.data;
-    if (settings) await saveSettings(target, settings, got.access.actor.role, got.access.who);
-    if (draft || reset) await saveDraft(target, draft ?? {}, reset ?? [], got.access.actor.role);
+    if (settings) await saveSettings(target, settings, got.access.actor.role as SettingsActor, got.access.who);
+    if (draft || reset) await saveDraft(target, draft ?? {}, reset ?? [], got.access.actor.role as SettingsActor);
     if (publish) await publishDraft(target, got.access.who);
     if (discard) await discardDraft(target);
-    if (restore) await restoreVersion(target, restore, got.access.actor.role, got.access.who);
+    if (restore) await restoreVersion(target, restore, got.access.actor.role as SettingsActor, got.access.who);
     const code = parsed.data.repair ? await newPairingCode(id, got.access.who) : null;
     return NextResponse.json({ ok: true, kiosk: await getKiosk(got.pool, id), ...(code ? { pairingCode: code.code, expiresAt: code.expiresAt } : {}) });
   } catch (err) {

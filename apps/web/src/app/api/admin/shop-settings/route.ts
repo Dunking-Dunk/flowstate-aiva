@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import type { SettingsActor } from "@/core/shopSettings";
 import { z } from "zod";
 import { authorize } from "@/core/adminAccess";
 import { failure, readBody } from "@/core/adminGuard";
@@ -34,7 +35,7 @@ export async function PATCH(req: Request) {
   const parsed = Body.safeParse(read.body);
   if (!parsed.success) return NextResponse.json({ error: "invalid", message: z.prettifyError(parsed.error) }, { status: 400 });
   try {
-    await saveSettings({ shopId: access.shop, kioskId: parsed.data.kioskId }, parsed.data.settings, access.actor.role, access.who);
+    await saveSettings({ shopId: access.shop, kioskId: parsed.data.kioskId }, parsed.data.settings, access.actor.role as SettingsActor, access.who);
     return NextResponse.json({ ok: true, appliesFrom: "the next customer" });
   } catch (err) {
     return failure(err);
