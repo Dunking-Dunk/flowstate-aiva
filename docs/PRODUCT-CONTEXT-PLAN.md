@@ -1,6 +1,6 @@
 # Plan: visit memory, bigger orders, richer products, selling styles
 
-Written 10 December 2026. Code freeze is 12 December, the finale 13 December. Section 3.0 is built; the rest is not. Updated the same day: all of it is to be
+Written 10 December 2026. Code freeze is 12 December, the finale 13 December. Sections 3.0 and 3.1 are built; the rest is not. Updated the same day: all of it is to be
 built in one go (not spread up to the freeze), and movie tickets are left out.
 
 ## 1. What was asked
@@ -79,7 +79,8 @@ One object in the agent for each visit (`services/agent/visit.py`), cleared when
   then voice), so someone who turns away, or steps out and back, keeps it.
 - **What was said:** every sentence and tap, the label it came from, and what was answered. All routes write to it. When it cannot be told who spoke (too short
   with no lips seen, or people talking over each other) it is marked `unknown`: a wrong name on a sentence is worse than none.
-- **What we know:** short notes the model records with a `note` tool: need, constraint, dislike, who it is for. Example: `A: family of five`, `B: does not want front-load`.
+- **What we know:** short notes taken from each sentence by a second small model call, made on the side so no answer waits for it (not a tool of the main model: that
+  would add a round trip and change how it picks the screen tools): need, constraint, dislike, who it is for. Example: `A: family of five`, `B: does not want front-load`.
 - **What happened:** products shown, compared, added, removed; offers made and declined.
 - **To the model:** a short block each turn with the notes, the order, declined offers and the last 6 exchanges. Older exchanges are already covered by the notes.
 - **Privacy:** labels, voiceprints and the memory are deleted when the visit ends. The existing filter stays: nothing personal (phone numbers and the like) goes to

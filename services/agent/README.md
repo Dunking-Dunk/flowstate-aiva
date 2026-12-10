@@ -66,6 +66,13 @@ python tools/e2e_room.py                         # a test customer: speaks a sen
 ```
 Packages: `pip install -r requirements.txt` (Python 3.11).
 
+## What she remembers of a visit
+
+`visit.py` keeps, in memory and only until the visit ends: the last few exchanges and who said each one (the face labels), notes on what each person needs (a second,
+small model call per sentence, made on the side so no answer waits for it), the products looked at closely and the add-ons turned down. The block goes to the model
+that drives the screen and to the small-talk model. A sentence with anything personal in it is not kept. `python tools/visit_eval.py` plays two scripted visits
+against a real store and model (how to run it is at the top of the file).
+
 ## Who is talking (camera and voice ID)
 
 With the camera on, the kiosk sends `aiva.presence` (who is in view, who faces the screen, whose lips move) about five times a second, and the agent decides what to do
