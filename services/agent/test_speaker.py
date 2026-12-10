@@ -164,6 +164,7 @@ def test_a_customer_the_camera_cannot_see_is_still_answered():
 def test_a_voice_nobody_in_view_is_making_is_ignored():
     speaker, clock = room()
     say(speaker, clock, [p("p1")], A)
+    say(speaker, clock, [p("p1")], A2)  # their voice is now known to be theirs
     v = say(speaker, clock, [p("p1", talking=False)], B)  # a passer-by, off camera: nobody's lips move and the voice is not the orderer's
     assert (v.action, v.why) == ("ignored", "a voice nobody in view is making")
 
@@ -264,11 +265,34 @@ def test_the_orderer_with_no_voiceprint_yet_is_not_treated_as_a_new_voice():
     assert v.action != "ignored"
 
 
+def test_a_bad_first_sample_never_turns_a_lone_customer_into_a_stranger_or_a_companion():
+    speaker, clock = room()
+    say(speaker, clock, [p("p1")], B)  # the first "sentence" was not them: an echo, a television
+    v = say(speaker, clock, [p("p1", talking=False)], A, money=True)  # their lips are missed and their voice is "new"
+    assert (v.action, v.role, v.why) == ("acted", "orderer", "the only person here")
+    v = say(speaker, clock, [p("p4")], A, money=True)  # and the camera has given them a new number
+    assert (v.action, v.role, v.who) == ("acted", "orderer", "p4")
+    v = say(speaker, clock, [p("p4")], A2)  # the lips taught her the right voice
+    assert (v.action, v.why) == ("acted", "lips and voice agree") and speaker.sure
+    assert say(speaker, clock, [], None, seconds=0.4).action == "acted"
+    speaker, clock = room()
+    say(speaker, clock, [p("p1")], B)
+    assert say(speaker, clock, [], A).action == "acted"  # not seen for one sentence: an unproven sample ignores nobody
+
+
+def test_a_lone_customer_under_a_new_number_is_never_a_companion_even_when_the_voice_differs():
+    speaker, clock = room()
+    say(speaker, clock, [p("p1")], A)
+    say(speaker, clock, [p("p1")], A2)
+    v = say(speaker, clock, [p("p3")], B, money=True)  # a hoarse voice, or the next person in line: asked to say it again, not to fetch "the orderer"
+    assert (v.action, v.role, v.who) == ("repeat", "orderer", "p3")
+
+
 def test_a_new_customer_starts_clean():
     speaker, clock = room()
     say(speaker, clock, [p("p1")], A)
     speaker.reset()
-    assert speaker.orderer is None and not speaker.prints.prints and speaker.asked == 0
+    assert speaker.orderer is None and not speaker.prints.prints and speaker.asked == 0 and not speaker.sure and speaker.presence.crowded == 0
 
 
 def test_the_message_for_the_kiosk_has_the_agreed_shape():

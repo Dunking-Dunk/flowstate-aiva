@@ -49,6 +49,7 @@ TOPIC_CAPTION = "aiva.caption"  # agent -> kiosk: { text, final } while the cust
 TOPIC_LANGUAGE = "aiva.language"  # agent -> kiosk: { lang } auto mode: the language it detected
 TOPIC_STATUS = "aiva.status"  # agent -> kiosk: { state: "listening"|"thinking"|"speaking" }
 TOPIC_PRESENCE = "aiva.presence"  # kiosk -> agent: { camera: "on"|"off", people: [{ id, near, facing, talking, side }] } about 5 times a second (docs/EXTENSION-PLAN.md section 6)
+TOPIC_USER = "aiva.user"  # agent -> kiosk: { speaking } the customer's voice started or stopped (Sarvam sends no words until the sentence ends)
 TOPIC_HEARD = "aiva.heard"  # agent -> kiosk: { from, role, action, why, voice } once for every spoken sentence, including the ones not acted on
 
 log = logging.getLogger("aiva.agent")
@@ -611,6 +612,8 @@ async def entrypoint(ctx: JobContext) -> None:
         elif turn["since"] and str(ev.old_state) == "speaking":
             log.info("timing: the customer spoke for %.1f s", now - turn["since"])
         agent.heard_state(str(ev.new_state), str(ev.old_state), now)
+        if "speaking" in (str(ev.new_state), str(ev.old_state)):
+            asyncio.get_event_loop().create_task(agent.publish(TOPIC_USER, {"speaking": str(ev.new_state) == "speaking"}))
         turn["user"] = str(ev.new_state)
 
     async def close_stalled_turns() -> None:

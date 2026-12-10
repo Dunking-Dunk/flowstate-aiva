@@ -27,6 +27,10 @@ export const PEOPLE = {
   closeWidth: 0.35,
   /** A face can be missing this long and still be the same person when it comes back. */
   forgetMs: 1500,
+  /** Someone who has been the only person there keeps their number this long, however the camera lost them. About as long as the kiosk holds a visit. */
+  sameMs: 20_000,
+  /** This many frames with two faces in them and it is a group: one missed face could then be either person, so the rule above stops. */
+  groupFrames: 3,
   /** Lips are judged over this much of the recent past. */
   lipsMs: 800,
   /** A change of the mouth gap (share of face height) from one frame to the next that counts as a movement... */
@@ -50,11 +54,23 @@ interface Track {
 export class People {
   private tracks: Track[] = [];
   private next = 1;
+  /** The person last seen on their own, and when. */
+  private lone: { id: string; at: number } | null = null;
+  private groupSeen = 0;
+  private lastFace = -Infinity;
 
   constructor(private readonly t: typeof PEOPLE = PEOPLE) {}
 
   update(faces: SeenFace[], now: number): SeenPerson[] {
     this.tracks = this.tracks.filter((k) => now - k.seen <= this.t.forgetMs);
+    if (now - this.lastFace > this.t.sameMs) {
+      // nobody for a long while: whoever comes next is a new visit, and counting starts again
+      this.next = 1;
+      this.lone = null;
+      this.groupSeen = 0;
+    }
+    if (faces.length) this.lastFace = now;
+    if (faces.length > 1) this.groupSeen++;
     // Closest pairs first, so two people standing together do not swap ids.
     const pairs: { face: number; track: Track; gap: number }[] = [];
     faces.forEach((f, face) => {
@@ -72,12 +88,16 @@ export class People {
       taken.add(track);
     }
 
+    const alone = faces.length === 1 && this.groupSeen < this.t.groupFrames && this.lone && now - this.lone.at <= this.t.sameMs ? this.lone.id : null;
+
     return faces.map((f, i) => {
       let track = owner.get(i);
+      if (!track && alone) track = this.tracks.find((k) => k.id === alone); // they moved too far in one frame to be matched by place
       if (!track) {
-        track = { id: `p${this.next++}`, cx: 0, cy: 0, width: 0, seen: now, lips: [], movedAt: -Infinity };
+        track = { id: alone ?? `p${this.next++}`, cx: 0, cy: 0, width: 0, seen: now, lips: [], movedAt: -Infinity };
         this.tracks.push(track);
       }
+      if (faces.length === 1) this.lone = { id: track.id, at: now };
       track.cx = f.x + f.width / 2;
       track.cy = f.y + f.height / 2;
       track.width = f.width;

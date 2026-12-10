@@ -106,6 +106,8 @@ def test_a_voice_nobody_in_view_is_making_never_reaches_the_store():
         a, room, brain = make()
         feed(a, [me()])
         await run(a, "two tickets to central")
+        feed(a, [me()])
+        await run(a, "and a return")  # the voice has now agreed twice, so another can be told from it
         brain.calls.clear()
         feed(a, [me(talking=False)], sign=-1)  # nobody's lips move, and the voice is not the orderer's
         assert await run(a, "what a lovely day") == []
