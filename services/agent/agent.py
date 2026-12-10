@@ -33,6 +33,7 @@ import role as role_mod
 import sales
 import shopper
 import speaker as speaker_mod
+import visit as visit_mod
 import voiceprint
 import webexplain
 from brain import Brain, fetch_keyterms, heartbeat_loop, log_chat, read_by_rules, understood
@@ -160,7 +161,9 @@ class BrainAgent(Agent):
         self.flow_question = ""  # the last real question of the ticket flow, not a "sorry, say it again" repair prompt
         self.store_question = ""  # the last thing the store itself asked (its offer, "shall I go ahead?")
         self.role: role_mod.Role | None = None  # the pack's assistant: its manner (admin-editable), tools and sources
-        self.history: list[tuple[str, str]] = []  # what the customer said and the assistant answered, last few turns, for the model that drives the screen
+        self.visit = visit_mod.Visit()  # what has been said and done since this customer arrived, and by whom (visit.py)
+        self.speaking_now = "customer"  # whose sentence is being answered
+        self.note_tasks: set[asyncio.Task] = set()
         self.here = "central"  # the station this kiosk stands in (admin setting): the guide gives routes and fares from here
         self.voice_pref = "sarvam"  # the admin's choice of who speaks: sarvam | auto | deepgram
         self.last_turn_at: float | None = None  # when the last turn was answered (monotonic), to tell a scrap of noise right after it from a new request
@@ -236,8 +239,8 @@ class BrainAgent(Agent):
             if not fields.get("partial") and result.get("view", {}).get("banner") not in ("reprompt", "staff_requested"):
                 self.store_question = shopper.store_asks(result["reply"]["text"])  # the store's words, before any rewording
             result = await self.say_in_own_words(result, fields)
-            if fields.get("text") and not fields.get("partial"):
-                self.remember_turn(str(fields["text"]), result["reply"]["text"])
+            if not fields.get("partial"):
+                self.remember(fields, result)
             self.last_result = result
             if result.get("view", {}).get("banner") not in ("reprompt", "staff_requested"):  # a "say it again" line is not the question to come back to
                 self.flow_question = chat.last_sentence(result["reply"]["text"])
@@ -248,8 +251,39 @@ class BrainAgent(Agent):
             await self.publish(TOPIC_STATUS, {"state": "error"})
         return result
 
-    def remember_turn(self, said: str, reply: str) -> None:
-        self.history = (self.history + [(said, reply)])[-4:]
+    def remember(self, fields: dict, result: dict) -> None:
+        """One answered turn goes into the visit's memory: a sentence, or what was tapped."""
+        reply = result.get("reply", {}).get("text", "")
+        tap = fields.get("tap") or {}
+        if fields.get("text"):
+            self.remember_turn(str(fields["text"]), reply)
+        elif tap.get("value") and tap.get("value") not in ("restart", "staff", "start") and not str(tap["value"]).startswith("phone"):
+            self.visit.heard(visit_mod.SCREEN, f"(tapped: {self.visit.tapped(str(tap['value']))})", reply)
+        self.visit.screen(result.get("view", {}))
+
+    def remember_turn(self, said: str, reply: str, asked: str | None = None) -> None:
+        """What one person said and what was answered. Notes about them are taken on the side: the answer never waits for it."""
+        personal = chat.has_personal_data(said)
+        who, number = self.speaking_now, self.visit.number
+        if asked is None:  # what she had asked before this sentence, so a short answer can be understood
+            asked = chat.last_sentence((self.last_result or {}).get("reply", {}).get("text", ""))
+        self.visit.heard(who, said, reply, personal=personal)
+        if self.mode != "gemini" or self.http is None or personal or len(said.split()) < 2 or shopper.is_yes_or_no(said) and len(said.split()) < 4:
+            return
+
+        async def note() -> None:
+            try:
+                facts = await visit_mod.take_notes(self.http, said, asked)
+            except Exception as e:  # noqa: BLE001 - notes are an extra: never in the way of the conversation
+                log.warning("notes: %s", type(e).__name__)
+                return
+            if facts:
+                self.visit.note(who, facts, number)
+                log.info("notes: %d taken", len(facts))  # what was noted is not logged
+
+        task = asyncio.get_running_loop().create_task(note())
+        self.note_tasks.add(task)
+        task.add_done_callback(self.note_tasks.discard)
 
     async def lead_screen(self, text: str, confidence: float | None, spoken: bool = False, on_wait=None) -> str | None:
         """The sales agent: the model decides what the screen shows by calling tools that the engine runs. Rules keep the moments that must stay exact
@@ -296,7 +330,8 @@ class BrainAgent(Agent):
             question = self.store_question or question
         began = time.monotonic()
         silent_ok = spoken and may_be_side_talk(text, view)
-        led = await shopper.run_tools(self.http, self.brain, role, tools, text, self.lang, self.last_result, question, self.history, answer_only, may_stay_silent=silent_ok, on_wait=on_wait)
+        led = await shopper.run_tools(self.http, self.brain, role, tools, text, self.lang, self.last_result, question, [], answer_only, may_stay_silent=silent_ok,
+                                      on_wait=on_wait, visit=self.visit.for_model(self.speaking_now))
         if led is None:
             log.info("timing: the model-led screen passed after %.2f s (no tool, so the rules answer)", time.monotonic() - began)
             return None
@@ -318,7 +353,8 @@ class BrainAgent(Agent):
             self.store_question = led.asks
         if shown.get("view", {}).get("banner") not in ("reprompt", "staff_requested"):
             self.flow_question = chat.last_sentence(reply)
-        self.remember_turn(text, reply)
+        self.remember_turn(text, reply, question)
+        self.visit.screen(shown.get("view", {}))
         await self.publish(TOPIC_TURN, {"result": shown, "spoken": self.spoken()})
         await log_chat(self.http, self.brain.session_id, self.brain.lang, text, reply, confidence)
         return reply
@@ -371,7 +407,7 @@ class BrainAgent(Agent):
             self.http, text, self.lang, self.brain.pack, question,
             metro.catalog_for_model() if metro and (not role or role.has("guide")) else None,
             metro.stations_for_model() if metro and (not role or role.has("nearest")) else None,
-            role, shop or None,
+            role, shop or None, self.visit.for_model(self.speaking_now),
         )
         log.info("open conversation: %s%s", routed.kind, f" ({routed.why})" if routed.why else "")
         if routed.kind == "nearest" and metro:
@@ -419,6 +455,7 @@ class BrainAgent(Agent):
         if routed.kind != "chat":
             return None
         said = f"{routed.reply} {question}".strip()
+        self.remember_turn(text, said, question)
         # The kiosk shows the same screen with Gemini's words; events are emptied so nothing is replayed.
         shown = {**self.last_result, "reply": {**self.last_result["reply"], "text": said}, "events": []}
         await self.publish(TOPIC_TURN, {"result": shown, "spoken": self.spoken()})
@@ -430,6 +467,7 @@ class BrainAgent(Agent):
         if not text:
             return
         verdict = await self.hear_who()
+        self.speaking_now = visit_mod.who_label(verdict.who, verdict.role) if verdict else "customer"
         if verdict and verdict.action == "ignored":
             log.info("turn left unanswered (%s): %s", verdict.why, text[:80])
             return
@@ -674,6 +712,8 @@ async def entrypoint(ctx: JobContext) -> None:
         fields = {k: v for k, v in data.items() if k in ("source", "text", "tap", "system", "partial", "sttConfidence")}
         if fields.get("system") in ("greet", "idle_30s") or (fields.get("tap") or {}).get("value") == "restart":
             who.reset()  # someone new at the counter: nobody is the orderer yet and no voice is remembered
+            agent.visit.reset()  # and nothing the last one said
+        agent.speaking_now = visit_mod.SCREEN
         if "lang" in data:
             if auto and data["lang"] in BRAIN_LANGUAGE and data["lang"] != agent.lang:
                 apply_language(data["lang"])  # typed in another language (or picked on the screen): the voice follows

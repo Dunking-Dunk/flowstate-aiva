@@ -122,6 +122,8 @@ Decide for the customer's last sentence:
 - kind = "chat" ONLY for small talk or a general question that needs no store facts (for example who you are, how the kiosk works, what a metro station or a kind of screen is in general, thanks). Then reply is one or two SHORT sentences in the customer's language ({language}).
 - You cannot see or check anything: not the weather, the time, queues, the place, the news, or the customer. If asked about something you cannot know, say briefly that you cannot check that. Never state a fact about the present moment or about this location.
 
+`visit`, when given, is what was said and learnt earlier in this visit: use it to understand the sentence and to fit the answer to them.
+
 Hard rules for a chat reply: no numbers or digits at all, never mention prices, costs, fares, offers, discounts, stock or availability, never say anything about the customer's order, payment, confirmation or tickets or TVs being available, never promise anything, never answer yes or no for the customer, no links. If you would need any of that, use "forward". Never ask a question yourself and do not use a question mark; the store asks the next question."""
 
 SCHEMA = {
@@ -186,6 +188,7 @@ async def route(
     stations: str | None = None,
     role: Role | None = None,
     shop: Shop | None = None,
+    visit: dict | None = None,
 ) -> Routed:
     """Ask Gemini whether this is small talk. Never raises: every failure is 'forward', so the brain answers."""
     if has_personal_data(text):
@@ -202,7 +205,7 @@ async def route(
     )
     body = {
         "systemInstruction": {"parts": [{"text": SYSTEM.format(place=place, language=LANGUAGE_NAME.get(lang, "English")) + style_block(role) + rules}]},
-        "contents": [{"role": "user", "parts": [{"text": json.dumps({"customer_said": text[:300], "kiosk_just_asked": question}, ensure_ascii=False)}]}],
+        "contents": [{"role": "user", "parts": [{"text": json.dumps({"customer_said": text[:300], "kiosk_just_asked": question, **({"visit": visit} if visit else {})}, ensure_ascii=False)}]}],
         "generationConfig": {"temperature": 0.3, "maxOutputTokens": 220, "responseMimeType": "application/json", "responseSchema": SCHEMA},
     }
     data, why = await llm.generate(http, body, ROUTER_TIMEOUT_S)

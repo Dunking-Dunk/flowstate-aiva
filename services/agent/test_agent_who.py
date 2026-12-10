@@ -260,6 +260,28 @@ def test_while_the_web_is_asked_she_says_so_first_and_otherwise_does_not():
     asyncio.run(go())
 
 
+def test_each_sentence_is_remembered_with_who_said_it_and_forgotten_with_the_visit():
+    async def go():
+        a, room, brain = make()
+
+        async def browsing(**fields):
+            return {"reply": {"text": "Where to?"}, "view": {"state": "BROWSE"}, "events": []}
+
+        brain.turn = browsing
+        feed(a, [me(id="A")])
+        await run(a, "two tickets to central")
+        feed(a, [me(id="A", talking=False), me(id="B")], sign=-1)
+        await run(a, "my mother cannot climb stairs")
+        assert [(who, said) for who, said, _ in a.visit.turns] == [("A (ordering)", "two tickets to central"), ("B (with them)", "my mother cannot climb stairs")]
+        feed(a, [me(id="A")])
+        await run(a, "my number is 98765 43210")  # nothing personal is kept
+        assert len(a.visit.turns) == 2
+        a.visit.reset()
+        assert a.visit.for_model() == {}
+
+    asyncio.run(go())
+
+
 def test_an_agent_with_no_speaker_set_up_behaves_as_before():
     async def go():
         a, room, brain = make()

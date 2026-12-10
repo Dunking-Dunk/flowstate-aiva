@@ -119,6 +119,13 @@ def then_ask(answer: str, question: str) -> str:
 # The metro guide is spoken at a counter and its details are on the route card: a reply of 11 seconds made the customer wait for all of it.
 METRO_LIMITS = (260, 2)
 
+# Given with the visit's memory (visit.py).
+VISIT_RULE = (
+    "\n\n`visit` is your memory of this visit: what was said, what you know about each person, what they looked at and what they turned down. People are marked "
+    "A, B, C for you only: never say a letter or call anyone by it. Use what you know: fit your advice to their needs, do not ask for something already told, "
+    "and do not offer again what was declined. If someone asks what they, or the others, said or wanted, answer from `visit` for the person speaking now."
+)
+
 RULES = """- If the customer asks to see something, call the matching tool instead of describing it: show it, then talk about it.
 - If they only chat, ask for a person or staff, or give a phone number, email or name, call no tool.
 - Never state a price, fare, stop count, size or feature from memory: only what {source}. Never invent a brand, station, offer, discount or warranty.
@@ -141,7 +148,7 @@ How to work:
 - Write every number in digits (750 watt, Rs 4,990), never in words. Of a warranty say only the years in the list, never what it covers.
 - While they are looking at one kind of product, "the most expensive", "the cheapest" or "the best one" means of that kind. When they ask about price, say the price.
 - show_extras lists accessories; add_extra adds one to what they already chose.
-- Sell like a person: give the reason that matters for how THEY will use it. When it truly helps, mention one better or cheaper choice, or an extra, once. If you do not know how they will use it, ask, but never ask again something already asked in `earlier`. If they say no, drop it. If the shop has nothing that fits, say so honestly and offer the nearest thing.
+- Sell like a person: give the reason that matters for how THEY will use it. When it truly helps, mention one better or cheaper choice, or an extra, once. If you do not know how they will use it, ask, but never ask again something already asked or told earlier in this visit. If they say no, drop it. If the shop has nothing that fits, say so honestly and offer the nearest thing.
 - If they ask why they would need an extra the store offered, explain what it is useful for, and then ask the store's question again.{lookup}
 """ + RULES + """
 
@@ -667,6 +674,7 @@ async def run_tools(
     answer_only: bool = False,
     may_stay_silent: bool = False,
     on_wait: Callable[[], None] | None = None,
+    visit: dict | None = None,
 ) -> Led | None:
     """One customer sentence. None when no tool was called or anything failed before the screen changed: the usual path then answers.
     `answer_only`: the store is waiting for a yes or no (its question is `question`), so a question may be answered, and an extra added when asked for,
@@ -688,11 +696,13 @@ async def run_tools(
     if may_stay_silent:
         declarations = [*declarations, SILENT_DECL]
         system += SILENT_RULE
+    if visit:
+        system += VISIT_RULE
     first = {
         "customer_said": text[:300],
         "kiosk_just_asked": question,
         "screen_now": screen_facts({"view": view, "reply": {"text": ""}}, shop)["screen"],
-        "earlier": [{"customer": c[:160], "assistant": a[:400]} for c, a in history[-3:]],
+        **({"visit": visit} if visit else {"earlier": [{"customer": c[:160], "assistant": a[:400]} for c, a in history[-3:]]}),
     }
     ctx = Ctx(brain, view, lang, last_result, http, text, on_wait)
     contents: list[dict] = [{"role": "user", "parts": [{"text": json.dumps(first, ensure_ascii=False)}]}]
@@ -701,6 +711,8 @@ async def run_tools(
     result: dict | None = last_result
     route: dict | None = None
     seen = [json.dumps(first["screen_now"], ensure_ascii=False), text, question]  # the facts the model may quote numbers from
+    # From the visit only the numbers count as facts ("you said you have 5 at home"): a customer's own words ("is there an offer?") must not let the model claim one.
+    seen.append(" ".join(sorted(phrasing._numbers(json.dumps(visit or {}, ensure_ascii=False)))))
     calls = 0
     model_calls = 0
     web_s = 0.0  # time spent asking the web does not count against the model's budget
