@@ -30,6 +30,9 @@ logic**; the kiosk works without it (Tier 0), and if it is down the kiosk falls 
 - **If anything fails** (no keys, token refused, room does not connect within about 5 s, drops mid-session) the kiosk keeps
   working with browser speech and typing. The customer is not stopped.
 
+The agent also sends `aiva.user` `{ speaking }` when the customer's voice starts and stops. Sarvam's speech-to-text sends no words until a sentence ends, so this
+is how the kiosk knows not to ask "are you still there?" in the middle of a long one.
+
 ## How the store's data reaches it
 It does not, on purpose. The agent talks only to the brain, and the brain reads the catalog, the places and the settings
 from the `data/` folder on every turn. So an edit in the admin (a new station, a new price) applies to the next sentence
@@ -75,6 +78,8 @@ with each spoken sentence: act on it, ask the orderer to confirm it, ask to repe
 - No message from the camera for 15 seconds (off, failed, not switched on in the shop): everything works as it did before.
 - A camera that sees nobody never silences a customer on its own: a sentence is ignored only when its voice was compared with the orderer's and did not match.
 - A person who comes back under a new camera id, and was never seen beside the orderer, is taken to be the orderer.
+- While only one person has been in view, they are never treated as a companion, and a voice sample that has not yet agreed with a second sentence turns nobody
+  away: it is replaced. The kiosk likewise keeps a lone person's number (`p1`) when the camera loses them for up to 20 seconds.
 - LiveKit's early (speculative) replies are switched off (`preemptive_generation=False`): a reply changes the order, so it runs once, on the whole sentence.
 - No speaker model or no `sherpa-onnx`: the camera alone decides. `AIVA_VOICE_ID=off` switches the voice part off; `AIVA_SPEAKER_MODEL` points at another model file.
 - `python tools/voice_check.py recordings/*.wav` measures how well it tells your own people apart on your own microphone, and whether `speaker.MATCH` fits.

@@ -12,12 +12,27 @@ describe("who is in view", () => {
     expect(people.update([face(0.68), face(0.14)], 100).map((p) => p.id)).toEqual(["p2", "p1"]);
   });
 
-  it("keeps the id through a short gap and gives a new one after a long one", () => {
+  it("keeps one person on their own as p1, however the camera loses them", () => {
     const people = new People();
     people.update([face(0.4)], 0);
     people.update([], 500);
     expect(people.update([face(0.4)], 1000)[0].id).toBe("p1");
-    expect(people.update([face(0.4)], 4000)[0].id).toBe("p2");
+    expect(people.update([face(0.4)], 4000)[0].id).toBe("p1"); // lost for a few seconds
+    expect(people.update([face(0.75)], 4100)[0].id).toBe("p1"); // moved a long way between two frames
+    for (let now = 4200; now < 12_000; now += 1000) people.update([], now);
+    expect(people.update([face(0.1)], 12_000)[0].id).toBe("p1");
+  });
+
+  it("starts counting again after a long absence", () => {
+    const people = new People();
+    people.update([face(0.1), face(0.7)], 0);
+    expect(people.update([face(0.4)], 60_000)[0].id).toBe("p1");
+  });
+
+  it("gives a new face a new number once two people have been seen together", () => {
+    const people = new People();
+    for (let now = 0; now < 500; now += 100) people.update([face(0.1), face(0.7)], now);
+    expect(people.update([face(0.4)], 4000)[0].id).toBe("p3"); // either of the two, or somebody else: not guessed
   });
 
   it("says whose lips keep moving, not whose mouth is just open", () => {

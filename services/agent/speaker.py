@@ -20,6 +20,8 @@ BLEND = 0.2  # how much a new sentence moves the voiceprint
 MIN_FRAMES = 2  # the lips must be seen moving in at least this many camera frames of the sentence: one is a flicker
 MARGIN_S = 0.4  # camera frames this long before the sentence starts and after it ends still belong to it
 
+COMPANY_FRAMES = 3  # this many camera messages with two people in them and the visit has more than one person (one or two can be a false face)
+
 ROLES = ("orderer", "companion", "unknown")
 ACTIONS = ("acted", "confirm", "repeat", "ignored")
 
@@ -94,6 +96,7 @@ class Presence:
         self.keep = keep
         self.clock = clock
         self.frames: list[tuple[float, str, list[Person]]] = []
+        self.crowded = 0  # messages with two or more people in them, this visit
 
     def update(self, raw: str | bytes | dict) -> bool:
         parsed = parse_presence(raw)
@@ -102,6 +105,8 @@ class Presence:
         now = self.clock()
         self.frames = [f for f in self.frames if now - f[0] <= self.keep]
         self.frames.append((now, *parsed))
+        if len(parsed[1]) > 1:
+            self.crowded += 1
         return True
 
     def watching(self) -> bool:
@@ -174,13 +179,16 @@ class Speaker:
     presence: Presence
     prints: Voiceprints = field(default_factory=Voiceprints)
     orderer: str | None = None
+    sure: bool = False  # the orderer's voiceprint has agreed with a later sentence at least once; until then it is one sample, and may be a bad one
     asked: int = 0  # unclear sentences in a row: she asks to repeat once, then stops asking (the screen shows choices to tap)
 
     def reset(self) -> None:
         """A new customer: nobody is the orderer yet and no voice is remembered."""
         self.orderer = None
         self.asked = 0
+        self.sure = False
         self.prints = Voiceprints()
+        self.presence.crowded = 0
 
     def judge(self, start: float, end: float, embedding: list[float] | None = None, seconds: float = 0.0, money: bool = False) -> Verdict:
         """`start` and `end` are when the sentence began and ended on the presence's clock. `embedding` is the voice's signature for it (None when there was no audio),
@@ -205,6 +213,20 @@ class Speaker:
         new_voice = voice is not None and bool(prints.prints) and best_score < MATCH  # nobody's voice we know
         here = {p.id for p in people}
         talkers = [p for p in people if p.talking and p.facing]
+        company = self.presence.crowded >= COMPANY_FRAMES
+        self.sure = self.sure or is_orderer
+
+        # One person, and nobody has ever been beside them: there is no companion to be. If the one sample of "their" voice has never agreed with them, the
+        # sample is the likelier mistake (an echo, a television, a mumbled first word), so it is replaced rather than held against them.
+        if not company and not self.sure and mine is not None and mine < MATCH and len(people) == 1 and people[0].facing:
+            p = people[0]
+            if p.talking and voice is not None:  # their lips are the proof: remember this voice instead
+                self.prints = Voiceprints()
+                self.prints.learn(p.id, voice)
+            else:
+                prints.rename(self.orderer, p.id)
+            self.orderer = p.id
+            return Verdict("acted", "orderer", p.id, "the only person here", mine)
 
         # The orderer's voice, though a new face is talking: the camera lost them and found them again under another id.
         if is_orderer and self.orderer not in here and len(talkers) == 1 and talkers[0].id not in prints.prints:
@@ -215,23 +237,22 @@ class Speaker:
         if not people:  # the camera is on and nobody is in front of it
             if is_orderer:
                 return Verdict("acted", "orderer", self.orderer, "the orderer is out of view but the voice matches", mine)
-            if mine is not None or elsewhere:  # the voice was compared and it is not the orderer's
+            if (mine is not None and (self.sure or company)) or elsewhere:  # the voice was compared with one to be trusted, and it is not the orderer's
                 return Verdict("ignored", why="nobody in view is speaking", voice=mine)
             # Nothing says this is a stranger: the camera may simply not see them (poor light, looking down, a face it cannot find), the sentence is too short to compare,
             # or there is no voice to compare it with. A customer the camera cannot see must still be answered.
             return Verdict("acted", why="the camera sees nobody and there is no voice to compare: not judged", voice=mine)
 
         # One person in view under an id never seen beside the orderer, while the orderer's own id has gone: the camera lost them and found them again.
-        # (A short "yes" has no voice to say so, and without this they would be asked to confirm their own order, again and again.)
+        # (A short "yes" has no voice to say so, and without this they would be asked to confirm their own order, again and again.) When there has never
+        # been a second person, it is them whatever the voice says; a voice that differs is then dealt with below as the orderer's own.
+        found_again = people and people[0].id not in prints.prints and (mine is None or mine >= MATCH) and not elsewhere
         if (
             self.orderer is not None
             and self.orderer not in here
             and len(people) == 1
             and (talkers or people[0].facing)
-            and people[0].id not in prints.prints
-            and (mine is None or mine >= MATCH)
-            and not elsewhere
-            and not self.presence.together(self.orderer, people[0].id)
+            and (not company or (found_again and not self.presence.together(self.orderer, people[0].id)))
         ):
             prints.rename(self.orderer, people[0].id)
             self.orderer = people[0].id
