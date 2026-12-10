@@ -21,7 +21,7 @@ export default async function UsagePage() {
       <PageHeader scope="shop" title="Usage and cost" subtitle="What this shop used, and an estimate of what that costs to run." />
       <div className="mb-5 grid gap-3 sm:grid-cols-3">
         <Tile label="Chats, 30 days" value={String(month.conversations)} note={`${month.turns} turns`} />
-        <Tile label="Orders paid, 30 days" value={String(month.orders)} note={`${inr(month.paidTotal)} taken`} />
+        <Tile label="Orders, 30 days" value={String(month.orders)} note={`${inr(month.paidTotal)} paid`} />
         <Tile label="Estimated cost, 30 days" value={inr(Math.round(month.estimate.total))} note={month.conversations ? `${inr(Math.round((month.estimate.total / month.conversations) * 100) / 100)} a chat` : undefined} strong />
       </div>
       <Card title="By period" note={month.estimate.assumptions}>

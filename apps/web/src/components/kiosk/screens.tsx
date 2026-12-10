@@ -240,9 +240,9 @@ function Picture({ src, className }: { src: string; className: string }) {
 /** One product on its own, when the shop wrote or pictured something about it: large, with its selling points. */
 function ProductFocus({ card, t, onTap }: { card: Card; t: Strings; onTap: Tap }) {
   return (
-    <section className={cn(panel, "flex flex-col gap-4 p-6 portrait:p-9")}>
+    <section className={cn(panel, "flex flex-col gap-3 p-5 portrait:gap-4 portrait:p-9")}>
       <div className="flex gap-6 portrait:flex-col">
-        {card.picture && <Picture src={card.picture} className="h-64 w-64 portrait:h-[420px] portrait:w-full" />}
+        {card.picture && <Picture src={card.picture} className="h-56 w-56 portrait:h-[420px] portrait:w-full" />}
         <div className="flex min-w-0 flex-1 flex-col gap-3">
           {card.goodFor && (
             <span className="flex w-fit items-center gap-1.5 rounded-full bg-primary/10 px-3 py-1 text-[15px] font-semibold text-primary portrait:text-xl">
@@ -266,7 +266,8 @@ function ProductFocus({ card, t, onTap }: { card: Card; t: Strings; onTap: Tap }
       </div>
       {card.description && <p className="m-0 text-lg leading-relaxed text-muted-foreground portrait:text-2xl">{card.description}</p>}
       {card.subtitle && <p className="m-0 text-[15px] leading-relaxed text-muted-foreground portrait:text-xl">{card.subtitle}</p>}
-      <Button size="touch" onClick={() => onTap("option", card.id)}>
+      {/* Held in view: a long description scrolls behind it. */}
+      <Button size="touch" onClick={() => onTap("option", card.id)} className="sticky -bottom-3 z-10 shadow-lg landscape:h-14">
         {t.choose} {card.title}
       </Button>
     </section>
@@ -309,9 +310,9 @@ export function BrowseScreen({ view, t, onTap }: { view: ViewModel; t: Strings; 
               <button
                 type="button"
                 onClick={() => onTap("option", c.id)}
-                className={cn(panel, pressable, "group flex w-full min-h-[112px] items-center gap-5 px-5 py-4 text-left portrait:min-h-[148px] portrait:gap-7 portrait:px-8")}
+                className={cn(panel, pressable, "group flex w-full min-h-[100px] items-center gap-5 px-5 py-3 text-left portrait:min-h-[148px] portrait:gap-7 portrait:px-8 portrait:py-4")}
               >
-                {c.picture && <Picture src={c.picture} className="h-24 w-24 portrait:h-32 portrait:w-32" />}
+                {c.picture && <Picture src={c.picture} className="h-20 w-20 portrait:h-32 portrait:w-32" />}
                 <span className="flex min-w-0 flex-1 flex-col gap-1">
                   {c.badges?.[0] && (
                     <span className="w-fit rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wider text-primary portrait:text-base">
@@ -421,11 +422,10 @@ const stepper = "h-10 w-10 rounded-full portrait:h-16 portrait:w-16 [&_svg]:size
 function EditableLine({ line, t, onTap }: { line: CartLine; t: Strings; onTap: Tap }) {
   const key = line.key ?? line.id;
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-xl portrait:text-2xl">
-      {line.picture && <Picture src={line.picture} className="h-16 w-16 portrait:h-24 portrait:w-24" />}
-      <span className="min-w-0 flex-1">{line.label}</span>
-      <span className="font-semibold tabular-nums">{inr(line.unitPrice * line.qty)}</span>
-      <span className="flex w-full items-center gap-2">
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xl portrait:text-2xl">
+      {line.picture && <Picture src={line.picture} className="h-14 w-14 portrait:h-24 portrait:w-24" />}
+      <span className="min-w-40 flex-1 leading-snug">{line.label}</span>
+      <span className="flex items-center gap-2">
         <Button type="button" variant="outline" size="icon" aria-label={`${t.oneLess}: ${line.label}`} onClick={() => onTap("button", lineTap("less", key))} className={stepper}>
           <Minus aria-hidden="true" />
         </Button>
@@ -433,10 +433,11 @@ function EditableLine({ line, t, onTap }: { line: CartLine; t: Strings; onTap: T
         <Button type="button" variant="outline" size="icon" aria-label={`${t.oneMore}: ${line.label}`} onClick={() => onTap("button", lineTap("more", key))} className={stepper}>
           <Plus aria-hidden="true" />
         </Button>
-        <Button type="button" variant="ghost" onClick={() => onTap("button", lineTap("remove", key))} className="ml-auto text-base text-muted-foreground portrait:h-16 portrait:text-xl">
-          {t.removeLine}
-        </Button>
       </span>
+      <span className="min-w-24 text-right font-semibold tabular-nums">{inr(line.unitPrice * line.qty)}</span>
+      <Button type="button" variant="ghost" onClick={() => onTap("button", lineTap("remove", key))} className="h-10 px-2 text-base text-muted-foreground portrait:h-16 portrait:text-xl">
+        {t.removeLine}
+      </Button>
     </div>
   );
 }
@@ -556,7 +557,7 @@ export function CompareScreen({ view, t, onTap }: { view: ViewModel; t: Strings;
   const cmp = view.compare;
   if (!cmp) return <BrowseScreen view={view} t={t} onTap={onTap} />;
   return (
-    <div className="flex flex-1 flex-col gap-5">
+    <div className="flex flex-1 flex-col gap-3 portrait:gap-5">
       <Chips view={view} t={t} onTap={onTap} />
       <div className={cn(panel, "overflow-hidden")}>
         <table className="w-full border-collapse text-lg portrait:text-2xl">
@@ -564,7 +565,7 @@ export function CompareScreen({ view, t, onTap }: { view: ViewModel; t: Strings;
             <tr className="bg-muted/60">
               <th scope="col" className="w-1/4" />
               {cmp.columns.map((c) => (
-                <th key={c} scope="col" className="px-4 py-4 text-left text-2xl font-bold leading-snug portrait:text-3xl">
+                <th key={c} scope="col" className="px-4 py-3 text-left text-2xl font-bold leading-snug portrait:py-4 portrait:text-3xl">
                   {c}
                 </th>
               ))}
@@ -573,11 +574,11 @@ export function CompareScreen({ view, t, onTap }: { view: ViewModel; t: Strings;
           <tbody>
             {cmp.rows.map((r) => (
               <tr key={r.label} className="border-t border-border">
-                <th scope="row" className="px-5 py-3.5 text-left font-medium text-muted-foreground">
+                <th scope="row" className="px-5 py-2 text-left font-medium text-muted-foreground portrait:py-3.5">
                   {r.label}
                 </th>
                 {r.values.map((v, i) => (
-                  <td key={i} className="px-4 py-3.5">
+                  <td key={i} className="px-4 py-2 portrait:py-3.5">
                     {v}
                   </td>
                 ))}
@@ -592,7 +593,8 @@ export function CompareScreen({ view, t, onTap }: { view: ViewModel; t: Strings;
           {cmp.reason}
         </p>
       )}
-      <div className="mt-auto flex gap-3 portrait:flex-wrap">
+      {/* Held in view: choosing is never below the fold. */}
+      <div className="sticky -bottom-6 z-10 mt-auto flex gap-3 bg-background/95 py-2 portrait:-bottom-8 portrait:flex-wrap">
         {view.cards.map((c, i) => (
           <Button size="touch" variant={i === 0 ? "default" : "outline"} key={c.id} onClick={() => onTap("option", c.id)} className="h-auto min-h-16 flex-1 whitespace-normal py-3 leading-snug portrait:min-h-24">
             {t.choose} {c.title}
@@ -632,7 +634,7 @@ export function PayScreen({ view, t, orderId, onTap }: { view: ViewModel; t: Str
     <div className={cn("flex min-h-11 items-center gap-2.5 rounded-full px-5 py-2 text-base font-semibold portrait:min-h-14 portrait:text-xl", practice ? "bg-amber-100 text-amber-900" : "bg-primary/10 text-primary")}>{text}</div>
   );
   const actions = "mt-auto flex gap-3 portrait:w-full portrait:flex-col";
-  const card = cn(panel, "flex flex-col items-center gap-2 p-5 portrait:gap-3 portrait:p-10");
+  const card = cn(panel, "flex flex-col items-center gap-2 p-5 portrait:gap-3 portrait:p-8");
   const amount = <span className="text-4xl font-bold tabular-nums portrait:text-6xl">{inr(view.total)}</span>;
   if (method === "counter") {
     return (
@@ -644,7 +646,7 @@ export function PayScreen({ view, t, orderId, onTap }: { view: ViewModel; t: Str
           <span className="max-w-[320px] text-center text-muted-foreground portrait:max-w-[480px] portrait:text-2xl">{t.showOrderNumber}</span>
         </div>
         <div className={actions}>
-          <Button size="touch" onClick={() => onTap("button", TAP.atCounter)}>
+          <Button size="touch" onClick={() => onTap("button", TAP.atCounter)} className="landscape:h-14">
             {t.gotIt}
           </Button>
           {back}
@@ -663,7 +665,7 @@ export function PayScreen({ view, t, orderId, onTap }: { view: ViewModel; t: Str
         {amount}
         <div className="rounded-2xl border border-border bg-white p-3">
           <div className="portrait:hidden">{code(176)}</div>
-          <div className="hidden portrait:block">{code(420)}</div>
+          <div className="hidden portrait:block">{code(320)}</div>
         </div>
         <span className="max-w-[280px] break-all text-center font-mono text-xs text-muted-foreground portrait:max-w-[420px] portrait:text-base">
           {orderId}

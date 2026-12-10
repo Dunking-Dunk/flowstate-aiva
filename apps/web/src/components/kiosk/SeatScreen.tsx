@@ -16,7 +16,7 @@ export function SeatScreen({ view, t, onTap }: { view: ViewModel; t: Strings; on
   const rows = Array.from({ length: seats.rows }, (_, i) => String.fromCharCode(65 + i));
   const cols = Array.from({ length: seats.cols }, (_, i) => i + 1);
   const aisle = Math.ceil(seats.cols / 2); // a walkway down the middle, as in a hall
-  const step = "h-11 w-11 rounded-full portrait:h-20 portrait:w-20 [&_svg]:size-5 portrait:[&_svg]:size-8";
+  const step = "h-11 w-11 rounded-full portrait:h-16 portrait:w-16 [&_svg]:size-5 portrait:[&_svg]:size-8";
   const key = (look: string, label: string) => (
     <span className="flex items-center gap-2">
       <span className={cn("h-5 w-5 rounded-t-lg rounded-b portrait:h-7 portrait:w-7", look)} aria-hidden="true" />
@@ -64,7 +64,7 @@ export function SeatScreen({ view, t, onTap }: { view: ViewModel; t: Strings; on
         </div>
       </div>
 
-      <div className="rounded-3xl border border-border bg-card p-4 shadow-[0_12px_32px_-18px_rgba(15,23,42,0.25)] landscape:p-3 portrait:p-6">
+      <div className="rounded-3xl border border-border bg-card p-4 shadow-[0_12px_32px_-18px_rgba(15,23,42,0.25)] landscape:p-3 portrait:p-5">
         <div className="mx-auto mb-4 w-3/4 landscape:mb-2">
           <div aria-hidden="true" className="h-2 rounded-t-[100%] bg-gradient-to-b from-primary/50 to-primary/10" />
           <div className="pt-1 text-center text-xs font-semibold uppercase tracking-[0.4em] text-muted-foreground portrait:text-lg">{t.screen}</div>
@@ -88,7 +88,7 @@ export function SeatScreen({ view, t, onTap }: { view: ViewModel; t: Strings; on
                     aria-pressed={mine.has(seat)}
                     disabled={taken.has(seat)}
                     onClick={() => onTap("button", seatTap(seat))}
-                    className={cn("h-11 min-w-0 flex-1 rounded-t-xl rounded-b-md text-sm font-semibold transition landscape:h-8 portrait:h-14 portrait:text-lg", look, col === aisle && "mr-5 portrait:mr-8")}
+                    className={cn("h-11 min-w-0 flex-1 rounded-t-xl rounded-b-md text-sm font-semibold transition landscape:h-8 portrait:h-12 portrait:text-lg", look, col === aisle && "mr-5 portrait:mr-8")}
                   >
                     {col}
                   </button>

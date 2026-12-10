@@ -534,7 +534,9 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
 
   const view = result?.view;
   const state = view?.state ?? "IDLE";
-  const onGreeting = !result || state === "IDLE";
+  const staff = view?.banner === "staff_requested";
+  // Staff called from the welcome screen gets the handoff screen too, with its way back.
+  const onGreeting = (!result || state === "IDLE") && !staff;
 
   // A payment being made on the customer's phone: ask now and then whether it arrived, and do not give up on someone for looking away from this screen.
   const awaitingPayment = state === "PAY" && view?.pay?.method === "stripe";
@@ -565,7 +567,6 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
       window.clearTimeout(limit);
     };
   }, [awaitingPayment]);
-  const staff = view?.banner === "staff_requested";
 
   // A last safety net: if "speaking" stays on far longer than any reply could take, the browser lost its end event.
   // Clear it so listening and the idle timer carry on.
@@ -856,9 +857,10 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
       {setupNote}
       {judgeView}
       {panel}
+      {/* The screen is zoomed to a fixed design size (useFitToScreen), so the compact spacing follows landscape, not the window's height. */}
       <div ref={setFrame} style={fit} className="kiosk flex flex-col overflow-hidden bg-gradient-to-br from-slate-50 via-white to-blue-50/70 text-foreground print:hidden">
         {header}
-        <div className="flex min-h-0 flex-1 items-center gap-14 px-12 py-8 portrait:flex-col portrait:items-stretch portrait:gap-10 portrait:px-14 [@media(max-height:860px)]:py-4">
+        <div className="flex min-h-0 flex-1 items-center gap-14 px-12 py-8 portrait:flex-col portrait:items-stretch portrait:gap-10 portrait:px-14 landscape:py-4">
           {/* Wrapped as on the order screen below, so the 3D character stays loaded when the screen changes. */}
           <aside className="flex h-full shrink-0 flex-col landscape:w-[500px] portrait:min-h-0 portrait:flex-1">
             <FaceStage
@@ -879,9 +881,9 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
           ) : (
             <>
             {/* Tighter on a short screen; if it still does not fit it scrolls from the top rather than losing the headline. */}
-            <main className="flex max-h-full w-full max-w-[780px] flex-col gap-8 overflow-y-auto px-1 [justify-content:safe_center] landscape:flex-1 portrait:max-w-none [@media(max-height:860px)]:gap-4 [@media(min-height:861px)_and_(max-height:1100px)]:gap-5">
+            <main className="flex max-h-full w-full max-w-[780px] flex-col gap-8 overflow-y-auto px-1 [justify-content:safe_center] landscape:flex-1 portrait:max-w-none landscape:gap-4">
               <div className="flex flex-col gap-3">
-                <h1 className="m-0 text-[52px] font-extrabold leading-[1.05] tracking-tight portrait:text-7xl [@media(max-height:860px)]:text-[40px]">{t.greetingTitle}</h1>
+                <h1 className="m-0 text-[52px] font-extrabold leading-[1.05] tracking-tight portrait:text-7xl landscape:text-[40px]">{t.greetingTitle}</h1>
                 <p className="m-0 text-xl text-slate-500 portrait:text-3xl">{(cfg?.languages ?? DEFAULT_LANGUAGES).length > 1 || autoAvailable ? t.greetingSub : t.greetingSubOne}</p>
               </div>
               <LanguagePicker lang={lang} onLang={pickLang} auto={autoLang} autoAvailable={autoAvailable} onAuto={pickAuto} large allowed={cfg?.languages ?? DEFAULT_LANGUAGES} />
