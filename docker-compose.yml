@@ -101,8 +101,8 @@ services:
       # Speed: "store" (default) speaks the store's own line right after the tools ran; "model" asks the model to word it first (about half a second slower).
       AIVA_REPLY_WORDING: ${AIVA_REPLY_WORDING:-}
       AIVA_NOT_FOR_ME: ${AIVA_NOT_FOR_ME:-}
-      # The photoreal face renderer (profile avatar). Empty = the drawn face. With it:  AVATAR_RENDERER_URL=http://avatar:8010
-      AVATAR_RENDERER_URL: ${AVATAR_RENDERER_URL:-}
+      # The photoreal face renderer (profile avatar). Used only when the admin switches the photoreal face on; if the renderer is not running the agent falls back to the 3D face.
+      AVATAR_RENDERER_URL: ${AVATAR_RENDERER_URL:-http://avatar:8010}
     restart: unless-stopped
 
   # A plain Postgres for the data plan (docs/PRODUCT-PLAN.md, part C; how it is used: db/README.md). Opt-in, so a normal `docker compose up` is unchanged:
