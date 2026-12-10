@@ -464,7 +464,7 @@ function EditableLine({ line, t, onTap }: { line: CartLine; t: Strings; onTap: T
 /** Under the choices, while an order of several products is being put together: what is in it, and the way to finish. */
 export function OrderBar({ view, t, onTap }: { view: ViewModel; t: Strings; onTap: Tap }) {
   return (
-    <section aria-label={t.order} className="mt-5 flex shrink-0 flex-wrap items-center gap-3 rounded-2xl bg-white px-5 py-4 ring-1 ring-slate-900/10">
+    <section aria-label={t.order} className="sticky -bottom-3 z-10 mt-5 flex shrink-0 flex-wrap items-center gap-3 rounded-2xl bg-white px-5 py-4 shadow-lg ring-1 ring-slate-900/10">
       <h2 className={`m-0 ${eyebrow}`}>{t.order}</h2>
       <ul className="m-0 flex min-w-0 flex-1 list-none flex-wrap gap-2 p-0">
         {view.cart.map((l) => (
@@ -536,8 +536,9 @@ export function ConfirmScreen({ view, t, onTap }: { view: ViewModel; t: Strings;
         )}
       </div>
       {view.state === "CONFIRM" && (
-        <>
-          <div className="mt-auto flex gap-3 portrait:flex-col">
+        // Held at the bottom of the screen: a long order scrolls behind, and paying is never out of sight.
+        <div className="sticky -bottom-6 z-10 mt-auto flex flex-col gap-3 bg-white/95 py-3 portrait:-bottom-8">
+          <div className="flex gap-3 portrait:flex-col">
             <button onClick={() => onTap("button", TAP.yes)} className={`${primary} h-20 flex-[2] text-2xl portrait:h-28 portrait:flex-none portrait:text-4xl`}>
               {t.yesPay} {inr(view.total)}
             </button>
@@ -546,7 +547,7 @@ export function ConfirmScreen({ view, t, onTap }: { view: ViewModel; t: Strings;
             </button>
           </div>
           <p className="m-0 text-[15px] text-gray-500 portrait:text-center portrait:text-xl">{t.clearYes}</p>
-        </>
+        </div>
       )}
     </div>
   );
