@@ -60,6 +60,15 @@ describe.skipIf(!URL)("postgres data layer", () => {
     for (const t of ["catalog_items", "catalog_history", "sessions", "turns", "events", "orders", "order_lines", "handoffs", "settings_versions", "audit_log", "shops", "kiosks", "users"]) expect(tables).toContain(t);
   });
 
+  it("keeps a shop's picture and gives back the same bytes", async () => {
+    const { savePicture, readPicture } = await import("@/core/pictures");
+    await db.query("insert into shops (id, name, vertical) values ('pictures-shop', 'Pictures', 'tv-retail') on conflict (id) do nothing");
+    const bytes = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.from("a shop's own picture")]);
+    const url = await savePicture("pictures-shop", bytes);
+    expect(await savePicture("pictures-shop", bytes)).toBe(url); // the same picture again is the same address
+    expect(await readPicture(url.split("/").pop()!)).toEqual({ bytes, type: "image/jpeg" });
+  });
+
   it("two copies of the app starting together do not both migrate", async () => {
     const other = `${schema}_b`;
     await admin.query(`create schema ${other}`);
