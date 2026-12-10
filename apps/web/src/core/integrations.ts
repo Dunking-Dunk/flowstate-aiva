@@ -1,4 +1,4 @@
-import { emailConfig, whatsappConfig } from "@/modules/notify/providers";
+import { emailConfig, smsConfig, whatsappConfig } from "@/modules/notify/providers";
 import { publicBase } from "@/modules/payment/receipts";
 import { isTestKey, stripeConfig } from "@/modules/payment/stripe";
 
@@ -9,6 +9,7 @@ export interface Integrations {
   webhook: boolean;
   whatsapp: boolean;
   email: boolean;
+  sms: boolean;
   /** PUBLIC_URL is set, so a customer's phone can open the receipt and come back from the payment page. */
   publicAddress: boolean;
 }
@@ -20,6 +21,7 @@ export function integrations(env: Record<string, string | undefined> = process.e
     webhook: !!stripe?.webhookSecret,
     whatsapp: !!whatsappConfig(env),
     email: !!emailConfig(env),
+    sms: !!smsConfig(env),
     publicAddress: !!publicBase(env),
   };
 }

@@ -228,6 +228,8 @@ export function composeConfig(platform: AppConfig, shop: ShopRow, kiosk?: KioskR
   const merged = deepMerge(platform, layers) as Record<string, unknown>;
   merged.activePack = pack;
   merged.tenant = shop.id;
+  const copy = typeof merged.preset === "string" ? shop.presets?.[merged.preset] : undefined;
+  if (copy) merged.presetCopy = copy;
   delete merged.livePack; // the platform's showcase pack is for the unpaired demo, never for a shop's counter
   const config = parseConfig(merged, `shop ${shop.id}`);
   validate(config);

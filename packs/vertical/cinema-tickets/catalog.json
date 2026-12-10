@@ -1,0 +1,72 @@
+{
+  "pack": "cinema-tickets",
+  "demo": true,
+  "note": "A demo cinema. Every film, time and price is invented. A film is seated when it says shows, seat_rows and seat_cols; the price is per ticket.",
+  "currency": "INR",
+  "items": [
+    {
+      "id": "chola-moon",
+      "label": "Chola Moon",
+      "price": 190,
+      "attrs": {
+        "kind": "film",
+        "hall": "Screen 1",
+        "seat_rows": 6,
+        "seat_cols": 10,
+        "shows": "10:30,14:00,18:30,21:45",
+        "description": "A period adventure about a navigator and a lost fleet.",
+        "picture": "/products/cinema-tickets/chola-moon.svg"
+      }
+    },
+    {
+      "id": "marina-nights",
+      "label": "Marina Nights",
+      "price": 170,
+      "attrs": {
+        "kind": "film",
+        "hall": "Screen 2",
+        "seat_rows": 5,
+        "seat_cols": 8,
+        "shows": "11:15,15:00,19:15,22:00",
+        "description": "A warm comedy about three friends and a food cart on the beach.",
+        "picture": "/products/cinema-tickets/marina-nights.svg"
+      }
+    },
+    {
+      "id": "paper-kites",
+      "label": "Paper Kites",
+      "price": 150,
+      "attrs": {
+        "kind": "film",
+        "hall": "Screen 2",
+        "seat_rows": 5,
+        "seat_cols": 8,
+        "shows": "09:45,13:00,17:30",
+        "description": "An animated story of a girl who sends letters by kite.",
+        "picture": "/products/cinema-tickets/paper-kites.svg"
+      }
+    },
+    {
+      "id": "last-platform",
+      "label": "The Last Platform",
+      "price": 210,
+      "attrs": {
+        "kind": "film",
+        "hall": "Screen 3",
+        "seat_rows": 7,
+        "seat_cols": 12,
+        "shows": "12:00,16:30,20:45",
+        "description": "A thriller set on the final train of the night.",
+        "picture": "/products/cinema-tickets/last-platform.svg"
+      }
+    },
+    {
+      "id": "addon_combo",
+      "label": "Popcorn and cola combo",
+      "price": 260,
+      "attrs": {
+        "kind": "addon"
+      }
+    }
+  ]
+}

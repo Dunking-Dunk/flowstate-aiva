@@ -1,0 +1,19 @@
+{
+  "id": "cinema-tickets",
+  "name": "Cinema box office",
+  "summary": "Films first, then the show, the seats on a map and one snack combo.",
+  "manner": "Be a quick box office clerk: keep every line short, and mention the combo once.",
+  "packs": [
+    "cinema-tickets"
+  ],
+  "selling": {
+    "severalProducts": false,
+    "upsell": true,
+    "pictures": true
+  },
+  "stages": {
+    "needs": "skip",
+    "compare": false,
+    "offers": 1
+  }
+}

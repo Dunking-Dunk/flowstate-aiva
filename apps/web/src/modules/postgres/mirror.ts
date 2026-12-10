@@ -55,7 +55,8 @@ export function mirrorOrder(order: { orderId: string; sessionId: string; pack: s
   const pool = getPool();
   if (!pool) return;
   const lines = order.cart.map((l) => ({ label: l.label, qty: l.qty, unitPrice: l.unitPrice }));
-  inOrder(order.sessionId, () => recordOrder(pool, { ...order, lines, ts: Date.now() }), "write order");
+  const seats = order.cart.reduce((n, l) => n + (l.seats?.length ?? 0), 0);
+  inOrder(order.sessionId, () => recordOrder(pool, { ...order, lines, seats, ts: Date.now() }), "write order");
 }
 
 /** The admin changed the catalog: the database's copy is made equal to the file's, with a history row for each item that changed. */

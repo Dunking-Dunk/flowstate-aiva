@@ -35,7 +35,7 @@ export const PRESENCE = {
  */
 export function worthKeeping(view: { state: string; cart: unknown[] } | undefined): boolean {
   if (!view || view.state === "BILL" || view.state === "END") return false;
-  return view.cart.length > 0 || ["BROWSE", "COMPARE", "UPSELL", "CONFIRM", "PAY"].includes(view.state);
+  return view.cart.length > 0 || ["BROWSE", "COMPARE", "SEATS", "UPSELL", "CONFIRM", "PAY"].includes(view.state);
 }
 
 export type PresenceEvent = "arrived" | "left" | null;

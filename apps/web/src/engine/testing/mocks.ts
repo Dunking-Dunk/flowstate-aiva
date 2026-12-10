@@ -94,8 +94,8 @@ export class MockPayment implements PaymentPort {
 }
 
 export class MockNotify implements NotifyPort {
-  sent: { channel: "whatsapp" | "email"; to: string; payload: { orderId: string; total: number; message?: string } }[] = [];
-  async send(channel: "whatsapp" | "email", to: string, payload: { orderId: string; total: number }) {
+  sent: { channel: "whatsapp" | "email" | "sms"; to: string; payload: { orderId: string; total: number; message?: string } }[] = [];
+  async send(channel: "whatsapp" | "email" | "sms", to: string, payload: { orderId: string; total: number }) {
     this.sent.push({ channel, to, payload });
     return { simulated: true as const };
   }

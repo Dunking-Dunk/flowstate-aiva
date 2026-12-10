@@ -28,7 +28,15 @@ export const TAP = {
   /** An order of several products: nothing more to add, show it and ask to confirm. */
   checkout: "checkout",
   done: "done",
+  /** The seat map: these seats are right. */
+  seatsDone: "seats_done",
 } as const;
+
+/** The seat map's other taps: one seat, a show time, how many tickets. */
+export const seatTap = (seat: string) => `seat:${seat}`;
+export const showTap = (time: string) => `show:${time}`;
+export const ticketsTap = (n: number) => `tickets:${n}`;
+export const scanTap = (code: string) => `scan:${code}`;
 
 export type TapButton = (typeof TAP)[keyof typeof TAP];
 

@@ -20,7 +20,7 @@ export interface MessageLog {
   shopId?: string;
   kioskId?: string;
   orderId: string;
-  channel: "whatsapp" | "email";
+  channel: "whatsapp" | "email" | "sms";
   state: MessageState;
   attempts: number;
   last2: string | null;
@@ -51,10 +51,10 @@ export class QueuedNotify implements NotificationModule {
     private readonly options: QueueOptions = {},
   ) {}
 
-  async send(channel: "whatsapp" | "email", to: string, payload: { orderId: string; total: number; message?: string }): Promise<{ simulated: boolean; queued?: boolean }> {
+  async send(channel: "whatsapp" | "email" | "sms", to: string, payload: { orderId: string; total: number; message?: string }): Promise<{ simulated: boolean; queued?: boolean }> {
     const delays = this.options.delays ?? RETRY_AFTER_MS;
     const log = this.options.log ?? writeLog;
-    const entry = { id: crypto.randomUUID(), ...this.where, orderId: payload.orderId, channel, last2: channel === "whatsapp" ? to.slice(-2) : null };
+    const entry = { id: crypto.randomUUID(), ...this.where, orderId: payload.orderId, channel, last2: channel === "email" ? null : to.slice(-2) };
     const once = () => this.inner.send(channel, to, { ...payload, messageId: entry.id });
     try {
       const sent = await once();

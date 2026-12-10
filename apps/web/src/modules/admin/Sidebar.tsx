@@ -20,6 +20,7 @@ const ITEMS: Item[] = [
   { href: "/admin", label: "Overview", hint: "How the shop is doing", group: "shop", show: () => true },
   { href: "/admin/conversations", label: "Conversations", hint: "Every chat, in detail", group: "shop", show: () => true },
   { href: "/admin/orders", label: "Orders", hint: "What was ordered and paid", group: "shop", show: (c) => c.database },
+  { href: "/admin/reports", label: "Counter reports", hint: "Each counter, and what sells", group: "shop", show: (c) => c.database },
   { href: "/staff", label: "Staff screen", hint: "Calls, cash, handing over", group: "shop", show: (c) => c.database },
   { href: "/admin/catalog", label: "What you sell", hint: "Items, prices, what is sold out", group: "shop", show: () => true },
   { href: "/admin/kiosks", label: "Counters", hint: "Pair a screen, see who is online", group: "shop", show: (c) => c.ownShop && c.database },

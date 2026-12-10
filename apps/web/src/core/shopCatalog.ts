@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { planImport, type ImportMode, type ImportPlan, type Item } from "@/modules/catalog/csv";
 import { ConfigError } from "./config";
+import { isVertical } from "./verticals";
 import { deleteCatalogItem, readCatalog, resetCatalog, saveCatalogItem, upsellItems } from "./packData";
 import { DEFAULT_SHOP, ensureShopCatalog, shippedCatalog } from "./shops";
 import { CatalogFileSchema, CatalogItemSchema, type CatalogFile } from "@/modules/catalog/schema";
@@ -26,7 +27,8 @@ export async function shopPacks(shopId: string): Promise<string[]> {
   const shop = await getShop(pool, shopId);
   if (!shop) throw new ConfigError(`There is no shop "${shopId}".`);
   const kiosks = await listKiosks(pool, shopId);
-  return [...new Set([shop.vertical, ...kiosks.map((k) => k.pack)])];
+  const second = [shop.settings, ...kiosks.map((k) => k.settings)].map((s) => s.alsoSells).filter((p): p is string => isVertical(p));
+  return [...new Set([shop.vertical, ...kiosks.map((k) => k.pack), ...second])];
 }
 
 async function checkPack(shopId: string, pack: string): Promise<void> {

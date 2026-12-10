@@ -21,6 +21,7 @@ export const ShopSettingsSchema = z.strictObject({
   payment: PaymentSchema.optional(),
   stages: StagesSchema.optional(),
   notes: NotesSchema.optional(),
+  alsoSells: z.union([z.literal("none"), VerticalSchema]).optional(),
   tone: z.string().max(400).optional(),
   note: z.string().max(200).optional(),
   selling: SellingSchema,

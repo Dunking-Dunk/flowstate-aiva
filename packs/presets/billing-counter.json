@@ -1,0 +1,20 @@
+{
+  "id": "billing-counter",
+  "name": "Billing counter",
+  "summary": "Scan, say or tap each item; a running bill, then pay. Nothing is offered.",
+  "manner": "Be a brisk billing assistant: say only what was added and the total, and never sell anything.",
+  "packs": [
+    "billing",
+    "cafe",
+    "cinema-snacks"
+  ],
+  "selling": {
+    "severalProducts": true,
+    "upsell": false,
+    "pictures": false
+  },
+  "stages": {
+    "needs": "skip",
+    "compare": false
+  }
+}

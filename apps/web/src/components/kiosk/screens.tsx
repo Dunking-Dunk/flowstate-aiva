@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { QrCode } from "./QrCode";
 import type { CartLine, Card, LangCode, ViewModel } from "@/core/types";
 import { languageName, type Strings } from "./i18n";
@@ -682,6 +682,17 @@ export function BillScreen({ view, t, orderId, onTap }: { view: ViewModel; t: St
   const [byEmail, setByEmail] = useState(false);
   const masked = digits.length <= 4 ? digits : digits.slice(0, 2) + "•".repeat(digits.length - 4) + digits.slice(-2);
   const press = (d: string) => setDigits((v) => (v.length < 10 ? v + d : v));
+  // A counter with a receipt printer prints each order once, as soon as its receipt is on screen.
+  const autoPrint = view.receipt?.autoPrint === true;
+  const printed = useRef<string>(undefined);
+  useEffect(() => {
+    if (!autoPrint || !orderId || printed.current === orderId) return;
+    const timer = setTimeout(() => {
+      printed.current = orderId;
+      window.print();
+    }, 700);
+    return () => clearTimeout(timer);
+  }, [autoPrint, orderId]);
   return (
     <div className="grid flex-1 grid-cols-2 gap-5 portrait:grid-cols-1">
       <section className="flex flex-col gap-3 rounded-2xl border-[1.5px] border-gray-300 p-6 text-[17px] portrait:text-2xl">
@@ -779,7 +790,7 @@ export function BillScreen({ view, t, orderId, onTap }: { view: ViewModel; t: St
           </button>
         )}
         {(!view.receipt?.noPhone || (byEmail && view.receipt?.email)) && (
-          <span className="text-sm text-gray-500 portrait:text-lg">{view.receipt?.whatsapp || (byEmail && view.receipt?.email) ? t.sendingReal : t.sendingSimulated}</span>
+          <span className="text-sm text-gray-500 portrait:text-lg">{view.receipt?.whatsapp || view.receipt?.sms || (byEmail && view.receipt?.email) ? t.sendingReal : t.sendingSimulated}</span>
         )}
       </section>
     </div>

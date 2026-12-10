@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { adminContext } from "@/core/adminPage";
 import { currentConfig } from "@/core/configStore";
+import { countersUsing, presetUpdates } from "@/core/presetUpdates";
 import { presetOf } from "@/core/presets";
+import TakePreset from "@/modules/admin/TakePreset";
 import { history } from "@/core/publish";
 import { composeConfig } from "@/core/shops";
 import History from "@/modules/admin/History";
@@ -32,6 +34,7 @@ export default async function ShopPage({ params }: { params: Promise<{ shop: str
   if (!shop) return <Empty>There is no such shop.</Empty>;
   const kiosks = (await readOrNull(() => listKiosks(pool, shop.id), "list kiosks")) ?? [];
   const versions = versionViews((await readOrNull(() => history({ shopId: shop.id }, 11), "read versions")) ?? []).slice(0, 10);
+  const updates = await Promise.all(presetUpdates(shop.presets).map(async (u) => ({ ...u, counters: (await readOrNull(() => countersUsing(pool, shop.id, u.id), "list counters")) ?? [] })));
   return (
     <>
       {ctx.actor.role === "platform_admin" && ctx.shop !== shop.id && <OpenShop shop={shop.id} />}
@@ -58,6 +61,18 @@ export default async function ShopPage({ params }: { params: Promise<{ shop: str
           <p className="mt-2 text-[15px]"><Link href="/admin/shop" className="font-semibold underline">Shop settings</Link></p>
         </Card>
       </div>
+      {updates.map((u) => (
+        <Card key={u.id} title={`${u.name}: an update is available`} note={`Version ${u.from} is in use${u.counters.length ? ` at ${u.counters.join(", ")}` : ""}; version ${u.to} is newer. Nothing changes until you take it.`} className="mb-5">
+          {u.changes.length ? (
+            <ul className="mb-3 list-disc pl-5 text-[15px]">
+              {u.changes.map((c) => <li key={c.what}>{c.what}: {c.from} → {c.to}</li>)}
+            </ul>
+          ) : (
+            <p className="mb-3 text-[15px]">Only its description changed.</p>
+          )}
+          <TakePreset preset={u.id} />
+        </Card>
+      ))}
       <Card title="Shop settings: published versions" note="Shop settings are live as soon as they are saved; every save is kept here.">
         <History versions={versions} url="/api/admin/shop-versions" method="POST" />
       </Card>

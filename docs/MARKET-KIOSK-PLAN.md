@@ -497,6 +497,23 @@ Sizes are for one person who knows the code. They are estimates, not promises.
 - Not built: per-shop accounts (one set of keys serves the whole install, so every shop is paid into the same Stripe account), token numbers, and a sound or
   notification on the staff phone (the screen looks again every few seconds while it is open).
 
+### Phase 3: built on 10 December
+
+- **Cinema tickets** (`packs/vertical/cinema-tickets`, preset "Cinema box office"): film, show, how many, then a seat map with the best seats already chosen.
+  A seat is held for 5 minutes while choosing, 15 while paying online and 30 for cash at the counter; once paid it is sold. The database refuses a second hold
+  on the same seat, so two counters cannot sell it. Seats and show times can also be said.
+- **Billing counter** (`packs/vertical/billing`, preset "Billing counter"): a USB scanner that types the digits and Enter adds the product; the digits can also be typed.
+  A barcode is an attribute of a catalogue item.
+- Not tried with a real scanner or receipt printer. Without a database, held seats are kept in memory. The seat screen's labels are not translated into Tamil.
+
+### Phase 4: built on 10 December
+
+- **Counter reports** (`/admin/reports`): visits, orders, money taken, cash to collect and calls for staff for each counter, and what sells. The rows add up to the shop.
+- **Preset updates:** a shop keeps the version of each preset it chose. When the shipped preset gets a higher `version`, the shop's page lists what changes and offers it.
+- **SMS** through MSG91 (needs a DLT-registered template) and **printing** the receipt by itself, both switched per counter.
+- **A counter that does two things:** the welcome screen asks which one. The live voice keeps the manner of the counter's first service.
+- SMS has not been tried against the real MSG91: no keys here.
+
 ### What I recommend before 12 December
 
 Do **only phase 0**, and do not touch payment. In order:

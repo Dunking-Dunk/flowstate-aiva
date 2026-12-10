@@ -11,6 +11,7 @@ export type FlowState =
   | "DISCOVER"
   | "BROWSE"
   | "COMPARE"
+  | "SEATS" // choosing seats for a show (cinema)
   | "UPSELL"
   | "CONFIRM"
   | "PAY"
@@ -34,6 +35,24 @@ export interface CartLine {
   /** Which line this is, when the same product can be in the order twice (large and small). Missing means the id. */
   key?: string;
   picture?: string;
+  /** The seats of a show this line pays for ("C4", "C5"). */
+  seats?: string[];
+}
+
+/** The seat map of one show. Rows are lettered from the screen (A) backwards. */
+export interface SeatView {
+  title: string;
+  hall?: string;
+  /** The show times to choose from; `tomorrow` when today's has started. */
+  shows: { time: string; label: string; tomorrow: boolean; selected: boolean }[];
+  rows: number;
+  cols: number;
+  /** Held or sold to somebody else. */
+  taken: string[];
+  mine: string[];
+  /** How many tickets, so how many seats to pick, and the most one visit may buy. */
+  need: number;
+  max: number;
 }
 
 export interface Session {
@@ -65,6 +84,8 @@ export interface TurnInput {
   shopId?: string;
   kioskId?: string;
   lang: LangCode;
+  /** What the customer picked on the welcome screen of a counter that does two things. Only used to start a visit, and only a pack the counter offers. */
+  pack?: string;
   source: InputSource;
   text?: string; // speech transcript or typed text
   sttConfidence?: number; // may be missing or unreliable in some browsers
@@ -132,12 +153,13 @@ export interface ViewModel {
   options?: Option[]; // tappable options after 2 misses
   ask?: Option[]; // the answers that fit the question being asked now (the budget steps, the kinds on offer), to tap instead of saying
   compare?: CompareTable;
+  seats?: SeatView;
   banner?: "reprompt" | "reset_soon" | "staff_requested" | "demo_payment";
   paymentQr?: string; // a demo string that cannot take money, or the payment page's address (see `pay`)
   /** How this order is paid, while it is being paid. Missing means the demo. */
   pay?: { method: "demo" | "stripe" | "counter" | "none"; test?: boolean; fallback?: boolean };
   /** On the receipt screen: which ways of sending it are there, and whether the money is still to be taken. */
-  receipt?: { whatsapp: boolean; email: boolean; unpaid?: boolean; url?: string; failed?: boolean; noPhone?: boolean; free?: boolean };
+  receipt?: { whatsapp: boolean; email: boolean; sms?: boolean; autoPrint?: boolean; unpaid?: boolean; url?: string; failed?: boolean; noPhone?: boolean; free?: boolean };
   /** How to get somewhere by metro, drawn as a card. Added by the voice assistant from the metro data; the engine never makes one. */
   route?: RouteCard;
 }
@@ -159,7 +181,7 @@ export type BusEvent =
   | { type: "handoff.requested" }
   | { type: "order.created"; orderId: string; total: number }
   | { type: "payment.success"; orderId: string }
-  | { type: "bill.sent"; channel: "whatsapp" | "email"; simulated: boolean }
+  | { type: "bill.sent"; channel: "whatsapp" | "email" | "sms"; simulated: boolean }
   | { type: "session.closed"; reason: "completed" | "timeout" | "restart" | "staff" }
   /** A keyed module (the LLM, a voice provider) failed and the keyless path answered instead. */
   | { type: "module.degraded"; module: string; reason: string };

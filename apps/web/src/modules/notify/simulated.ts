@@ -6,7 +6,7 @@ import type { NotificationModule } from "@/core/providers";
  */
 export class SimulatedNotify implements NotificationModule {
   async send(
-    _channel: "whatsapp" | "email",
+    _channel: "whatsapp" | "email" | "sms",
     _to: string,
     _payload: { orderId: string; total: number; message?: string },
   ): Promise<{ simulated: true }> {

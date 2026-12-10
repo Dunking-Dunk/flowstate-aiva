@@ -214,6 +214,7 @@ def test_only_a_longer_sentence_may_be_left_unanswered_and_never_an_awaited_answ
     assert not may("two tickets please", {"state": "BROWSE"})  # too short
     assert not may("yes go ahead and do it", {"state": "CONFIRM"})
     assert not may("no I do not want that", {"state": "UPSELL"})
+    assert not may("give me the row at the back", {"state": "SEATS"})  # the seat map is waiting for a choice
     assert not may("no the other one please", {"state": "BROWSE", "options": [{"id": "yes"}, {"id": "no"}]})
 
 

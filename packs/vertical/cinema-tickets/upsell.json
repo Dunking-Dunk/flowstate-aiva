@@ -1,0 +1,9 @@
+{
+  "note": "One add-on, never repeated: a snack combo with the tickets.",
+  "offers": [
+    {
+      "item": "addon_combo",
+      "perUnit": false
+    }
+  ]
+}

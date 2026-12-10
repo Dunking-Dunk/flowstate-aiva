@@ -218,8 +218,8 @@ export async function recordOrder(db, o) {
   try {
     await client.query("begin");
     await client.query(
-      "insert into orders (order_id, session_id, pack, total, created_at, shop_id, kiosk_id, pay_method) values ($1, $2, $3, $4, $5, $6, $7, $8) on conflict (order_id) do nothing",
-      [o.orderId, o.sessionId, o.pack, Math.round(o.total), when(o.ts), shopOf(o.shopId), o.kioskId ?? null, o.payMethod ?? null],
+      "insert into orders (order_id, session_id, pack, total, created_at, shop_id, kiosk_id, pay_method, seat_count) values ($1, $2, $3, $4, $5, $6, $7, $8, $9) on conflict (order_id) do nothing",
+      [o.orderId, o.sessionId, o.pack, Math.round(o.total), when(o.ts), shopOf(o.shopId), o.kioskId ?? null, o.payMethod ?? null, o.seats || null],
     );
     let i = 0;
     for (const l of o.lines ?? []) {
@@ -250,12 +250,71 @@ export async function listOrders(db, shop, limit = 100) {
 
 export async function markPaid(db, orderId, ts) {
   await db.query("update orders set paid_at = $2 where order_id = $1 and paid_at is null", [orderId, when(ts)]);
+  await db.query("update seat_holds s set expires_at = null from orders o where o.order_id = $1 and s.order_id = o.order_id and s.shop_id = o.shop_id", [orderId]);
 }
 
 /** Staff took the money. Only a counter order of their own shop that is not yet paid; false when there is no such order. */
 export async function markCounterPaid(db, shop, orderId, who, ts = Date.now()) {
-  const r = await db.query("update orders set paid_at = $3, paid_by = $4 where order_id = $1 and shop_id = $2 and pay_method = 'counter' and paid_at is null", [orderId, shopOf(shop), when(ts), who]);
+  // An order for seats that were meanwhile given to somebody else cannot be paid: the customer has to choose again.
+  const r = await db.query(
+    `update orders o set paid_at = $3, paid_by = $4 where o.order_id = $1 and o.shop_id = $2 and o.pay_method = 'counter' and o.paid_at is null
+       and (o.seat_count is null or o.seat_count <= (select count(*) from seat_holds s where s.shop_id = o.shop_id and s.order_id = o.order_id))`,
+    [orderId, shopOf(shop), when(ts), who],
+  );
+  if (r.rowCount > 0) await sellSeats(db, orderId, shop);
   return r.rowCount > 0;
+}
+
+// --- seats of shows (migration 0010) ------------------------------------------------------------------------------------------------------------
+
+/** Seats of one screening that are somebody else's: sold, or held or booked and not run out. */
+export async function takenSeats(db, shop, show, sessionId, now = Date.now()) {
+  const r = await db.query(
+    "select seat from seat_holds where shop_id = $1 and show_key = $2 and (expires_at is null or expires_at > $3) and (session_id <> $4 or order_id is not null) order by seat",
+    [shopOf(shop), show, when(now), sessionId],
+  );
+  return r.rows.map((x) => x.seat);
+}
+
+/** Makes exactly these seats this visit's until `until`. All or nothing: the primary key decides who was first. */
+export async function holdSeats(db, shop, sessionId, show, seats, until, now = Date.now()) {
+  const id = shopOf(shop);
+  const wanted = [...new Set(seats)].sort(); // always taken in the same order, so two counters cannot block each other
+  const client = isPool(db) ? await db.connect() : db;
+  const release = client !== db;
+  try {
+    await client.query("begin");
+    await client.query("delete from seat_holds where shop_id = $1 and session_id = $2 and order_id is null and expires_at is not null", [id, sessionId]);
+    await client.query("delete from seat_holds where shop_id = $1 and show_key = $2 and seat = any($3::text[]) and expires_at <= $4", [id, show, wanted, when(now)]);
+    const r = await client.query(
+      "insert into seat_holds (shop_id, show_key, seat, session_id, expires_at) select $1, $2, s, $3, $4 from unnest($5::text[]) as s on conflict do nothing",
+      [id, show, sessionId, when(until), wanted],
+    );
+    const all = r.rowCount === wanted.length;
+    await client.query(all ? "commit" : "rollback");
+    return all;
+  } catch (err) {
+    await client.query("rollback").catch(() => {});
+    throw err;
+  } finally {
+    if (release) client.release();
+  }
+}
+
+export async function bookSeats(db, shop, sessionId, orderId, until) {
+  await db.query("update seat_holds set order_id = $3, expires_at = $4 where shop_id = $1 and session_id = $2 and order_id is null and expires_at is not null", [shopOf(shop), sessionId, orderId, when(until)]);
+}
+
+export async function sellSeats(db, orderId, shop) {
+  await db.query("update seat_holds set expires_at = null where shop_id = $2 and order_id = $1", [orderId, shopOf(shop)]);
+}
+
+export async function unbookSeats(db, shop, orderId) {
+  await db.query("update seat_holds set order_id = null where shop_id = $1 and order_id = $2 and expires_at is not null", [shopOf(shop), orderId]);
+}
+
+export async function releaseSeats(db, shop, sessionId) {
+  await db.query("delete from seat_holds where shop_id = $1 and session_id = $2 and order_id is null and expires_at is not null", [shopOf(shop), sessionId]);
 }
 
 export async function recordHandoff(db, h, { onlyNew = false } = {}) {
@@ -334,7 +393,7 @@ export async function saveMessage(db, m) {
 const SHOP_ID = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const shopRow = (r) => ({
   id: r.id, name: r.name, vertical: r.vertical, status: r.status, languages: r.languages, timezone: r.timezone, currency: r.currency,
-  settings: r.settings, draft: r.draft ?? null, templateVersion: r.template_version, tags: r.tags ?? [], onboarding: r.onboarding ?? {}, createdAt: r.created_at,
+  settings: r.settings, presets: r.presets ?? {}, draft: r.draft ?? null, templateVersion: r.template_version, tags: r.tags ?? [], onboarding: r.onboarding ?? {}, createdAt: r.created_at,
 });
 
 /** A new shop. The id is lowercase words joined by '-'. Throws when it is not, or when it is taken. */
@@ -475,6 +534,10 @@ export async function setShopSettings(db, id, settings) {
   if (!r.rowCount) throw new Error(`There is no shop "${id}".`);
 }
 
+export async function setShopPresets(db, id, presets) {
+  await db.query("update shops set presets = $2::jsonb where id = $1", [id, JSON.stringify(presets ?? {})]);
+}
+
 export async function setKioskSettings(db, id, settings) {
   const r = await db.query("update kiosks set settings = $2::jsonb where id = $1", [id, JSON.stringify(settings ?? {})]);
   if (!r.rowCount) throw new Error(`There is no kiosk "${id}".`);
@@ -587,6 +650,44 @@ export async function shopUsage(db, shop, sinceMs) {
   const t = (await db.query("select count(distinct session_id)::int as conversations, count(*)::int as turns, coalesce(sum(length(reply)), 0)::int as reply_chars, coalesce(sum(length(said)), 0)::int as said_chars from turns where shop_id = $1 and ts >= $2", [shopOf(shop), since])).rows[0];
   const o = (await db.query("select count(*)::int as orders, coalesce(sum(total) filter (where paid_at is not null), 0)::bigint as paid_total from orders where shop_id = $1 and created_at >= $2", [shopOf(shop), since])).rows[0];
   return { conversations: t.conversations, turns: t.turns, replyChars: t.reply_chars, saidChars: t.said_chars, orders: o.orders, paidTotal: Number(o.paid_total) };
+}
+
+/**
+ * One shop since `sinceMs`, counter by counter, and its best sellers. Every row of the shop is in exactly one counter (or in "no counter", the screen that was
+ * never paired), so the rows add up to the shop's own figures.
+ */
+export async function counterReport(db, shop, sinceMs) {
+  const id = shopOf(shop);
+  const since = new Date(sinceMs);
+  const rows = (await db.query(
+    `with chats as (select kiosk_id, count(distinct session_id)::int as chats from turns where shop_id = $1 and ts >= $2 group by kiosk_id),
+          sales as (select kiosk_id, count(*)::int as orders, count(*) filter (where paid_at is not null)::int as paid,
+                           coalesce(sum(total) filter (where paid_at is not null), 0)::bigint as taken,
+                           coalesce(sum(total) filter (where paid_at is null and pay_method = 'counter'), 0)::bigint as owed
+                    from orders where shop_id = $1 and created_at >= $2 group by kiosk_id),
+          calls as (select kiosk_id, count(*)::int as calls from handoffs where shop_id = $1 and requested_at >= $2 group by kiosk_id),
+          counters as (select id as kiosk_id from kiosks where shop_id = $1 union select kiosk_id from chats union select kiosk_id from sales union select kiosk_id from calls)
+     select c.kiosk_id, k.name, coalesce(h.chats, 0) as chats, coalesce(s.orders, 0) as orders, coalesce(s.paid, 0) as paid, coalesce(s.taken, 0) as taken,
+            coalesce(s.owed, 0) as owed, coalesce(a.calls, 0) as calls
+     from counters c
+       left join kiosks k on k.id = c.kiosk_id and k.shop_id = $1
+       left join chats h on h.kiosk_id is not distinct from c.kiosk_id
+       left join sales s on s.kiosk_id is not distinct from c.kiosk_id
+       left join calls a on a.kiosk_id is not distinct from c.kiosk_id
+     order by k.name nulls last, c.kiosk_id`,
+    [id, since],
+  )).rows;
+  // A line's label may end in what was chosen ("(large)", "(C4 C5)") and a screening's in its time: sales are counted by the product.
+  const items = (await db.query(
+    `select regexp_replace(l.item_label, '(, \\d{1,2}:\\d{2} [ap]m.*| \\(.*\\))$', '') as label, sum(l.qty)::int as qty, sum(l.qty * l.unit_price)::bigint as taken
+     from order_lines l join orders o on o.order_id = l.order_id where o.shop_id = $1 and o.created_at >= $2 and o.paid_at is not null
+     group by 1 order by 3 desc, 1 limit 10`,
+    [id, since],
+  )).rows;
+  return {
+    counters: rows.map((r) => ({ kioskId: r.kiosk_id, name: r.name, chats: r.chats, orders: r.orders, paid: r.paid, taken: Number(r.taken), owed: Number(r.owed), calls: r.calls })),
+    items: items.map((r) => ({ label: r.label, qty: r.qty, taken: Number(r.taken) })),
+  };
 }
 
 /** Sets a shop's tags (the platform admin's labels). */

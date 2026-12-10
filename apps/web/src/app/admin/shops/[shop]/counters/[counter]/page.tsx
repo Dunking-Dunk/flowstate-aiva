@@ -4,6 +4,7 @@ import { currentConfig } from "@/core/configStore";
 import { integrations } from "@/core/integrations";
 import { loadMetro } from "@/core/metroData";
 import { readManifest } from "@/core/packManifest";
+import { listVerticals } from "@/core/verticals";
 import { STANDARD, notesFor, paymentFor, presetOf, presetsFor, sellingFor, stagesFor, type Preset } from "@/core/presets";
 import { history } from "@/core/publish";
 import { composeConfig } from "@/core/shops";
@@ -70,8 +71,8 @@ export default async function CounterPage({ params }: { params: Promise<{ shop: 
   const standard: Values = {
     "selling.severalProducts": canHoldSeveral, "selling.upsell": true, "selling.pictures": true,
     "stages.needs": "ask", "stages.cards": flow.catalog.maxCards, "stages.compare": true, "stages.offers": 0,
-    "stages.receipt.qr": true, "stages.receipt.whatsapp": true, "stages.receipt.email": true,
-    "notes.finding": "", "notes.offering": "", payment: "online",
+    "stages.receipt.qr": true, "stages.receipt.whatsapp": true, "stages.receipt.email": true, "stages.receipt.sms": true, "stages.receipt.print": false,
+    "notes.finding": "", "notes.offering": "", payment: "online", alsoSells: "none",
   };
   const saved: Values = {
     preset: preset?.id ?? STANDARD,
@@ -85,12 +86,15 @@ export default async function CounterPage({ params }: { params: Promise<{ shop: 
     "stages.receipt.qr": stages.receipt?.qr !== false,
     "stages.receipt.whatsapp": stages.receipt?.whatsapp !== false,
     "stages.receipt.email": stages.receipt?.email !== false,
+    "stages.receipt.sms": stages.receipt?.sms !== false,
+    "stages.receipt.print": stages.receipt?.print === true,
     roles: config.roles?.[pack]?.prompt ?? "",
     "notes.finding": notes.finding ?? "",
     "notes.offering": notes.offering ?? "",
     note: config.note ?? "",
     kioskStation: config.kioskStation,
     payment: paymentFor(config, pack),
+    alsoSells: config.alsoSells ?? "none",
   };
   const sets = preset ? presetSets(preset) : {};
   const sources = Object.fromEntries(Object.keys(saved).map((k): [string, Source] => [k, has(mine, k) ? "here" : has(shop.settings, k) ? "shop" : k in sets ? "preset" : "standard"]));
@@ -109,6 +113,7 @@ export default async function CounterPage({ params }: { params: Promise<{ shop: 
         key={JSON.stringify([saved, sources, !!kiosk.draft])}
         id={kiosk.id}
         pack={pack}
+        others={listVerticals().filter((v) => v !== pack).map((v) => ({ id: v, name: readManifest(v).name }))}
         presets={presetsFor(pack).map((p) => ({ id: p.id, name: p.name, summary: p.summary, manner: p.manner, sets: presetSets(p) }))}
         canHoldSeveral={canHoldSeveral}
         standardManner={manifest.prompt}

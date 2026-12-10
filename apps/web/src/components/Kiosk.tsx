@@ -25,7 +25,9 @@ import {
   SuggestionCards,
   type Tap,
 } from "./kiosk/screens";
-import { TAP } from "./kiosk/taps";
+import { TAP, scanTap } from "./kiosk/taps";
+import { SeatScreen } from "./kiosk/SeatScreen";
+import { useScanner } from "./kiosk/useScanner";
 import { LiveVoice, type Heard, type LiveHandlers } from "./kiosk/liveVoice";
 import { engineMode, sendTurn } from "./kiosk/transport";
 import { usePresence } from "@/modules/vision/usePresence";
@@ -55,7 +57,7 @@ type Health = {
 };
 
 /** What the store has chosen in the admin (GET /api/config). Read at load and for every new customer. */
-type KioskConfig = SetupConfig & { activePack: string; shopName?: string; demo?: boolean; languages: LangCode[]; handsFree?: boolean; camera?: boolean; faceStill?: boolean; avatar?: "photoreal" | "character" | "drawn"; thresholds: { repromptMs: number; resetMs: number }; preview?: { name: string } };
+type KioskConfig = SetupConfig & { activePack: string; shopName?: string; demo?: boolean; languages: LangCode[]; handsFree?: boolean; camera?: boolean; faceStill?: boolean; avatar?: "photoreal" | "character" | "drawn"; thresholds: { repromptMs: number; resetMs: number }; preview?: { name: string }; offers?: { pack: string; name: string }[] };
 const DEFAULT_LANGUAGES: LangCode[] = ["en", "hi", "hinglish"];
 
 const newSessionId = () => `s_${Math.random().toString(36).slice(2, 10)}`;
@@ -253,7 +255,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
       const full: TurnInput = { sessionId: sessionId.current, lang, ...input };
       // With a live room, typed text, taps and the silence timers go through the agent, so its reply is spoken and logged
       // like speech. The answer comes back through the room (onTurn). If the room cannot take it, the direct road below is used.
-      if (live.connected && !input.partial) {
+      if (live.connected && !input.partial && !input.pack) { // starting with a picked service goes straight to the server, which records the pick
         try {
           setThinking(true);
           await live.send({ lang, ...input });
@@ -363,6 +365,9 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
     },
     [send, resetSession],
   );
+
+  // A barcode scanner works wherever the screen is; the engine ignores a code at a counter without barcodes.
+  useScanner((code) => onTap("button", scanTap(code)));
 
   const sayText = useCallback(
     (text: string, source: "voice" | "typed", sttConfidence?: number) => {
@@ -908,6 +913,23 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
                   {connecting ? t.connecting : listening ? t.listening : t.tapToSpeak}
                 </button>
               </div>
+              {cfg?.offers && (
+                <div className="grid grid-cols-2 gap-4 portrait:grid-cols-1" role="group" aria-label={t.tapOne}>
+                  {cfg.offers.map((o) => (
+                    <button
+                      key={o.pack}
+                      onClick={() => {
+                        setPack(o.pack);
+                        setCustomerActs((n) => n + 1);
+                        void send({ source: "tap", tap: { kind: "button", value: TAP.start }, pack: o.pack });
+                      }}
+                      className="min-h-[88px] rounded-3xl border-[1.5px] border-neutral-900 bg-white px-6 text-2xl font-bold hover:bg-gray-50 portrait:min-h-[120px] portrait:text-4xl"
+                    >
+                      {o.name}
+                    </button>
+                  ))}
+                </div>
+              )}
               <SuggestionCards samples={configTried ? samplesFor(pack, lang) : []} label={t.trySaying} onSay={(s) => sayText(s, "typed")} />
               {typeBox}
             </main>
@@ -942,6 +964,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
   if (staff) screen = <HandoffScreen view={v} t={t} lang={lang} lastHeard={heard} onTap={onTap} />;
   else if (v.options?.length) screen = <RecoveryScreen view={v} t={t} heard={heard} onTap={onTap} />;
   else if (state === "COMPARE") screen = <CompareScreen view={v} t={t} onTap={onTap} />;
+  else if (state === "SEATS" && v.seats) screen = <SeatScreen view={v} t={t} onTap={onTap} />;
   else if (state === "UPSELL" || state === "CONFIRM") screen = <ConfirmScreen view={v} t={t} onTap={onTap} />;
   else if (state === "PAY") screen = <PayScreen view={v} t={t} orderId={orderId} onTap={onTap} />;
   else if (state === "BILL") screen = <BillScreen view={v} t={t} orderId={orderId} onTap={onTap} />;
