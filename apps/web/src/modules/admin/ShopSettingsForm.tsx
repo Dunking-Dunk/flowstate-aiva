@@ -1,6 +1,5 @@
 "use client";
 
-import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -8,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { api, look } from "./client";
 import Notice from "./Notice";
+import { Chips, SaveBar, Section, SwitchRow } from "./form";
 import { LANGUAGE } from "./ui";
 
 /**
@@ -67,36 +67,16 @@ export default function ShopSettingsForm({ shop, effective, kinds, defaults }: {
     if (r.ok) router.refresh();
   }
 
-  const toggleLang = (code: string) => setLanguages((l) => (l.includes(code) ? l.filter((x) => x !== code) : [...l, code]));
-
   return (
     <form onSubmit={save} className="flex flex-col gap-6">
-      <fieldset className="rounded-[18px] border border-border bg-card p-5">
-        <legend className="px-1 text-[13px] font-semibold uppercase tracking-wider text-muted-foreground">Languages</legend>
-        <p className={look.hint}>The languages a customer can speak or switch to at this shop.</p>
-        <div className="mt-2 flex flex-wrap gap-4">
-          {Object.entries(LANGUAGE).map(([code, name]) => (
-            <label key={code} className="flex items-center gap-2 text-[15px] font-medium">
-              <Checkbox checked={languages.includes(code)} onCheckedChange={() => toggleLang(code)} /> {name}
-            </label>
-          ))}
-        </div>
-      </fieldset>
+      <Section title="Languages" note="The languages a customer can speak or switch to at this shop.">
+        <Chips label="Languages" options={Object.entries(LANGUAGE).map(([value, label]) => ({ value, label }))} value={languages} onChange={setLanguages} />
+      </Section>
 
-      <fieldset className="rounded-[18px] border border-border bg-card p-5">
-        <legend className="px-1 text-[13px] font-semibold uppercase tracking-wider text-muted-foreground">How it behaves</legend>
-        <label className="flex items-start gap-2 text-[15px] font-medium">
-          <Checkbox checked={handsFree} onCheckedChange={(checked) => setHandsFree(checked === true)} className="mt-0.5" />
-          <span>Hands-free<span className={`block ${look.hint}`}>The counter listens by itself after each reply, without a tap.</span></span>
-        </label>
-        <label className="mt-3 flex items-start gap-2 text-[15px] font-medium">
-          <Checkbox checked={camera} onCheckedChange={(checked) => setCamera(checked === true)} className="mt-0.5" />
-          <span>Camera presence<span className={`block ${look.hint}`}>Greets a customer who stops and starts over when they leave. The video stays in the counter's browser. Tell customers a camera is in use.</span></span>
-        </label>
-        <label className="mt-3 flex items-start gap-2 text-[15px] font-medium">
-          <Checkbox checked={saveConversations} onCheckedChange={(checked) => setSave(checked === true)} className="mt-0.5" />
-          <span>Save conversations<span className={`block ${look.hint}`}>What was said and shown is kept for this shop's Conversations page. Phone numbers and emails are hidden before saving.</span></span>
-        </label>
+      <Section title="How it behaves">
+        <SwitchRow label="Hands-free" hint="The counter listens by itself after each reply, without a tap." checked={handsFree} onChange={setHandsFree} />
+        <SwitchRow label="Camera presence" hint="Greets a customer who stops and starts over when they leave. The video stays in the counter's browser. Tell customers a camera is in use." checked={camera} onChange={setCamera} />
+        <SwitchRow label="Save conversations" hint="What was said and shown is kept for this shop's Conversations page. Phone numbers and emails are hidden before saving." checked={saveConversations} onChange={setSave} />
         <div className="mt-4 grid gap-4 md:grid-cols-2">
           {(["repromptMs", "resetMs"] as const).map((k) => (
             <div key={k}>
@@ -112,11 +92,9 @@ export default function ShopSettingsForm({ shop, effective, kinds, defaults }: {
             </div>
           ))}
         </div>
-      </fieldset>
+      </Section>
 
-      <fieldset className="rounded-[18px] border border-border bg-card p-5">
-        <legend className="px-1 text-[13px] font-semibold uppercase tracking-wider text-muted-foreground">How it sounds</legend>
-        <p className={look.hint}>Its manner only: friendly, brief, formal. Names, prices and offers always come from your menu, whatever is written here.</p>
+      <Section title="How it sounds" note="Its manner only: friendly, brief, formal. Names, prices and offers always come from your menu, whatever is written here.">
         {kinds.map((k) => (
           <div key={k.id} className="mt-3">
             <label htmlFor={`p-${k.id}`} className={look.label}>{k.name}</label>
@@ -124,13 +102,13 @@ export default function ShopSettingsForm({ shop, effective, kinds, defaults }: {
             <p className={look.hint}>Leave empty to use the standard manner (shown faintly).</p>
           </div>
         ))}
-      </fieldset>
+      </Section>
 
-      <Notice note={note} />
-      <div>
-        <Button type="submit" disabled={busy || languages.length === 0} >{busy ? "Saving..." : "Save settings"}</Button>
-        {languages.length === 0 && <span className={`${look.hint} ml-3`}>Choose at least one language.</span>}
-      </div>
+      <SaveBar>
+        <Button type="submit" disabled={busy || languages.length === 0}>{busy ? "Saving..." : "Save settings"}</Button>
+        {languages.length === 0 && <span className="text-sm text-muted-foreground">Choose at least one language.</span>}
+        <div className="min-w-0 flex-1 empty:hidden"><Notice note={note} /></div>
+      </SaveBar>
     </form>
   );
 }

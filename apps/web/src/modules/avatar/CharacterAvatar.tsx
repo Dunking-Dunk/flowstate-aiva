@@ -20,6 +20,7 @@ export function CharacterAvatar(props: {
   synthetic?: boolean;
   onUnavailable?: () => void;
   label?: string;
+  full?: boolean;
 }) {
   const [simple, setSimple] = useState(false);
   if (simple) return <ProceduralCharacter {...props} />;

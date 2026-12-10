@@ -1,7 +1,9 @@
 import { cookies } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { TriangleAlert, UserCog } from "lucide-react";
 import type { ReactNode } from "react";
+import { Toaster } from "@/components/ui/sonner";
 import { SESSION_COOKIE, resolveActor } from "@/core/accounts";
 import { VIEW_SHOP_COOKIE } from "@/core/adminAccess";
 import { ADMIN_COOKIE, adminProtected } from "@/core/adminAuth";
@@ -70,25 +72,35 @@ export default async function AdminLayout({ children }: { children: ReactNode })
       <Sidebar signedIn={protectedAdmin} role={actor.role} email={actor.email} shopId={shopId} shopName={shopName} shops={shops} database={!!pool} kind={kind} />
       <div className="min-w-0 flex-1">
         {!protectedAdmin && (
-          <p role="alert" className="border-b border-foreground bg-muted px-6 py-3 text-[15px] font-medium md:px-10">
+          <p role="alert" className="border-b border-border bg-warning px-6 py-2.5 text-sm font-medium text-warning-foreground md:px-10">
             No ADMIN_PIN is set, so anyone who can open this page can change the settings. Fine on this computer. Set ADMIN_PIN before
             sharing a link.
           </p>
         )}
-        {actor.role === "platform_admin" && shopId !== "demo" && (
-          <p role="status" className="border-b border-border bg-warning text-warning-foreground px-6 py-3 text-[15px] md:px-10">
-            You opened <span className="font-semibold">{shopName}</span> as the platform admin. What you change here is recorded under your name.
-          </p>
+        {/* One slim line for what the person should know wherever they are. */}
+        {((actor.role === "platform_admin" && shopId !== "demo") || setup?.attention) && (
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-b border-border bg-card px-6 py-2 text-sm md:px-10">
+            {actor.role === "platform_admin" && shopId !== "demo" && (
+              <p role="status" className="flex items-center gap-2" title="What you change here is recorded under your name.">
+                <UserCog aria-hidden="true" className="h-4 w-4 text-warning-foreground" />
+                <span>
+                  You opened <span className="font-semibold">{shopName}</span> as the platform admin; changes are recorded under your name.
+                </span>
+              </p>
+            )}
+            {setup?.attention && (
+              <p role="status" className="ml-auto flex items-center gap-2 text-muted-foreground" title={setup.line}>
+                <TriangleAlert aria-hidden="true" className="h-4 w-4 shrink-0 text-warning-foreground" />
+                <span>{setup.summary}</span>
+                <Link href="/admin/settings" className="font-semibold text-foreground underline underline-offset-4">
+                  See keys
+                </Link>
+              </p>
+            )}
+          </div>
         )}
-        {setup?.attention && (
-          <p role="status" className="border-b border-border bg-muted px-6 py-3 text-[15px] md:px-10">
-            <span className="font-semibold">{setup.summary}</span> {setup.line}{" "}
-            <Link href="/admin/settings" className="underline">
-              See keys
-            </Link>
-          </p>
-        )}
-        <main className="mx-auto max-w-[1180px] px-6 py-8 md:px-10">{children}</main>
+        <main className="mx-auto max-w-[1180px] px-4 py-6 md:px-10 md:py-8">{children}</main>
+        <Toaster position="bottom-right" richColors />
       </div>
     </div>
   );

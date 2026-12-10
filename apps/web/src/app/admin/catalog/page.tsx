@@ -4,7 +4,7 @@ import { isPack } from "@/core/packData";
 import { readShopCatalog, shopPacks } from "@/core/shopCatalog";
 import CatalogEditor from "@/modules/admin/CatalogEditor";
 import CatalogTools from "@/modules/admin/CatalogTools";
-import { Card, Empty, PackTabs, PageHeader, PACKS, packName } from "@/modules/admin/ui";
+import { Empty, PackTabs, PageHeader, PACKS, packName, HowItWorks } from "@/modules/admin/ui";
 
 export default async function CatalogPage({ searchParams }: { searchParams: Promise<{ pack?: string | string[] }> }) {
   const ctx = await adminContext("catalog.read");
@@ -34,7 +34,7 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
         subtitle={`${PACKS.find((p) => p.id === pack)?.does ?? packName(pack)}. These are the only prices the kiosk will ever say. A change reaches the next customer straight away.`}
         actions={own && own.length < 2 ? undefined : <PackTabs base="/admin/catalog" current={pack} packs={own} />}
       />
-      <Card className="mb-5" title="How it works">
+      <HowItWorks>
         <ul className="list-disc space-y-1 pl-5 text-[15px]">
           <li>The kiosk reads every name and price from this list; it cannot invent one.</li>
           <li>An item marked out of stock is never offered or chosen.</li>
@@ -51,7 +51,7 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
           ) : null}
           {hasKinds && <li>Each item belongs to a kind (its category). The customer says the kind first, and is shown only items of that kind within their budget, cheapest first.</li>}
         </ul>
-      </Card>
+      </HowItWorks>
       <div className="mb-5">
         <CatalogTools pack={pack} hasTemplate={!!own && own[0] === pack} />
       </div>

@@ -3,7 +3,9 @@
 import { Button } from "@/components/ui/button";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { History as HistoryIcon, Undo2 } from "lucide-react";
 import { api, look } from "./client";
+import Confirm from "./Confirm";
 import Notice from "./Notice";
 import type { VersionView } from "./versions";
 
@@ -14,7 +16,6 @@ export default function History({ versions, url, method }: { versions: VersionVi
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
 
   async function putBack(v: VersionView) {
-    if (!window.confirm(`Put version ${v.version} back? The next customer gets it, and any unpublished draft here is dropped.`)) return;
     setBusy(true);
     const r = await api(url, method, { restore: v.id });
     setBusy(false);
@@ -22,7 +23,13 @@ export default function History({ versions, url, method }: { versions: VersionVi
     if (r.ok) router.refresh();
   }
 
-  if (versions.length === 0) return <p className={look.hint}>Nothing has been published yet.</p>;
+  if (versions.length === 0)
+    return (
+      <p className="flex items-center gap-2 text-sm text-muted-foreground">
+        <HistoryIcon aria-hidden="true" className="h-4 w-4" />
+        Nothing has been published yet.
+      </p>
+    );
   return (
     <>
       <Notice note={note} />
@@ -34,7 +41,14 @@ export default function History({ versions, url, method }: { versions: VersionVi
               {i === 0 && <span className="ml-2 rounded-full bg-info px-2 py-0.5 text-xs font-semibold text-info-foreground">live</span>}
               <span className={`block ${look.hint}`}>{v.at} · {v.by}{v.changed.length > 0 ? ` · changed: ${v.changed.join(", ")}` : ""}</span>
             </span>
-            {i > 0 && <Button type="button" disabled={busy} onClick={() => void putBack(v)} variant="outline">Put back</Button>}
+            {i > 0 && (
+              <Confirm title={`Put version ${v.version} back?`} detail="The next customer gets it, and any unpublished draft here is dropped." action="Put back" onConfirm={() => void putBack(v)}>
+                <Button type="button" size="sm" disabled={busy} variant="outline">
+                  <Undo2 aria-hidden="true" />
+                  Put back
+                </Button>
+              </Confirm>
+            )}
           </li>
         ))}
       </ul>

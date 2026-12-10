@@ -25,6 +25,9 @@ const buttonVariants = cva(
         sm: "h-9 rounded-md px-3",
         lg: "h-12 rounded-md px-8 text-base",
         icon: "h-10 w-10",
+        // the kiosk's controls: big enough for a finger, bigger on a standing screen
+        touch: "h-16 rounded-2xl px-7 text-xl font-semibold portrait:h-24 portrait:text-3xl [&_svg]:size-6",
+        pill: "h-12 rounded-full px-5 text-[17px] font-semibold portrait:h-[60px] portrait:text-xl [&_svg]:size-5",
       },
     },
     defaultVariants: {

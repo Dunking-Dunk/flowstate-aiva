@@ -1,6 +1,5 @@
 "use client";
 
-import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -8,6 +7,8 @@ import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { api, look } from "./client";
 import Notice from "./Notice";
+import { SaveBar, Section, SwitchRow } from "./form";
+import { TriangleAlert } from "lucide-react";
 import type { Integrations } from "@/core/integrations";
 
 /**
@@ -114,9 +115,6 @@ export default function CounterForm({
     else window.location.href = "/";
   }
 
-  const card = "rounded-[18px] border border-border bg-card p-5";
-  const legend = "px-1 text-[13px] font-semibold uppercase tracking-wider text-muted-foreground";
-
   const from = (key: string) => {
     const source = sources[key] ?? "standard";
     return (
@@ -129,14 +127,7 @@ export default function CounterForm({
     );
   };
   const check = (key: string, label: string, hint?: string) => (
-    <div className="mt-3 flex items-start gap-2 text-[15px] font-medium">
-      <Checkbox id={key} checked={!!form[key]} onCheckedChange={(checked) => set(key, checked === true)} className="mt-0.5" />
-      <span>
-        <label htmlFor={key}>{label}</label>
-        {from(key)}
-        {hint && <span className={`block ${look.hint}`}>{hint}</span>}
-      </span>
-    </div>
+    <SwitchRow id={key} label={label} hint={hint} extra={from(key)} checked={!!form[key]} onChange={(on) => set(key, on)} />
   );
   const pick = (key: string, label: string, options: [string | number, string][], hint?: ReactNode) => (
     <div className="mt-4">
@@ -158,8 +149,8 @@ export default function CounterForm({
   return (
     <form onSubmit={save} className="flex flex-col gap-5">
       {draft && (
-        <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-[18px] border border-amber-500 bg-warning text-warning-foreground p-4">
-          <span className="text-[15px] font-semibold">There is a draft. Customers still get the published version.</span>
+        <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/60 bg-warning p-4 text-warning-foreground">
+          <span className="flex items-center gap-2 text-[15px] font-semibold"><TriangleAlert aria-hidden="true" className="h-5 w-5 shrink-0" />There is a draft. Customers still get the published version.</span>
           <span className="flex flex-wrap gap-2">
             <Button type="button" disabled={busy} onClick={() => void preview()} variant="outline">Preview draft</Button>
             <Button type="button" disabled={busy || changed.length > 0} onClick={() => void send({ publish: true }, "Published. The next customer at this counter gets it.")} >Publish</Button>
@@ -168,8 +159,7 @@ export default function CounterForm({
         </div>
       )}
 
-      <fieldset className={card}>
-        <legend className={legend}>The sale</legend>
+      <Section title="The sale">
         <span className={look.label}><label htmlFor="preset">Preset</label>{from("preset")}</span>
         <NativeSelect id="preset" value={String(form.preset)} onChange={(e) => pickPreset(e.target.value)} className="w-full max-w-[420px]">
           <option value={STANDARD}>Standard for this kind of counter</option>
@@ -184,35 +174,31 @@ export default function CounterForm({
         {pick("stages.offers", "Most offers in one visit", [[0, "As this kind of counter does"], [1, "1"], [2, "2"], [3, "3"]])}
         {check("selling.pictures", "Pictures and product details")}
         <p className={`mt-4 ${look.hint}`}>The customer is always asked to confirm the order. That cannot be switched off.</p>
-      </fieldset>
+      </Section>
 
-      <fieldset className={card}>
-        <legend className={legend}>How it talks</legend>
+      <Section title="How it talks">
         {words("roles", "The assistant's manner", 800, preset?.manner ?? standardManner, "Leave empty for the preset's manner (shown faintly). It shapes how it talks, never prices or offers.")}
         {words("notes.finding", "While finding what they need", 200, "e.g. Ask one question at a time.")}
         {words("notes.offering", "When offering an add-on", 200, "e.g. Mention the warranty only for fridges.")}
         {words("note", "About this counter", 200, "e.g. This counter faces the TV wall.")}
-      </fieldset>
+      </Section>
 
       {stations.length > 0 && (
-        <fieldset className={card}>
-          <legend className={legend}>Where it stands</legend>
+        <Section title="Where it stands">
           {pick("kioskStation", "Station", stations.map((s) => [s.id, s.name]), "Fares and routes are worked out from here.")}
-        </fieldset>
+        </Section>
       )}
 
-      <fieldset className={card}>
-        <legend className={legend}>A second service</legend>
+      <Section title="A second service">
         {pick(
           "alsoSells",
           "Also offer at this counter",
           [["none", "Nothing else"], ...others.map((o): [string, string] => [o.id, o.name])],
           "The welcome screen then asks which one the customer wants. The live voice keeps this counter's own manner.",
         )}
-      </fieldset>
+      </Section>
 
-      <fieldset className={card}>
-        <legend className={legend}>Money and receipts</legend>
+      <Section title="Money and receipts">
         {pick(
           "payment",
           "How customers pay here",
@@ -224,14 +210,14 @@ export default function CounterForm({
         {check("stages.receipt.email", "Receipt by email", services.email ? "Offered." : "No email keys on the server; not offered until then.")}
         {check("stages.receipt.sms", "Receipt by SMS", services.sms ? (services.whatsapp ? "Used when WhatsApp is switched off here." : "Sent for real.") : "No SMS keys on the server; not offered until then.")}
         {check("stages.receipt.print", "Print the receipt by itself", "Opens the print window when the receipt appears. With a receipt printer set as the browser's printer, and the browser started with kiosk printing, it prints without asking.")}
-      </fieldset>
+      </Section>
 
       <Notice note={note} />
-      <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit" disabled={busy} >{busy ? "Saving..." : "Save draft"}</Button>
+      <SaveBar>
+        <Button type="submit" disabled={busy}>{busy ? "Saving..." : "Save draft"}</Button>
         <Button type="button" onClick={() => void preview()} variant="outline">Preview this counter</Button>
-        {changed.length > 0 && <span className={look.hint}>Not saved yet: the preview shows what is saved.</span>}
-      </div>
+        {changed.length > 0 && <span className="text-sm text-muted-foreground">{changed.length} {changed.length === 1 ? "change" : "changes"} not saved: the preview shows what is saved.</span>}
+      </SaveBar>
     </form>
   );
 }

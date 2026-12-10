@@ -2,7 +2,7 @@ import { currentConfig } from "@/core/configStore";
 import { adminContext } from "@/core/adminPage";
 import { isPack, readPlaces } from "@/core/packData";
 import PlacesEditor from "@/modules/admin/PlacesEditor";
-import { Card, Empty, PackTabs, PageHeader, packName } from "@/modules/admin/ui";
+import { Empty, PackTabs, PageHeader, packName, HowItWorks } from "@/modules/admin/ui";
 import { listShops } from "@/modules/postgres/data.mjs";
 import { getPool, readOrNull } from "@/modules/postgres/pool";
 
@@ -35,14 +35,14 @@ export default async function PlacesPage({ searchParams }: { searchParams: Promi
         subtitle="The places, sizes and choices the kiosk listens for, in every language it speaks. One list for the whole kind of shop: a shop cannot have its own yet."
         actions={<PackTabs base="/admin/places" current={pack} />}
       />
-      <Card className="mb-5" title="How it works">
+      <HowItWorks>
         <ul className="list-disc space-y-1 pl-5 text-[15px]">
           <li>Add a station here and the kiosk understands it by voice and by typing, from the next customer.</li>
           <li>Under “Also understood as” put every spelling and nickname people use. This is the fix for names the kiosk keeps mishearing (see Overview: Where it struggled).</li>
           <li>The Hindi and Tamil names are what the screen shows in those languages. Leave them empty to show the English name.</li>
           <li>The last one in a list cannot be removed.</li>
         </ul>
-      </Card>
+      </HowItWorks>
       {content}
     </>
   );
