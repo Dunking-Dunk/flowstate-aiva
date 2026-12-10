@@ -152,6 +152,15 @@ def test_the_orderer_out_of_view_is_still_the_orderer_by_voice_but_a_stranger_is
     assert (v.action, v.why) == ("ignored", "nobody in view is speaking")
 
 
+def test_a_customer_the_camera_cannot_see_is_still_answered():
+    speaker, clock = room()
+    v = say(speaker, clock, [], A)  # the camera is on but finds no face, and nobody has spoken yet
+    assert (v.action, v.role) == ("acted", "unknown") and "not judged" in v.why
+    assert speaker.orderer is None  # nobody was made the orderer on no evidence
+    v = say(speaker, clock, [], B)  # still no face and no orderer: still answered, whoever it is
+    assert v.action == "acted"
+
+
 def test_a_voice_nobody_in_view_is_making_is_ignored():
     speaker, clock = room()
     say(speaker, clock, [p("p1")], A)
@@ -207,6 +216,52 @@ def test_the_camera_losing_the_orderer_and_finding_them_again_under_a_new_id_is_
     v = say(speaker, clock, [p("p4")], A2)  # p1 is gone, p4 talks with p1's voice
     assert (v.action, v.role, v.who) == ("acted", "orderer", "p4")
     assert speaker.orderer == "p4" and "p4" in speaker.prints.prints and "p1" not in speaker.prints.prints
+
+
+def test_the_orderers_short_yes_under_a_new_camera_id_is_still_theirs():
+    speaker, clock = room()
+    say(speaker, clock, [p("p1")], A)
+    clock.t += 20  # they looked away; the camera forgot p1
+    v = say(speaker, clock, [p("p2")], None, seconds=0.4, money=True)  # "yes": too short for a voice
+    assert (v.action, v.role, v.who) == ("acted", "orderer", "p2") and speaker.orderer == "p2"
+
+
+def test_the_same_when_their_lips_were_missed():
+    speaker, clock = room()
+    say(speaker, clock, [p("p1")], A)
+    clock.t += 20
+    v = say(speaker, clock, [p("p2", talking=False)], None, seconds=0.4, money=True)
+    assert (v.action, v.role) == ("acted", "orderer")
+
+
+def test_a_companion_seen_beside_the_orderer_is_not_mistaken_for_them_when_the_orderer_steps_out():
+    speaker, clock = room()
+    say(speaker, clock, [p("p1"), p("p2", talking=False)], A)  # the two are seen together
+    v = say(speaker, clock, [p("p2")], None, seconds=0.4, money=True)
+    assert (v.action, v.role) == ("confirm", "companion") and speaker.orderer == "p1"
+
+
+def test_a_customer_the_camera_loses_is_not_ignored_when_there_is_no_voice_to_compare():
+    speaker, clock = room()
+    say(speaker, clock, [p("p1")], A)
+    assert say(speaker, clock, [], None, seconds=0.4).action == "acted"  # "two"
+    speaker, clock = room()
+    say(speaker, clock, [p("p1")])  # no voice model: nobody has a voiceprint
+    assert say(speaker, clock, [], None).action == "acted"
+    assert say(speaker, clock, [], B).action == "acted"  # a voice, but nothing of the orderer's to compare it with
+
+
+def test_the_orderer_with_no_voiceprint_yet_is_not_treated_as_a_new_voice():
+    speaker, clock = room()
+    say(speaker, clock, [p("p1")], A, seconds=0.4)  # "hi": too short to remember the voice
+    say(speaker, clock, [p("p1", talking=False), p("p2")], B)  # a companion's voice is remembered
+    v = say(speaker, clock, [p("p1"), p("p2", talking=False)], A)
+    assert (v.action, v.role) == ("acted", "orderer") and "p1" in speaker.prints.prints
+    speaker, clock = room()
+    say(speaker, clock, [p("p1")], A, seconds=0.4)
+    say(speaker, clock, [p("p1", talking=False), p("p2")], B)
+    v = say(speaker, clock, [p("p1", talking=False), p("p2", talking=False)], A)  # lips missed
+    assert v.action != "ignored"
 
 
 def test_a_new_customer_starts_clean():

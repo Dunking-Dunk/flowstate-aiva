@@ -17,6 +17,21 @@ log = logging.getLogger("aiva.voiceprint")
 
 RATE = 16000  # what the speaker model reads
 DEFAULT_MODEL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "models", "wespeaker_en_voxceleb_resnet34_LM.onnx")
+FRAME = int(RATE * 0.03)
+QUIET = 0.006  # loudness (RMS, full scale 1.0) under which a 30 ms frame is never speech
+
+
+def speech_only(audio: np.ndarray) -> tuple[np.ndarray, float]:
+    """The audio from the first loud frame to the last, and how many seconds of it are loud. The silence round a short word must not count as speech:
+    a voice signature made mostly of silence matches nobody."""
+    n = len(audio) // FRAME
+    if n == 0:
+        return audio[:0], 0.0
+    rms = np.sqrt((audio[: n * FRAME].reshape(n, FRAME) ** 2).mean(axis=1))
+    loud = np.flatnonzero(rms >= max(QUIET, 0.15 * float(np.percentile(rms, 95))))
+    if not len(loud):
+        return audio[:0], 0.0
+    return audio[loud[0] * FRAME : (loud[-1] + 1) * FRAME], len(loud) * FRAME / RATE
 
 
 class AudioTail:
@@ -34,12 +49,11 @@ class AudioTail:
             self.pieces.popleft()
 
     def take(self, start: float, end: float) -> tuple[np.ndarray, float]:
-        """The speech between two moments as floats (-1 to 1), and how many seconds of it there are."""
+        """The speech between two moments as floats (-1 to 1), with the silence at both ends cut off, and how many seconds of it are speech."""
         parts = [s for at, s in self.pieces if start <= at - len(s) / RATE * 0.5 <= end]  # a piece belongs to the sentence by its middle
         if not parts:
             return np.zeros(0, dtype=np.float32), 0.0
-        audio = np.concatenate(parts).astype(np.float32) / 32768.0
-        return audio, len(audio) / RATE
+        return speech_only(np.concatenate(parts).astype(np.float32) / 32768.0)
 
 
 class Ears:

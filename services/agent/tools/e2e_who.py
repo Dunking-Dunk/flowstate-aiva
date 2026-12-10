@@ -32,6 +32,7 @@ async def main() -> int:
     ap.add_argument("--companion", required=True, help="a second person's voice (WAV)")
     ap.add_argument("--orderer2", help="a second sentence by the first customer (default: the first again)")
     ap.add_argument("--companion2", help="a second sentence by the second person (default: the first again)")
+    ap.add_argument("--yes", help="the first customer saying just \"yes\" (WAV): checks that a short word is still theirs after the camera loses and finds them")
     ap.add_argument("--engine", default=os.environ.get("ENGINE_URL", "http://localhost:3000"))
     ap.add_argument("--lang", default="en")
     ap.add_argument("--session", default=f"who_{int(time.time())}")
@@ -136,6 +137,14 @@ async def main() -> int:
     # 6. both talk at once, in a voice that is not the orderer's: one polite request to repeat
     v, a = await sentence([person("p1", True), person("p2", True, side="right")], clips["c1"], "two people at once")
     check(bool(v) and v["action"] == "repeat", "she asks to repeat")
+
+    if args.yes:
+        # 7. the orderer steps out of view and comes back: the camera gives them a new id, and "yes" is too short to compare as a voice
+        await asyncio.sleep(8)
+        people[:] = []
+        await asyncio.sleep(3)
+        v, a = await sentence([person("p3", True)], pcm_from_wav(open(args.yes, "rb").read()), "orderer back under a new id, short yes")
+        check(bool(v) and v["role"] == "orderer" and v["action"] == "acted", "the short yes is still the orderer's")
 
     stop.set()
     await cam

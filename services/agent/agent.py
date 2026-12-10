@@ -53,6 +53,8 @@ TOPIC_HEARD = "aiva.heard"  # agent -> kiosk: { from, role, action, why, voice }
 
 log = logging.getLogger("aiva.agent")
 
+SAME_SENTENCE_S = 3.0  # sound that resumes within this is the same sentence still going
+
 
 def room_start_options(env=None) -> dict:
     """Extra options for starting the session. AIVA_NOISE_CANCEL=bvc removes other voices and noise before anything hears the microphone; =nc removes noise only."""
@@ -144,13 +146,24 @@ class BrainAgent(Agent):
         self.tail: voiceprint.AudioTail | None = None  # the last seconds of the customer's microphone, to cut one sentence's audio out of
         self.ears: voiceprint.Ears | None = None  # the speaker model, when it is installed
         self.began = 0.0  # when the sentence being answered started (monotonic; 0 = not known)
+        self.ended = 0.0  # when the customer last stopped making sound (monotonic; 0 = not known)
+
+    def heard_state(self, new: str, old: str, now: float) -> None:
+        """The voice detector's view of the customer, kept to know when one sentence started and ended."""
+        if new == "speaking":
+            # A short pause is the same sentence. After a longer one, whatever came before (a cough, a noise with no words) is not part of it.
+            if not self.began or now - self.ended > SAME_SENTENCE_S:
+                self.began = now
+        elif old == "speaking":
+            self.ended = now
 
     async def hear_who(self) -> speaker_mod.Verdict | None:
         """Whose sentence was it, and what to do with it: the camera and the voice together (speaker.py). Tells the kiosk either way."""
         if self.who is None:
             return None
-        end = time.monotonic()
-        began, self.began = (self.began or end - 6.0), 0.0
+        now = time.monotonic()
+        began, self.began = (self.began or now - 6.0), 0.0
+        end = self.ended if self.ended > began else now  # where the sound stopped, not where the answer starts
         embedding, seconds = None, 0.0
         if self.ears is not None and self.tail is not None and self.who.presence.watching():  # the voice is only compared when a camera is telling us who is there
             audio, seconds = self.tail.take(began, end)
@@ -453,7 +466,12 @@ async def entrypoint(ctx: JobContext) -> None:
     async def read_presence(reader: rtc.TextStreamReader) -> None:
         presence.update(await reader.read_all())
 
-    ctx.room.register_text_stream_handler(TOPIC_PRESENCE, lambda r, _who: asyncio.create_task(read_presence(r)))
+    def keep(coro) -> None:  # noqa: ANN001  (a task nobody holds on to can be dropped before it runs)
+        task = asyncio.create_task(coro)
+        listeners.add(task)
+        task.add_done_callback(listeners.discard)
+
+    ctx.room.register_text_stream_handler(TOPIC_PRESENCE, lambda r, _who: keep(read_presence(r)))
 
     async def copy_audio(track: rtc.Track) -> None:
         stream = rtc.AudioStream.from_track(track=track, sample_rate=voiceprint.RATE, num_channels=1)
@@ -466,9 +484,7 @@ async def entrypoint(ctx: JobContext) -> None:
     def listen(track: rtc.Track, participant: rtc.RemoteParticipant) -> None:
         # the kiosk's microphone only: the agent's own voice (and its avatar's) is a participant of kind "agent"
         if track.kind == rtc.TrackKind.KIND_AUDIO and participant.kind == rtc.ParticipantKind.PARTICIPANT_KIND_STANDARD:
-            task = asyncio.create_task(copy_audio(track))
-            listeners.add(task)
-            task.add_done_callback(listeners.discard)
+            keep(copy_audio(track))
 
     ctx.room.on("track_subscribed", lambda track, _pub, participant: listen(track, participant))
     for participant in ctx.room.remote_participants.values():  # a microphone that was already there before the agent joined
@@ -502,6 +518,9 @@ async def entrypoint(ctx: JobContext) -> None:
         vad=ctx.proc.userdata["vad"],
         turn_detection="vad",
         min_endpointing_delay=0.7,  # 0.5 split "two tickets to Central" into two turns in a reviewer's Hindi test
+        # LiveKit would otherwise start the reply before the customer's turn is over. Our reply is not just words: it changes the order and records who spoke,
+        # so it must run once, on the whole sentence.
+        preemptive_generation=False,
     )
     agent = BrainAgent(ctx.room, brain, lang, mode, http)
     agent.voice_pref = voice_pref
@@ -544,9 +563,9 @@ async def entrypoint(ctx: JobContext) -> None:
         now = time.monotonic()
         if str(ev.new_state) == "speaking":
             turn["since"] = now
-            agent.began = agent.began or now  # the first moment of this sentence, even if she paused in the middle: kept until the sentence is judged
         elif turn["since"] and str(ev.old_state) == "speaking":
             log.info("timing: the customer spoke for %.1f s", now - turn["since"])
+        agent.heard_state(str(ev.new_state), str(ev.old_state), now)
         turn["user"] = str(ev.new_state)
 
     async def close_stalled_turns() -> None:

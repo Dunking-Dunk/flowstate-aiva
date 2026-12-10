@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { PEOPLE, type SeenPerson } from "@/modules/vision/people";
-import type { Presence } from "@/modules/vision/usePresence";
+import { distanceCm, paddedBox } from "@/modules/vision/geometry";
+import type { Frame, Presence } from "@/modules/vision/usePresence";
 import type { Heard } from "./liveVoice";
 
 /**
@@ -12,7 +13,13 @@ import type { Heard } from "./liveVoice";
 export function JudgeView({ presence, heard, onClose }: { presence: Presence; heard: Heard[]; onClose: () => void }) {
   const video = useRef<HTMLVideoElement>(null);
   const [people, setPeople] = useState<SeenPerson[]>([]);
-  const { subscribe, status } = presence;
+  const [stats, setStats] = useState<Frame["stats"]>();
+  const { subscribe, status, showPicture } = presence;
+
+  useEffect(() => {
+    showPicture(true);
+    return () => showPicture(false);
+  }, [showPicture]);
 
   useEffect(
     () =>
@@ -20,6 +27,7 @@ export function JudgeView({ presence, heard, onClose }: { presence: Presence; he
         const v = video.current;
         if (v && v.srcObject !== frame.stream) v.srcObject = frame.stream;
         setPeople(frame.people);
+        setStats(frame.stats);
       }),
     [subscribe],
   );
@@ -35,21 +43,34 @@ export function JudgeView({ presence, heard, onClose }: { presence: Presence; he
       {/* mirrored, so it reads like a mirror to the person standing there */}
       <div className="relative -scale-x-100 overflow-hidden rounded-lg bg-black">
         <video ref={video} autoPlay muted playsInline className="block w-full" />
-        {people.map((p) => (
+        {people.map((p) => {
+          const box = paddedBox(p.box);
+          return (
           <div
             key={p.id}
             className={`absolute border-2 ${p.talking ? "border-emerald-400" : p.facing ? "border-sky-400" : "border-slate-400"}`}
-            style={{ left: `${p.box.x * 100}%`, top: `${p.box.y * 100}%`, width: `${p.box.width * 100}%`, height: `${p.box.height * 100}%` }}
+            style={{ left: `${box.x * 100}%`, top: `${box.y * 100}%`, width: `${box.width * 100}%`, height: `${box.height * 100}%` }}
           >
             <span className="absolute left-0 top-0 inline-block -scale-x-100 bg-slate-900/80 px-1">{p.id}</span>
           </div>
-        ))}
+          );
+        })}
       </div>
       <ul className="mt-2 space-y-1">
         {people.length === 0 && <li className="text-slate-400">Nobody in view</li>}
+        {stats && (
+          <li className="text-[11px] text-slate-500">
+            detector: looked at {stats.analysed} frames ({stats.withFace} with a face, {stats.stale} the same picture as before), could not look at {stats.skipped}, picture {stats.size || "?"}
+            {stats.seen && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={stats.seen} alt="what the detector sees" className="mt-1 block w-28 rounded border border-slate-600" />
+            )}
+            <div>brightness {stats.brightness} of 255 (that is what the detector got, once a second)</div>
+          </li>
+        )}
         {people.map((p) => (
           <li key={p.id}>
-            <b>{p.id}</b> · near {p.near.toFixed(2)} · {p.side} · {p.facing ? "facing" : "looking away"}
+            <b>{p.id}</b> · about {distanceCm(p.box.width) ?? "?"} cm away (near {p.near.toFixed(2)}) · {p.side} · {p.facing ? "facing" : "looking away"}
             {p.talking && <span className="text-emerald-400"> · lips moving</span>}
             <div className="font-mono text-xs text-slate-300">
               mouth {p.lips.mouth.toFixed(3)} · change {p.lips.step.toFixed(3)} (counts from {PEOPLE.lipsStep}) · moves {p.lips.moves} (talking from {PEOPLE.lipsMoves})
