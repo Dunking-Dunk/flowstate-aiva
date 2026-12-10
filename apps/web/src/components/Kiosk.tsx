@@ -322,7 +322,9 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
     setAutoLang(true);
   }, []);
 
+  const { forgetFaces } = presence;
   const resetSession = useCallback(() => {
+    forgetFaces(); // nobody's face outlives their visit
     stt.abort(); // discard words already heard so they can't reach the next session
     void live.disconnect(); // the next customer gets a new room
     setLiveOn(false);
@@ -347,7 +349,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
     autoTouched.current = false; // the next customer starts in auto again
     setAutoLang(autoAvailable);
     loadConfig(); // a change made in the admin applies to the next customer
-  }, [stt, tts, live, loadConfig, autoAvailable]);
+  }, [stt, tts, live, loadConfig, autoAvailable, forgetFaces]);
 
   const onTap: Tap = useCallback(
     (kind, value) => {

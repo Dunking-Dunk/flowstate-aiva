@@ -20,6 +20,8 @@ export interface SeenPerson extends Person {
   box: { x: number; y: number; width: number; height: number };
   /** The mouth gap now, its biggest frame-to-frame change lately, and how many changes were big enough to count. */
   lips: { mouth: number; step: number; moves: number };
+  /** How alike the face was to this person's face signatures at the last look. */
+  face?: number | null;
 }
 
 export const PEOPLE = {

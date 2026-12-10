@@ -71,6 +71,7 @@ export function JudgeView({ presence, heard, onClose }: { presence: Presence; he
         {people.map((p) => (
           <li key={p.id}>
             <b>{p.id}</b> · about {distanceCm(p.box.width) ?? "?"} cm away (near {p.near.toFixed(2)}) · {p.side} · {p.facing ? "facing" : "looking away"}
+            {p.face != null && ` · face ${p.face.toFixed(2)}`}
             {p.talking && <span className="text-emerald-400"> · lips moving</span>}
             <div className="font-mono text-xs text-slate-300">
               mouth {p.lips.mouth.toFixed(3)} · change {p.lips.step.toFixed(3)} (counts from {PEOPLE.lipsStep}) · moves {p.lips.moves} (talking from {PEOPLE.lipsMoves})

@@ -288,6 +288,19 @@ def test_a_lone_customer_under_a_new_number_is_never_a_companion_even_when_the_v
     assert (v.action, v.role, v.who) == ("repeat", "orderer", "p3")
 
 
+def test_face_labels_are_ids_like_any_other():
+    # the kiosk calls a face p1 until it has been looked at, then by its label: the orderer and their voice move with them
+    speaker, clock = room()
+    say(speaker, clock, [p("p1")], A)
+    v = say(speaker, clock, [p("A")], A2)
+    assert (v.role, v.who) == ("orderer", "A") and list(speaker.prints.prints) == ["A"]
+    # a second person keeps their own voice under their label, and still has it after stepping out and back
+    say(speaker, clock, [p("A", talking=False), p("B")], B)
+    say(speaker, clock, [p("A")], A)
+    v = say(speaker, clock, [p("A", talking=False), p("B")], B, money=True)
+    assert (v.action, v.role, v.who) == ("confirm", "companion", "B") and sorted(speaker.prints.prints) == ["A", "B"]
+
+
 def test_a_new_customer_starts_clean():
     speaker, clock = room()
     say(speaker, clock, [p("p1")], A)

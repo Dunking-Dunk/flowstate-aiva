@@ -43,3 +43,11 @@ if (existsSync(wasm)) {
   cpSync(wasm, join(root, "public", "vendor", "mediapipe"), { recursive: true });
   console.log("vendor: MediaPipe files copied to public/vendor/mediapipe");
 }
+
+// ONNX Runtime for face signatures (modules/vision/faceModel.ts), served by the kiosk itself too: its script, the loader and the WebAssembly.
+const ort = join(root, "node_modules", "onnxruntime-web", "dist");
+if (existsSync(ort)) {
+  mkdirSync(join(root, "public", "vendor", "ort"), { recursive: true });
+  for (const file of ["ort.wasm.bundle.min.mjs", "ort-wasm-simd-threaded.mjs", "ort-wasm-simd-threaded.wasm"]) cpSync(join(ort, file), join(root, "public", "vendor", "ort", file));
+  console.log("vendor: ONNX Runtime files copied to public/vendor/ort");
+}

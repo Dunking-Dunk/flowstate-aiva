@@ -1,12 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { loadFaceModel, type FaceModel } from "./faceModel";
+import { FaceBook } from "./faces";
 import { People, type SeenPerson } from "./people";
 import { faceFromLandmarks, PresenceTracker } from "./presence";
 
 /**
  * Watches the camera and says whether a customer is at the kiosk. Everything runs in this browser: no picture is stored or sent
- * anywhere. The face library is loaded only when the camera is switched on. Any failure (no camera, refused, no model) gives
+ * anywhere. People are told apart by their faces for one visit (faces.ts); `forgetFaces` ends it. The face library is loaded only when the camera is switched on. Any failure (no camera, refused, no model) gives
  * "failed", and the kiosk then behaves as it does without a camera.
  */
 export type CameraStatus = "off" | "starting" | "on" | "failed";
@@ -19,6 +21,8 @@ export interface Presence {
   subscribe: (listener: FrameListener) => () => void;
   /** The judge view says when it is open, so the debugging picture is made only then. */
   showPicture: (on: boolean) => void;
+  /** The visit is over: no face is remembered. */
+  forgetFaces: () => void;
 }
 
 export interface Frame {
@@ -41,6 +45,8 @@ export function usePresence(enabled: boolean, cameraId = ""): Presence {
   const listeners = useRef(new Set<FrameListener>());
   const judging = useRef(false); // the judge view is open: only then is the small copy of the picture made
   const showPicture = useCallback((on: boolean) => void (judging.current = on), []);
+  const faces$ = useRef<FaceBook | null>(null);
+  const forgetFaces = useCallback(() => faces$.current?.forget(), []);
   const subscribe = useCallback((listener: FrameListener) => {
     listeners.current.add(listener);
     return () => void listeners.current.delete(listener);
@@ -52,6 +58,9 @@ export function usePresence(enabled: boolean, cameraId = ""): Presence {
     let timer: number | undefined;
     let stream: MediaStream | null = null;
     let landmarker: import("@mediapipe/tasks-vision").FaceLandmarker | null = null;
+    let signer: FaceModel | null = null;
+    let signing = false; // one signature at a time
+    const book = (faces$.current = new FaceBook());
     const video = document.createElement("video");
     video.muted = true;
     video.playsInline = true;
@@ -84,6 +93,9 @@ export function usePresence(enabled: boolean, cameraId = ""): Presence {
       video.remove();
       landmarker?.close();
       landmarker = null;
+      signer?.close();
+      signer = null;
+      book.forget();
     };
     const fail = (why: unknown) => {
       console.warn("camera presence is off:", why);
@@ -118,6 +130,11 @@ export function usePresence(enabled: boolean, cameraId = ""): Presence {
         const tracker = new PresenceTracker();
         const people = new People();
         setStatus("on");
+        // Telling faces apart is an extra: without it people are followed by their place in the picture, as before.
+        void loadFaceModel().then(
+          (m) => (stopped ? m.close() : void (signer = m)),
+          (e) => console.warn("faces are not told apart:", e),
+        );
         timer = window.setInterval(() => {
           if (document.hidden || !landmarker || video.readyState < 2) {
             stats.skipped++;
@@ -148,7 +165,20 @@ export function usePresence(enabled: boolean, cameraId = ""): Presence {
             if (faces.length) stats.withFace++;
             stats.size = `${video.videoWidth}x${video.videoHeight}`;
             if (tracker.update(faces, now)) setPresent(tracker.present);
-            tell({ camera: "on", people: people.update(faces, now), stream, stats: { ...stats } });
+            const tracked = people.update(faces, now);
+            const { names, look } = book.frame(tracked.map((p, i) => ({ track: p.id, width: faces[i].width, clear: p.facing && !!faces[i].marks })), now);
+            if (look && signer && !signing) {
+              const marks = faces[tracked.findIndex((p) => p.id === look.track)].marks!;
+              const made = signer.signature(canvas, marks.map((m) => ({ x: m.x * canvas.width, y: m.y * canvas.height })));
+              if (made) {
+                signing = true;
+                made
+                  .then((print) => book.saw(look, print, performance.now()))
+                  .catch((e) => console.warn("a face signature failed:", e))
+                  .finally(() => (signing = false));
+              }
+            }
+            tell({ camera: "on", people: tracked.map((p, i) => ({ ...p, id: names[i].id, face: names[i].score })), stream, stats: { ...stats } });
           } catch (e) {
             fail(e);
           }
@@ -166,5 +196,5 @@ export function usePresence(enabled: boolean, cameraId = ""): Presence {
     };
   }, [enabled, cameraId]);
 
-  return { status, present, subscribe, showPicture };
+  return { status, present, subscribe, showPicture, forgetFaces };
 }
