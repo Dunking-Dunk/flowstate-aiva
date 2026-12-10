@@ -56,7 +56,7 @@ const TurnInputSchema = z.object({
 });
 
 // Only the voice agent (it proves itself with the LiveKit secret) may say which shop a turn is for; a browser's shop is its paired kiosk's, from its cookie.
-const AgentShopSchema = z.object({ shopId: z.string().max(60).optional(), kioskId: z.string().max(60).optional() });
+const AgentShopSchema = z.object({ shopId: z.string().max(60).optional(), kioskId: z.string().max(60).optional(), preview: z.boolean().optional() });
 
 /** POST /api/turn  body: TurnInput  ->  TurnResult. Platform wiring (Part 3). */
 export async function POST(req: Request) {
@@ -79,6 +79,7 @@ export async function POST(req: Request) {
   const named = agentAuthorized(req) ? (AgentShopSchema.safeParse(body).data ?? {}) : null;
   const who = named ? await identityFor(named.shopId, named.kioskId) : await identify(req);
   if (!who.ok) return NextResponse.json({ error: who.error }, { status: who.status });
+  if (named?.preview) who.identity.preview = true;
 
   try {
     return NextResponse.json(await runTurn(input.data, who.identity));

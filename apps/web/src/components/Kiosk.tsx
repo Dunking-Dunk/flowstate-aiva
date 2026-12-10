@@ -55,7 +55,7 @@ type Health = {
 };
 
 /** What the store has chosen in the admin (GET /api/config). Read at load and for every new customer. */
-type KioskConfig = SetupConfig & { activePack: string; shopName?: string; demo?: boolean; languages: LangCode[]; handsFree?: boolean; camera?: boolean; faceStill?: boolean; avatar?: "photoreal" | "character" | "drawn"; thresholds: { repromptMs: number; resetMs: number } };
+type KioskConfig = SetupConfig & { activePack: string; shopName?: string; demo?: boolean; languages: LangCode[]; handsFree?: boolean; camera?: boolean; faceStill?: boolean; avatar?: "photoreal" | "character" | "drawn"; thresholds: { repromptMs: number; resetMs: number }; preview?: { name: string } };
 const DEFAULT_LANGUAGES: LangCode[] = ["en", "hi", "hinglish"];
 
 const newSessionId = () => `s_${Math.random().toString(36).slice(2, 10)}`;
@@ -706,7 +706,15 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
   const headerButton =
     "flex h-12 items-center rounded-full bg-white px-5 text-[17px] font-semibold text-slate-900 shadow-sm ring-1 ring-slate-900/15 transition hover:ring-slate-900/40 portrait:h-[60px] portrait:text-xl";
 
+  const stopPreview = () => void fetch("/api/kiosk/preview", { method: "DELETE" }).finally(() => window.location.reload());
   const header = (
+    <>
+    {cfg?.preview && (
+      <div role="status" className="flex shrink-0 items-center justify-center gap-4 bg-amber-300 px-6 py-1.5 text-[15px] font-semibold text-slate-900">
+        <span>Preview of {cfg.preview.name}. Nothing here is recorded.</span>
+        <button type="button" onClick={stopPreview} className="underline">Stop preview</button>
+      </div>
+    )}
     <header className="flex h-[84px] shrink-0 items-center justify-between border-b border-slate-200/80 bg-white/80 px-10 backdrop-blur portrait:h-[112px] portrait:px-14">
       <div className="flex items-center gap-4">
         <span
@@ -756,6 +764,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
         </button>
       </div>
     </header>
+    </>
   );
 
   const micButton = (

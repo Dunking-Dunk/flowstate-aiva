@@ -71,6 +71,10 @@ export interface EngineOptions {
   llm?: LlmNlu | null;
   /** The order may hold several products. Missing means what the pack's flow.json says. */
   severalProducts?: boolean;
+  /** Offer the pack's add-on after a choice. Default true. */
+  upsell?: boolean;
+  /** Pictures and the shop's words about a product on the screen. Default true. */
+  pictures?: boolean;
 }
 
 export interface Engine {
@@ -163,7 +167,6 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
   const lang = input.lang;
   const data = loadLangData(lang, opts.packsDir);
   const events: BusEvent[] = [];
-  const several = opts.severalProducts ?? flow.catalog.severalProducts;
 
   const newSession = (): Session => ({
     id: input.sessionId, pack: pack.id, lang, state: flow.initial as FlowState, slots: {}, cart: [],
@@ -175,6 +178,12 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
   if (!s || s.state === "END") s = newSession();
   s.lang = lang;
   const b: Brain = { cards: [], lines: [], offerAsked: 0, queue: [], ...((s.meta?.brain as Partial<Brain> | undefined) ?? {}) };
+  // How this counter sells is fixed when the customer starts: a change in the admin reaches the next one.
+  const selling = (s.meta?.selling as { several: boolean; upsell: boolean; pictures: boolean } | undefined) ?? {
+    several: opts.severalProducts ?? flow.catalog.severalProducts, upsell: opts.upsell ?? true, pictures: opts.pictures ?? true,
+  };
+  s.meta = { ...s.meta, selling };
+  const several = selling.several;
 
   // The catalog as THIS session sees it: a pack may price an item for the customer's situation (the Chennai Metro pack prices a ticket per pair of
   // stations, opts.priceItem). `s.slots` is read when called, so the price follows what the customer has chosen so far.
@@ -284,9 +293,9 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
   };
 
   // --- catalog ---------------------------------------------------------------------------------
-  const picture = (attrs: Record<string, string | number | boolean>) => (typeof attrs.picture === "string" && attrs.picture ? { picture: attrs.picture } : {});
+  const picture = (attrs: Record<string, string | number | boolean>) => (selling.pictures && typeof attrs.picture === "string" && attrs.picture ? { picture: attrs.picture } : {});
   /** Everything the shop wrote about a product, for when it is the one on screen. */
-  const story = (attrs: Record<string, string | number | boolean>) => ({
+  const story = (attrs: Record<string, string | number | boolean>) => (!selling.pictures ? {} : {
     ...(sellingPoints(attrs).length ? { points: sellingPoints(attrs) } : {}),
     ...(typeof attrs.description === "string" && attrs.description ? { description: attrs.description } : {}),
     ...(typeof attrs.good_for === "string" && attrs.good_for ? { goodFor: attrs.good_for } : {}),
@@ -697,7 +706,7 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
       await rebuildCart();
       go("CHOSEN");
     }
-    const found = several ? offerFor(item.id) : s.upsellShown ? undefined : offerFor(item.id);
+    const found = !selling.upsell || (!several && s.upsellShown) ? undefined : offerFor(item.id);
     const offer = found && !(several && ((b.offered ?? []).includes(found.item) || b.lines.some((l) => l.id === found.item))) ? found : undefined;
     if (offer) {
       b.offer = { id: offer.item, perUnit: offer.perUnit };

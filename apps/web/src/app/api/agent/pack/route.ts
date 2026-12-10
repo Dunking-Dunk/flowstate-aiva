@@ -9,7 +9,7 @@ import { shopCatalogItems } from "@/modules/postgres/catalog";
 export const dynamic = "force-dynamic";
 
 /**
- * GET ?pack=&shop=  the assistant's role for the voice agent: its prompt (as the admin set it), its tools, the websites it may quote, and, for a
+ * GET ?pack=&shop=&kiosk=  the assistant's role for the voice agent: its prompt (as the admin set it), its tools, the websites it may quote, and, for a
  * sales pack, what is in stock to recommend from (id, name, price and details come from the catalog, never from the model). Read on every
  * call, so an edit in the admin reaches the next customer. Not for browsers: it needs the LiveKit secret.
  */
@@ -18,7 +18,8 @@ export async function GET(req: Request) {
   const pack = new URL(req.url).searchParams.get("pack");
   if (!isPack(pack)) return NextResponse.json({ error: "invalid_pack" }, { status: 400 });
   // The shop the room was dispatched for (the agent is trusted; the name comes from the room's metadata, written by this app): its settings and its own catalog.
-  const who = await identityFor(new URL(req.url).searchParams.get("shop") ?? undefined);
+  const params = new URL(req.url).searchParams;
+  const who = await identityFor(params.get("shop") ?? undefined, params.get("kiosk") ?? undefined);
   if (!who.ok) return NextResponse.json({ error: who.error }, { status: who.status });
   try {
     const role = effectiveRole(pack, configFor(who.identity, () => currentConfig().config));

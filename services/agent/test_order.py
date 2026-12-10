@@ -1,6 +1,7 @@
 """Plain-Python checks of an order of several products as the sales assistant handles it. Run with `python test_order.py`."""
 from dataclasses import replace
 
+import role as role_mod
 import sales
 import shopper
 from test_shopper import ROLE, SHOP
@@ -62,6 +63,15 @@ def test_what_the_shop_wrote_is_fetched_for_one_product_and_kept_out_of_the_list
     told = tools._details({"id": "nova55"}).facts
     assert told["selling_points"] == ["40 watt sound", "3-year warranty"] and told["description"] == "A big bright television."
     assert tools._details({"id": "ghost"}).facts["ok"] is False
+
+
+def test_a_counter_that_does_not_offer_extras_tells_the_model_so():
+    quiet = replace(ROLE, upsell=False)
+    for role, told in ((ROLE, False), (quiet, True)):
+        tools = shopper.SalesTools(sales.Shop(role), role)
+        assert (shopper.NO_OFFER_RULE in tools.system(role, "en", "")) is told
+    answer = {"pack": "cafe", "role": "sales", "tools": ["screen"]}
+    assert role_mod.from_json(answer).upsell is True and role_mod.from_json({**answer, "upsell": False}).upsell is False
 
 
 if __name__ == "__main__":

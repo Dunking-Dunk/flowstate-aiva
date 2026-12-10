@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { api, look, slugOf } from "./client";
@@ -7,6 +8,7 @@ import Notice from "./Notice";
 import { Badge, when } from "./ui";
 
 /**
+ * Each counter's name opens its page (preset, station, preview).
  * A shop's counters (the screens customers talk to). Add one and it shows an 8-digit code, once, for ten minutes: the person at the device types it in and the
  * device is signed in as that counter. A new code signs the old device out; removing a counter does too.
  */
@@ -124,7 +126,7 @@ export default function KiosksConsole({ shopId, shopName, kiosks, kinds, vertica
           <li key={k.id} className="rounded-[18px] border-[1.5px] border-[#D5D8DE] bg-white p-4">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <span className="font-semibold">{k.name}</span>
+                <Link href={`/admin/kiosks/${encodeURIComponent(k.id)}`} className="font-semibold underline">{k.name}</Link>
                 <span className="block font-mono text-xs text-[#5B6270]">{k.id}</span>
               </div>
               {state(k)}
@@ -148,7 +150,7 @@ export default function KiosksConsole({ shopId, shopName, kiosks, kinds, vertica
             )}
             {kiosks.map((k) => (
               <tr key={k.id}>
-                <td className="border-b border-[#E4E6EB] px-4 py-3"><span className="font-semibold">{k.name}</span><span className="block font-mono text-xs text-[#5B6270]">{k.id}</span></td>
+                <td className="border-b border-[#E4E6EB] px-4 py-3"><Link href={`/admin/kiosks/${encodeURIComponent(k.id)}`} className="font-semibold underline">{k.name}</Link><span className="block font-mono text-xs text-[#5B6270]">{k.id}</span></td>
                 <td className="border-b border-[#E4E6EB] px-4 py-3">{kindName(k.pack)}</td>
                 <td className="border-b border-[#E4E6EB] px-4 py-3">{state(k)}</td>
                 <td className="whitespace-nowrap border-b border-[#E4E6EB] px-4 py-3 text-right">{actions(k)}</td>

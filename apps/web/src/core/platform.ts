@@ -12,6 +12,7 @@ import { dbEnabled } from "@/modules/postgres/pool";
 import { PostgresSessionStore } from "@/modules/postgres/sessions";
 import { createRegistry } from "./builtins";
 import { loadConfig, type AppConfig } from "./config";
+import { sellingFor } from "./presets";
 import { bus } from "./events";
 import { MemorySessionStore } from "./sessionStore";
 import { ShopMismatch, ShopUnavailable, configFor, identityFor, shopKey, type Identity } from "./shops";
@@ -120,7 +121,11 @@ export function runTurn(input: TurnInput, resolved?: Identity): Promise<TurnResu
     const pack = (known && shopKey(known) === shopKey(identity) ? known.pack : undefined) ?? config.activePack;
     const shop = { shopId: identity.shopId, kioskId: identity.kioskId };
     input = { ...input, shopId: shop.shopId, kioskId: shop.kioskId };
+    const selling = sellingFor(config, pack); // the counter's preset and switches
     const engine = createEngine({
+      severalProducts: selling.severalProducts === false ? false : undefined, // it can only switch off: the pack says whether it can at all
+      upsell: selling.upsell,
+      pictures: selling.pictures,
       ports: { catalog: await catalogFor(pack, shop.shopId), payment, notify, sessions },
       defaultPack: pack,
       timezone: identity.shop?.timezone, // the hours an item is served are the shop's own
@@ -154,6 +159,7 @@ export function runTurn(input: TurnInput, resolved?: Identity): Promise<TurnResu
         sessions.hold(input.sessionId, STAFF_WAIT_MS);
       }
     }
+    if (identity.preview) return result; // an admin trying a counter out: no conversation, no figures, no order in the shop's books
     recordTurn(input, result, config, pack, shop);
     if (config.saveConversations) {
       const line = turnRecord(input, result, pack, Date.now(), shop);

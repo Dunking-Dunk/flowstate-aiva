@@ -119,6 +119,9 @@ On for the showroom and TV styles; off for metro, canteen and snacks.
 
 ### 3.4 Selling styles (the admin preset)
 
+**Widened on 10 December into [MARKET-KIOSK-PLAN.md](MARKET-KIOSK-PLAN.md):** markets and counters, presets with stages, payments, receipts and the admin screens. Its
+"phase 0" is the part meant for before the freeze. The table below is the original short version.
+
 A style is a manner (the role prompt) plus a few switches. The admin picks one per shop in a list and can change the switches.
 
 | Style | Asks about needs first | Upsell | Several products | Pictures and details |
