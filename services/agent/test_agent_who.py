@@ -186,6 +186,26 @@ def test_the_camera_and_voice_are_read_over_the_sentence_not_the_silence_after_i
     asyncio.run(go())
 
 
+def test_the_kiosks_greet_is_answered_without_waiting_for_the_model():
+    async def go():
+        a, room, brain = make()
+        a.mode = "gemini"
+        real = agent_mod.phrasing.rephrase
+
+        async def never(*args, **kwargs):
+            raise AssertionError("the greeting must not be reworded")
+
+        agent_mod.phrasing.rephrase = never
+        try:
+            result = await a.respond(source="tap", system="greet")
+        finally:
+            agent_mod.phrasing.rephrase = real
+        assert result["reply"]["text"] == "Two tickets to Central?" and brain.calls == [{"source": "tap", "system": "greet"}]
+        assert [t for t, _ in room.sent] == ["aiva.turn"]
+
+    asyncio.run(go())
+
+
 def test_an_agent_with_no_speaker_set_up_behaves_as_before():
     async def go():
         a, room, brain = make()

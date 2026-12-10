@@ -410,28 +410,29 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
   );
 
   /** Try live voice; on any failure fall back to the browser's own speech recognition (Tier 0). */
-  const startLive = useCallback(async (micAfter?: Promise<unknown>) => {
+  const startLive = useCallback(async (micAfter?: Promise<unknown>, listenIfNot = !micAfter): Promise<boolean> => {
     setMicNotice(null);
     setConnecting(true);
     const want = autoLang ? "auto" : lang;
     const r = await live.connect(sessionId.current, want, liveHandlers, micAfter);
     if (r.ok) roomLang.current = want;
-    if (!r.ok && r.reason === "cancelled") return; // the session was reset, or a newer connect took over: not a failure to recover from
+    if (!r.ok && r.reason === "cancelled") return false; // the session was reset, or a newer connect took over: not a failure to recover from
     setConnecting(false);
     if (r.ok) {
       setLiveOn(true);
       setListening(true);
       setKeepListening(true);
       noSpeechRuns.current = 0;
-      return;
+      return true;
     }
     setLiveOn(false);
     if (r.reason === "mic_denied") {
       setMicBlocked(true);
-      return;
+      return false;
     }
     setKeepListening(true);
-    if (!micAfter) startListening(); // after a greeting, hands-free opens the browser's microphone once the greeting has ended
+    if (listenIfNot) startListening(); // after a greeting, hands-free opens the browser's microphone once the greeting has ended
+    return false;
   }, [live, lang, autoLang, liveHandlers, startListening]); // autoLang must be here: without it the connection kept asking for a fixed language
 
   const toggleMic = useCallback(() => {
@@ -546,26 +547,33 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
   }, [presence.status, presence.present]);
 
   // Camera presence: greet someone who has stopped and open the microphone for them; clear everything when they have gone.
-  // The greeting is the browser's own voice until the voice agent answers a "greet" message.
+  // With a live voice the agent says the hello, so one voice is heard from the first word; without it the browser's voice does.
   useEffect(() => {
     if (!presence.present || greeted.current || showSetup || !configTried || !health) return;
     greeted.current = true;
     if (result || listening || connecting || liveOn) return; // they have already started by tapping or typing
-    // The greeting's words are the screen's, which has no Tamil yet: read English text with an English voice.
-    const spoken = tts.speak(t.greetingTitle, { lang: lang === "ta" || lang === "thanglish" ? "en" : lang });
-    if (micBlocked) return;
-    noSpeechRuns.current = 0;
-    if (health.keys.livekit) {
-      void startLive(spoken);
-      return;
-    }
-    if (handsFree) {
-      setKeepListening(true); // hands-free opens the microphone when the greeting ends
-      return;
-    }
     const visit = sessionId.current;
-    void spoken.then(() => visit === sessionId.current && startListening());
-  }, [presence.present, showSetup, configTried, health, result, listening, connecting, liveOn, micBlocked, handsFree, lang, t, tts, startLive, startListening]);
+    // The greeting's words are the screen's, which has no Tamil yet: read English text with an English voice.
+    const sayHello = () => tts.speak(t.greetingTitle, { lang: lang === "ta" || lang === "thanglish" ? "en" : lang });
+    const listenAfter = (spoken: Promise<unknown>) => {
+      if (handsFree) setKeepListening(true); // hands-free opens the microphone when the greeting ends
+      else void spoken.then(() => visit === sessionId.current && startListening());
+    };
+    noSpeechRuns.current = 0;
+    if (micBlocked) {
+      void sayHello();
+      return;
+    }
+    if (health.keys.livekit) {
+      void startLive(undefined, false).then((ok) => {
+        if (visit !== sessionId.current) return; // they have gone
+        if (ok) return void send({ source: "tap", system: "greet" });
+        listenAfter(sayHello()); // no room: the browser's voice, as without live voice
+      });
+      return;
+    }
+    listenAfter(sayHello());
+  }, [presence.present, showSetup, configTried, health, result, listening, connecting, liveOn, micBlocked, handsFree, lang, t, tts, startLive, startListening, send]);
 
   useEffect(() => {
     const was = wasPresent.current;
