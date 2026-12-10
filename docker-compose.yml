@@ -88,6 +88,7 @@ services:
       OPENROUTER_DATA_COLLECTION: ${OPENROUTER_DATA_COLLECTION:-}
       # Speed: "store" (default) speaks the store's own line right after the tools ran; "model" asks the model to word it first (about half a second slower).
       AIVA_REPLY_WORDING: ${AIVA_REPLY_WORDING:-}
+      AIVA_NOT_FOR_ME: ${AIVA_NOT_FOR_ME:-}
       # The photoreal face renderer (profile avatar). Empty = the drawn face. With it:  AVATAR_RENDERER_URL=http://avatar:8010
       AVATAR_RENDERER_URL: ${AVATAR_RENDERER_URL:-}
     restart: unless-stopped

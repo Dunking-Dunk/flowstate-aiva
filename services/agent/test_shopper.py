@@ -232,6 +232,35 @@ def _metro_go(model, text="how do I get to Guindy", last_result=None):
     return led, brain
 
 
+def _side_talk_go(model, may):
+    os.environ["LLM_API_KEY"], os.environ["LLM_MODEL"] = "k", "m"
+    brain = _MetroBrain()
+    try:
+        led = asyncio.run(shopper.run_tools(model, brain, METRO_ROLE, shopper.MetroTools(METRO, "central", "en"), "did you see the match last night", "en", None, "Where to?", [], may_stay_silent=may))  # type: ignore[arg-type]
+    finally:
+        os.environ.pop("LLM_API_KEY", None)
+        os.environ.pop("LLM_MODEL", None)
+    return led, brain
+
+
+def _offered(model):
+    return [d["name"] for d in model.sent[0]["tools"][0]["functionDeclarations"]]
+
+
+def test_the_model_may_stay_silent_only_when_it_is_offered_that():
+    silent = [{"functionCall": {"name": "stay_silent", "args": {}}}]
+    model = _Model([silent, [{"text": '{"for_assistant": false}'}]])  # the second look agrees
+    led, brain = _side_talk_go(model, True)
+    assert led.silent and led.reply == "" and brain.sent == [] and "stay_silent" in _offered(model) and len(model.sent) == 2
+    for second_look in ('{"for_assistant": true}', "not json"):  # a customer after all, or no usable answer: they are answered
+        model = _Model([silent, [{"text": second_look}], [{"text": "Hello."}]])
+        led, brain = _side_talk_go(model, True)
+        assert (led is None or not led.silent) and "stay_silent" not in [d["name"] for d in model.sent[2]["tools"][0]["functionDeclarations"]]
+    model = _Model([silent, [{"text": "Hello."}]])  # not offered (the store awaits an answer): naming it anyway silences nothing
+    led, brain = _side_talk_go(model, False)
+    assert "stay_silent" not in _offered(model) and (led is None or not led.silent)
+
+
 def test_the_way_is_drawn_from_the_metro_data_and_the_model_may_only_repeat_it():
     model = _Model([[{"functionCall": {"name": "route_info", "args": {"station": "guindy"}}}], [{"text": "Take the Blue Line towards Chennai International Airport for 9 stops to Guindy. The fare is Rs 30."}]])
     led, brain = _metro_go(model)

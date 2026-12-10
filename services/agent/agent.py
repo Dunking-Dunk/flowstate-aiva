@@ -54,6 +54,18 @@ TOPIC_HEARD = "aiva.heard"  # agent -> kiosk: { from, role, action, why, voice }
 log = logging.getLogger("aiva.agent")
 
 SAME_SENTENCE_S = 3.0  # sound that resumes within this is the same sentence still going
+NOT_FOR_HER = "\0not for her"  # the model's answer to words said to somebody else: nothing is spoken (never a real reply: it starts with a NUL)
+SILENCE_ON = os.environ.get("AIVA_NOT_FOR_ME", "").strip().lower() not in ("0", "off", "false", "no")
+MIN_SIDE_TALK_WORDS = 4  # "two", "Egmore", "yes please": too little to tell who it was for, and too likely to be the answer to her question
+
+
+def may_be_side_talk(text: str, view: dict) -> bool:
+    """May the model leave this spoken sentence unanswered? Never when the store is waiting for an answer: a customer ignored is worse than a neighbour answered."""
+    if not SILENCE_ON or len(text.split()) < MIN_SIDE_TALK_WORDS:
+        return False
+    if view.get("state") in ("CONFIRM", "UPSELL", "PAY") or any(o.get("id") in ("yes", "no") for o in view.get("options") or []):
+        return False
+    return not shopper.is_yes_or_no(text)
 
 
 def room_start_options(env=None) -> dict:
@@ -228,7 +240,7 @@ class BrainAgent(Agent):
     def remember_turn(self, said: str, reply: str) -> None:
         self.history = (self.history + [(said, reply)])[-4:]
 
-    async def lead_screen(self, text: str, confidence: float | None) -> str | None:
+    async def lead_screen(self, text: str, confidence: float | None, spoken: bool = False) -> str | None:
         """The sales agent: the model decides what the screen shows by calling tools that the engine runs. Rules keep the moments that must stay exact
         (confirming, paying, a yes or no, a short answer to the add-on offer), and anything the model does not turn into a tool call goes the usual way."""
         role = self.role
@@ -272,10 +284,13 @@ class BrainAgent(Agent):
         if answer_only:
             question = self.store_question or question
         began = time.monotonic()
-        led = await shopper.run_tools(self.http, self.brain, role, tools, text, self.lang, self.last_result, question, self.history, answer_only)
+        silent_ok = spoken and may_be_side_talk(text, view)
+        led = await shopper.run_tools(self.http, self.brain, role, tools, text, self.lang, self.last_result, question, self.history, answer_only, may_stay_silent=silent_ok)
         if led is None:
             log.info("timing: the model-led screen passed after %.2f s (no tool, so the rules answer)", time.monotonic() - began)
             return None
+        if led.silent:
+            return NOT_FOR_HER
         result = led.result
         reply = led.reply
         if not led.own_words and not led.fast:
@@ -317,13 +332,13 @@ class BrainAgent(Agent):
         self.memory.remember(result["reply"]["text"])
         return result
 
-    async def try_chat(self, text: str, confidence: float | None) -> str | None:
+    async def try_chat(self, text: str, confidence: float | None, spoken: bool = False) -> str | None:
         """Hybrid only. Rules first: if the brain understands the sentence, return None and let it answer. Otherwise ask
         Gemini whether this is small talk. Its answer is used only if the guard passes, and always ends with the brain's own
         question, so the conversation (and the order) carries on. Anything else returns None: the brain answers as usual."""
         if self.mode == "gemini" and self.role and self.role.has("screen"):
             started = time.monotonic()
-            if said := await self.lead_screen(text, confidence):
+            if said := await self.lead_screen(text, confidence, spoken):
                 return said
             if time.monotonic() - started > (2.5 if model_layer.router() == "openrouter" else SLOW_MODEL_S):
                 # The model is slow or timing out: a second call would keep the customer waiting (and the kiosk, which gives up on the
@@ -409,7 +424,12 @@ class BrainAgent(Agent):
             yield await self.ask(lines.get(self.lang, lines["en"]))
             return
         started = time.monotonic()
-        said = await self.try_chat(text, confidence)
+        said = await self.try_chat(text, confidence, spoken=True)
+        if said == NOT_FOR_HER:
+            log.info("turn left unanswered (not meant for her): %s", text[:80])
+            if verdict:  # the kiosk was told "acted" before the model read the words: tell it what happened after all
+                await self.publish(TOPIC_HEARD, {**verdict.message(), "action": "ignored", "why": "the words were not meant for her"})
+            return
         if said:
             log.info("timing: the assistant took %.2f s to decide and word the answer (spoken)", time.monotonic() - started)
             yield said

@@ -587,10 +587,56 @@ def reply_ok(text: str, facts: str, names: set[str], lang: str, limits: tuple[in
 # --- the loop -------------------------------------------------------------------------------------------------------------------------------
 
 
+# Offered only for a spoken sentence long enough to judge, and never while the store waits for an answer (see agent.may_be_side_talk).
+SILENT_DECL = {
+    "name": "stay_silent",
+    "description": "The words were plainly said to somebody else, not to you: one friend talking to another about their own day, half of a phone call, a parent telling a child off, "
+    "an announcement or a video playing nearby. Call this alone, and the kiosk says nothing. Anything that could be a request, a question or a comment about "
+    "buying, travelling or this shop is for you, even when it is vague, rude or oddly worded. A question about timings, trains, stations, fares, products, prices or "
+    "something nearby that a customer might point at is yours, even when it does not address you. This is not for questions you cannot answer: when no other tool fits "
+    "or you do not know, call no tool and say so in words. If in any doubt, do not call this: answer.",
+    "parameters": {"type": "object", "properties": {}},
+}
+
+
+# Said with the tool: a station question the model has no tool for ("when is the last one?") must be answered, not taken for talk between friends.
+SILENT_RULE = (
+    "\n\nThe microphone also picks up people nearby. Call stay_silent only for talk about somebody's own life that is plainly meant for another person. "
+    "A question or remark about this place, its service, what is sold here, or anything a visitor here would want to know is from your customer, however it is "
+    "worded: answer it in words, and say so if you do not know."
+)
+
+
+# Silence needs a second yes. The first judgement is made while the model is busy with the store's tools, and a question none of them can answer
+# ("are you open tomorrow?") sometimes looks like chatter to it; asked on its own, it does not.
+_OVERHEARD_SYSTEM = (
+    "A microphone at the assistant's counter at {place} heard one sentence. People talk to the assistant, and also to each other beside it. Decide whether this "
+    "sentence could have been meant for the assistant: any request or question a visitor might put to the person behind this counter, even a vague one or one "
+    "that says 'these' or 'there'. It is not for the assistant only when it is plainly about somebody's own life and addressed to someone else, or is an "
+    "announcement or a recording."
+)
+_OVERHEARD_SCHEMA = {"type": "OBJECT", "properties": {"for_assistant": {"type": "BOOLEAN"}}, "required": ["for_assistant"]}
+
+
+async def overheard(http: aiohttp.ClientSession, text: str, place: str) -> bool:
+    """True only when a second, separate judgement also says the words were not for the assistant. Any failure means False: answer them."""
+    body = {
+        "systemInstruction": {"parts": [{"text": _OVERHEARD_SYSTEM.format(place=place)}]},
+        "contents": [{"role": "user", "parts": [{"text": json.dumps({"heard": text[:300]}, ensure_ascii=False)}]}],
+        "generationConfig": {"temperature": 0, "maxOutputTokens": 60, "responseMimeType": "application/json", "responseSchema": _OVERHEARD_SCHEMA},
+    }
+    data = await _gemini(http, body, CALL_TIMEOUT_S)
+    try:
+        return json.loads(data["candidates"][0]["content"]["parts"][0]["text"])["for_assistant"] is False  # type: ignore[index]
+    except Exception:  # noqa: BLE001
+        return False
+
+
 class Led:
     """What happened: the engine's result (what the screen shows now), the words to say, and where they came from."""
 
-    def __init__(self, result: dict, reply: str, own_words: bool, why: str, route: dict | None = None, fast: bool = False, asks: str = "") -> None:
+    def __init__(self, result: dict, reply: str, own_words: bool, why: str, route: dict | None = None, fast: bool = False, asks: str = "", silent: bool = False) -> None:
+        self.silent = silent  # the words were not meant for her: nothing is said and nothing changes
         self.asks = asks  # the store's own question after this turn (its add-on offer, "shall I go ahead?"), whatever words were spoken
         self.result, self.reply, self.own_words, self.why, self.route = result, reply, own_words, why, route
         self.fast = fast  # the store's line was chosen on purpose, to speak sooner: it is not reworded by another model call
@@ -615,6 +661,7 @@ async def run_tools(
     question: str,
     history: list[tuple[str, str]],
     answer_only: bool = False,
+    may_stay_silent: bool = False,
 ) -> Led | None:
     """One customer sentence. None when no tool was called or anything failed before the screen changed: the usual path then answers.
     `answer_only`: the store is waiting for a yes or no (its question is `question`), so a question may be answered, and an extra added when asked for,
@@ -633,6 +680,9 @@ async def run_tools(
         allowed = {"look_up", "add_extra"} if is_adding(text) else {"look_up"}
         declarations = [d for d in declarations if d["name"] in allowed]
         system += "\n\nThe store is waiting for the customer's answer to its question. Answer what they asked and ask nothing: the store repeats its question itself. Only add an extra if they clearly asked you to."
+    if may_stay_silent:
+        declarations = [*declarations, SILENT_DECL]
+        system += SILENT_RULE
     first = {
         "customer_said": text[:300],
         "kiosk_just_asked": question,
@@ -678,6 +728,14 @@ async def run_tools(
             return _finish(last, result, route, f"guard:{refused_why}" if refused_why else "model_failed") or nothing_to_say()
         model_calls += 1
         asked = [p["functionCall"] for p in parts if "functionCall" in p]
+        if may_stay_silent and model_calls == 1 and asked and all(fc.get("name") == "stay_silent" for fc in asked):
+            if await overheard(http, text, role.place or "a shop"):
+                log.info("shopper: not meant for her, staying silent (%.2f s)", time.monotonic() - started)
+                return Led(_with_reply(result, ""), "", False, "not_for_her", silent=True)
+            may_stay_silent, system = False, system.replace(SILENT_RULE, "")  # the second look says it was a customer: ask again, to be answered
+            declarations = [d for d in declarations if d["name"] != "stay_silent"]
+            continue
+        asked = [fc for fc in asked if fc.get("name") != "stay_silent"]  # with another tool, or later: it is a request after all
         done = True  # every tool of this round worked (a refused one lets the model recover with a second call)
         if not asked:
             said = _trim("".join(p.get("text", "") for p in parts).strip(), limits)
