@@ -21,11 +21,15 @@ type Props = {
   synthetic?: boolean;
   onUnavailable?: () => void;
   label?: string;
+  /** Show her from head to toe (the kiosk's full screen) instead of from the waist up. */
+  full?: boolean;
 };
 
 const BASE = "/talkinghead";
 /** Framing of the waist-up view, tuned by eye. */
 const VIEW = { cameraDistance: -1.4, cameraX: 0, cameraY: -0.38 };
+/** Framing of the whole figure: feet just above the bottom edge, a little air over her head. */
+const FULL_VIEW = { cameraDistance: -1.1, cameraX: 0, cameraY: 0.07 };
 /**
  * The faces, best first: the first one whose file is there is shown. `avaturn.glb` is licensed for non-commercial use only, so it is not in
  * the repository: a computer that has the file shows it, every other one shows the free `mpfb.glb` (see public/avatars/NOTICE.md).
@@ -74,7 +78,7 @@ type Head = {
   armature?: { traverse(fn: (o: { name: string; material?: { color?: { setScalar(v: number): void } } }) => void): void };
 };
 
-export function TalkingHeadAvatar({ expression, activity, audio = null, synthetic = false, onUnavailable, label = "Assistant" }: Props) {
+export function TalkingHeadAvatar({ expression, activity, audio = null, synthetic = false, onUnavailable, label = "Assistant", full = false }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const live = useRef({ expression, activity, synthetic });
   const driver = useRef<MouthDriver | null>(null);
@@ -151,7 +155,7 @@ export function TalkingHeadAvatar({ expression, activity, audio = null, syntheti
         if (lids) Object.assign(lids, { realtime: 0, needsUpdate: true });
         headRef.current = head;
         if (process.env.NODE_ENV !== "production") (window as unknown as { __aivaHead?: Head }).__aivaHead = head; // for tuning the framing in development
-        head.setView("mid", VIEW); // waist up, so her hands show (the constructor's camera options are applied before the layout is known)
+        head.setView(full ? "full" : "mid", full ? FULL_VIEW : VIEW); // the constructor's camera options are applied before the layout is known
         unsubscribe = avatarCues.subscribe((cue) => {
           try {
             if ("gesture" in cue) {

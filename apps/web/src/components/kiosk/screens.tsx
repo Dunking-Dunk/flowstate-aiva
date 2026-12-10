@@ -710,8 +710,8 @@ export function BillScreen({ view, t, orderId, onTap }: { view: ViewModel; t: St
   }, [autoPrint, orderId]);
   const paid = !view.receipt?.free && !view.receipt?.unpaid;
   return (
-    <div className="grid flex-1 grid-cols-2 gap-5 portrait:grid-cols-1">
-      <section className={cn(panel, "flex flex-col gap-3 p-6 text-[17px] portrait:gap-2.5 portrait:p-6 portrait:text-2xl")}>
+    <div className="grid flex-1 grid-cols-2 gap-5">
+      <section className={cn(panel, "flex flex-col gap-3 p-6 text-[17px] portrait:gap-3 portrait:p-5 portrait:text-xl")}>
         <div className="flex items-center gap-3">
           {paid && <CheckCircle2 aria-hidden="true" className="h-9 w-9 shrink-0 text-emerald-600" />}
           <div className="min-w-0 flex-1">

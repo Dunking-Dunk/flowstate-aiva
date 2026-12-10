@@ -41,6 +41,7 @@ import { presenceMessage, presenceSender } from "@/modules/vision/people";
 import { PRESENCE, worthKeeping } from "@/modules/vision/presence";
 import { IdleScreen, OnOffer, useAttract } from "./kiosk/IdleScreen";
 import { StaffPanel, useDevices } from "./kiosk/StaffPanel";
+import { Backdrop } from "./kiosk/Backdrop";
 import { PresenceStrip } from "./kiosk/PresenceStrip";
 import { JudgeView } from "./kiosk/JudgeView";
 import { useFitToScreen } from "./kiosk/useFitToScreen";
@@ -755,8 +756,8 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
         <button type="button" onClick={stopPreview} className="underline">Stop preview</button>
       </div>
     )}
-    <header className="flex h-[84px] shrink-0 items-center justify-between border-b border-slate-200/80 bg-white/80 px-10 backdrop-blur portrait:h-[112px] portrait:px-14">
-      <div className="flex items-center gap-4">
+    <header className="flex shrink-0 items-start justify-between gap-4 px-6 pt-3 portrait:pt-5">
+      <div className="flex items-center gap-3 rounded-[22px] bg-white/80 py-2 pl-2 pr-4 shadow-sm backdrop-blur">
         <span
           onPointerDown={() => (holdLogo.current = window.setTimeout(() => setStaffPanel(true), 1500))}
           onPointerUp={() => window.clearTimeout(holdLogo.current)}
@@ -782,7 +783,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
           </span>
         )}
       </div>
-      <div className="flex items-center gap-4">
+      <div className="flex items-center gap-2 rounded-full bg-white/80 p-1.5 shadow-sm backdrop-blur">
         {cameraNote}
         {!onGreeting && <LanguagePicker lang={lang} onLang={pickLang} auto={autoLang} autoAvailable={autoAvailable} onAuto={pickAuto} allowed={cfg?.languages ?? DEFAULT_LANGUAGES} />}
         <Button type="button" variant="ghost" size="pill" onClick={() => setShowSetup(true)}>
@@ -816,9 +817,9 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
     </button>
   );
 
-  const typeBox = (
+  const typeBox = (dock: boolean) => (
     <form
-      className="flex flex-1 items-end gap-3"
+      className={cn("flex min-w-0 items-end gap-3", dock ? "flex-1" : "w-full shrink-0")}
       onSubmit={(e) => {
         e.preventDefault();
         sayText(typed, "typed");
@@ -827,7 +828,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
     >
       <label className="flex flex-1 flex-col gap-1">
         <span
-          className={`text-sm portrait:text-base ${micBlocked || micNotice ? "font-semibold text-blue-700" : "text-slate-500"}`}
+          className={cn("truncate text-sm portrait:text-lg", micBlocked || micNotice ? "font-semibold text-blue-700" : "text-slate-600", dock && "w-fit max-w-full rounded-full bg-white/80 px-3 backdrop-blur")}
         >
           {micBlocked
             ? t.micBlocked
@@ -835,53 +836,103 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
               ? t.micNetwork
               : micNotice === "noSpeech"
                 ? t.micNoSpeech
-                : t.orType}
+                : dock && heard
+                  ? `${t.youSaid}: “${heard}”`
+                  : t.orType}
         </span>
         <Input
           value={typed}
           onChange={(e) => setTyped(e.target.value)}
           placeholder={t.typeHere}
+          aria-label={t.orType}
           className="h-14 w-full rounded-2xl bg-card px-5 text-lg shadow-sm focus-visible:ring-2 portrait:h-16 portrait:text-[22px] md:text-lg portrait:md:text-[22px]"
         />
       </label>
-      <Button type="submit" size="touch" className="h-14 px-6 text-[17px] portrait:h-16 portrait:text-xl">
+      <Button type="submit" size="touch" aria-label={t.send} className={cn("h-14 text-[17px] portrait:h-16 portrait:text-xl", dock ? "w-14 px-0 portrait:w-20" : "px-6")}>
         <SendHorizontal aria-hidden="true" />
-        {t.send}
+        {!dock && t.send}
       </Button>
     </form>
   );
 
-  if (onGreeting) {
-    return (
-      <>
+  const v = view!;
+  let screen: React.ReactNode = null;
+  if (onGreeting) screen = null;
+  else if (staff) screen = <HandoffScreen view={v} t={t} lang={lang} lastHeard={heard} onTap={onTap} />;
+  else if (v.options?.length) screen = <RecoveryScreen view={v} t={t} heard={heard} onTap={onTap} />;
+  else if (state === "COMPARE") screen = <CompareScreen view={v} t={t} onTap={onTap} />;
+  else if (state === "SEATS" && v.seats) screen = <SeatScreen view={v} t={t} onTap={onTap} />;
+  else if (state === "UPSELL" || state === "CONFIRM") screen = <ConfirmScreen view={v} t={t} onTap={onTap} />;
+  else if (state === "PAY") screen = <PayScreen view={v} t={t} orderId={orderId} onTap={onTap} />;
+  else if (state === "BILL") screen = <BillScreen view={v} t={t} orderId={orderId} onTap={onTap} />;
+  else if (state === "END")
+    screen = (
+      <div className="flex flex-1 flex-col items-center justify-center gap-6">
+        <CircleCheckBig aria-hidden="true" className="h-28 w-28 text-emerald-600 portrait:h-40 portrait:w-40" />
+        <h1 className="m-0 text-6xl font-bold portrait:text-8xl">{t.thanks}</h1>
+      </div>
+    );
+  else if (v.cards.length === 0 && state === "DISCOVER")
+    screen = <PromptScreen view={v} t={t} text={result?.reply.text ?? ""} samples={configTried ? samplesFor(pack, lang) : []} onTap={onTap} onSay={(s) => sayText(s, "typed")} />;
+  else screen = <BrowseScreen view={v} t={t} onTap={onTap} />;
+
+  // One screen for every step, so the 3D character stays loaded: she has the room, and what there is to
+  // choose floats beside her (under her on a standing screen).
+  return (
+    <>
       {setupNote}
       {judgeView}
       {panel}
       {/* The screen is zoomed to a fixed design size (useFitToScreen), so the compact spacing follows landscape, not the window's height. */}
-      <div ref={setFrame} style={fit} className="kiosk flex flex-col overflow-hidden bg-gradient-to-br from-slate-50 via-white to-blue-50/70 text-foreground print:hidden">
-        {header}
-        <div className="flex min-h-0 flex-1 items-center gap-14 px-12 py-8 portrait:flex-col portrait:items-stretch portrait:gap-10 portrait:px-14 landscape:py-4">
-          {/* Wrapped as on the order screen below, so the 3D character stays loaded when the screen changes. */}
-          <aside className="flex h-full shrink-0 flex-col landscape:w-[500px] portrait:min-h-0 portrait:flex-1">
+      <div ref={setFrame} style={fit} className="kiosk relative overflow-hidden bg-slate-100 text-foreground print:hidden">
+        <Backdrop />
+        <div className="absolute inset-x-0 top-0 z-20">{header}</div>
+        <div
+          // On a standing screen the card takes only the height this step needs, and she gets the rest.
+          style={{ "--card-h": onGreeting ? "900px" : staff ? "1070px" : state === "SEATS" || state === "PAY" || state === "COMPARE" ? "980px" : "860px" } as React.CSSProperties}
+          className="relative grid h-full min-h-0 landscape:grid-cols-[minmax(0,1fr)_664px] landscape:grid-rows-[minmax(0,1fr)_104px] portrait:grid-cols-[minmax(0,1fr)] portrait:grid-rows-[minmax(0,1fr)_var(--card-h)_176px]"
+        >
+          <section aria-label={t.aiAssistant} className="relative flex min-h-0 min-w-0 flex-col landscape:pt-[68px] portrait:pt-[112px]">
             <FaceStage
+              scene
               source={face}
               expression={expression}
               activity={activity}
-              caption={listening || result ? caption : ""}
+              caption={onGreeting && !listening && !result ? "" : caption}
               heardLive={partial}
               synthetic={browserTalking}
               onCharacterUnavailable={() => setWebgl(false)}
               t={t}
               className="min-h-0 flex-1"
             />
-            {strip}
-          </aside>
-          {attract ? (
-            <IdleScreen t={t} onWake={wake} />
-          ) : (
-            <>
-            {/* Tighter on a short screen; if it still does not fit it scrolls from the top rather than losing the headline. */}
-            <main className="flex max-h-full w-full max-w-[780px] flex-col gap-8 overflow-y-auto px-1 [justify-content:safe_center] landscape:flex-1 portrait:max-w-none landscape:gap-4">
+            <div className="absolute left-6 max-w-[300px] landscape:top-[128px] portrait:top-[176px] portrait:max-w-[420px]">{strip}</div>
+            {/* Over her caption, so it never hides anything there is to press. */}
+            {(!onGreeting && (view?.banner === "reprompt" || (secondsLeft !== null && !presence.present))) && (
+              <div
+                role="status"
+                className={`absolute inset-x-6 bottom-1 z-10 flex items-center justify-between gap-3 rounded-2xl px-5 py-3 text-lg font-medium shadow-lg portrait:text-2xl ${
+                  secondsLeft !== null && !presence.present ? "bg-neutral-900 text-white" : "bg-blue-50 text-blue-700"
+                }`}
+              >
+                <span>{secondsLeft !== null && !presence.present ? t.resetIn(secondsLeft) : t.stillThere}</span>
+                {secondsLeft !== null && !presence.present && (
+                  <Button type="button" variant="secondary" size="pill" onClick={() => setPoke((n) => n + 1)}>
+                    {t.imHere}
+                  </Button>
+                )}
+              </div>
+            )}
+          </section>
+
+          <div className="relative flex min-h-0 min-w-0 flex-col overflow-hidden rounded-[32px] border border-white/70 bg-white/85 shadow-[0_30px_80px_-30px_rgba(15,23,42,0.55)] backdrop-blur-xl landscape:row-span-2 landscape:mb-5 landscape:mr-6 landscape:mt-[92px] portrait:mx-6">
+            {onGreeting ? (
+              attract ? (
+                <div className="flex h-full flex-col p-8 portrait:p-10">
+                  <IdleScreen t={t} onWake={wake} />
+                </div>
+              ) : (
+                /* If it does not fit it scrolls from the top rather than losing the headline. */
+                <main className="flex h-full w-full flex-col gap-8 overflow-y-auto px-8 py-5 [justify-content:safe_center] landscape:gap-4 portrait:px-10 portrait:py-8">
               <div className="flex flex-col gap-3">
                 <h1 className="m-0 text-[52px] font-extrabold leading-[1.05] tracking-tight portrait:text-7xl landscape:text-[40px]">{t.greetingTitle}</h1>
                 <p className="m-0 text-xl text-slate-500 portrait:text-3xl">{(cfg?.languages ?? DEFAULT_LANGUAGES).length > 1 || autoAvailable ? t.greetingSub : t.greetingSubOne}</p>
@@ -924,120 +975,62 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
               ) : (
                 <SuggestionCards samples={configTried ? samplesFor(pack, lang) : []} label={t.trySaying} onSay={(s) => sayText(s, "typed")} />
               )}
-              {typeBox}
-            </main>
-            </>
-          )}
-        </div>
-        {health?.setup?.attention && (
-          <p role="status" className="m-0 shrink-0 border-t border-amber-200 bg-amber-50 px-12 py-2 text-sm text-amber-900 portrait:px-14 portrait:text-lg">
-            <span className="font-semibold">{health.setup.summary}</span> {health.setup.line}
-          </p>
-        )}
-        <footer className="flex h-16 shrink-0 items-center justify-between border-t border-slate-200/80 bg-white/70 px-12 text-[15px] text-slate-500 backdrop-blur portrait:h-[96px] portrait:px-14 portrait:text-xl">
-          <span className="flex items-center gap-2.5">
-            <Lock aria-hidden="true" className="h-4 w-4" />
-            {t.privacy.replace("30", String(Math.round((cfg?.thresholds.resetMs ?? 30_000) / 1000)))}
-          </span>
-          <span className="flex items-center gap-2.5">
-            <span className={`h-2.5 w-2.5 rounded-full ${liveOn ? "bg-emerald-500" : "bg-slate-300"}`} aria-hidden="true" />
-            {modeLine}
-          </span>
-        </footer>
-      </div>
-      </>
-    );
-  }
-
-  const v = view!;
-  let screen: React.ReactNode;
-  if (staff) screen = <HandoffScreen view={v} t={t} lang={lang} lastHeard={heard} onTap={onTap} />;
-  else if (v.options?.length) screen = <RecoveryScreen view={v} t={t} heard={heard} onTap={onTap} />;
-  else if (state === "COMPARE") screen = <CompareScreen view={v} t={t} onTap={onTap} />;
-  else if (state === "SEATS" && v.seats) screen = <SeatScreen view={v} t={t} onTap={onTap} />;
-  else if (state === "UPSELL" || state === "CONFIRM") screen = <ConfirmScreen view={v} t={t} onTap={onTap} />;
-  else if (state === "PAY") screen = <PayScreen view={v} t={t} orderId={orderId} onTap={onTap} />;
-  else if (state === "BILL") screen = <BillScreen view={v} t={t} orderId={orderId} onTap={onTap} />;
-  else if (state === "END")
-    screen = (
-      <div className="flex flex-1 flex-col items-center justify-center gap-6">
-        <CircleCheckBig aria-hidden="true" className="h-28 w-28 text-emerald-600 portrait:h-40 portrait:w-40" />
-        <h1 className="m-0 text-6xl font-bold portrait:text-8xl">{t.thanks}</h1>
-      </div>
-    );
-  else if (v.cards.length === 0 && state === "DISCOVER")
-    screen = <PromptScreen view={v} t={t} text={result?.reply.text ?? ""} samples={configTried ? samplesFor(pack, lang) : []} onTap={onTap} onSay={(s) => sayText(s, "typed")} />;
-  else screen = <BrowseScreen view={v} t={t} onTap={onTap} />;
-
-  return (
-    <>
-      {setupNote}
-      {judgeView}
-      {panel}
-      <div ref={setFrame} style={fit} className="kiosk flex flex-col overflow-hidden bg-gradient-to-br from-slate-50 via-white to-blue-50/60 text-foreground print:hidden">
-        {header}
-        <div className="flex min-h-0 flex-1 portrait:flex-col">
-          <aside className="flex shrink-0 flex-col gap-4 landscape:w-[420px] landscape:py-6 landscape:pl-10 landscape:pr-6 portrait:px-14 portrait:pt-8">
-            <FaceStage
-              source={face}
-              expression={expression}
-              activity={activity}
-              caption={caption}
-              heardLive={partial}
-            synthetic={browserTalking}
-            onCharacterUnavailable={() => setWebgl(false)}
-              t={t}
-              className={cn("landscape:min-h-0 landscape:flex-1", state === "BILL" ? "portrait:h-[380px]" : "portrait:h-[560px]")} // the receipt and its keypad need the height
-            />
-            {strip}
-            {heard && (
-              <p className="m-0 text-lg leading-snug text-gray-600 portrait:text-[22px]">
-                <span className="font-semibold text-gray-500">{t.youSaid}:</span> “{heard}”
-              </p>
-            )}
-          </aside>
-          <main className="flex min-h-0 flex-1 flex-col overflow-y-auto px-10 py-6 landscape:pl-4 portrait:px-14 portrait:py-8">
-            {/* keyed by what is on screen, so a change the assistant makes (new tickets, a route, the confirmation) eases in */}
-            <div
-              key={`${staff ? "staff" : state}|${v.options?.map((o) => o.id).join(",") ?? ""}|${v.cards.map((c) => c.id).join(",")}|${v.route ? v.route.to : ""}`}
-              className="screen-in flex flex-1 flex-col"
-            >
-              {!staff && <Steps state={state} t={t} />}
-              {v.route && !staff && <RouteCardView route={v.route} />}
-              {screen}
-              {v.several && !staff && v.cart.length > 0 && (state === "DISCOVER" || state === "BROWSE" || state === "COMPARE") && <OrderBar view={v} t={t} onTap={onTap} />}
-            </div>
-          </main>
-        </div>
-
-        {(v.banner === "reprompt" || (secondsLeft !== null && !presence.present)) && (
-          <div
-            role="status"
-            className={`mx-10 mb-3 flex items-center justify-between rounded-2xl px-5 py-4 text-lg font-medium portrait:mx-14 portrait:text-2xl ${
-              secondsLeft !== null && !presence.present ? "bg-neutral-900 text-white" : "bg-blue-50 text-blue-700"
-            }`}
-          >
-            <span>{secondsLeft !== null && !presence.present ? t.resetIn(secondsLeft) : t.stillThere}</span>
-            {secondsLeft !== null && !presence.present && (
-              <Button type="button" variant="secondary" size="pill" onClick={() => setPoke((n) => n + 1)}>
-                {t.imHere}
-              </Button>
+              {typeBox(false)}
+                </main>
+              )
+            ) : (
+              <main className="flex min-h-0 flex-1 flex-col overflow-y-auto px-7 py-6 portrait:px-10 portrait:py-8">
+                {/* keyed by what is on screen, so a change the assistant makes (new tickets, a route, the confirmation) eases in */}
+                <div
+                  key={`${staff ? "staff" : state}|${v.options?.map((o) => o.id).join(",") ?? ""}|${v.cards.map((c) => c.id).join(",")}|${v.route ? v.route.to : ""}`}
+                  className="screen-in flex flex-1 flex-col"
+                >
+                  {!staff && <Steps state={state} t={t} />}
+                  {v.route && !staff && <RouteCardView route={v.route} />}
+                  {screen}
+                  {v.several && !staff && v.cart.length > 0 && (state === "DISCOVER" || state === "BROWSE" || state === "COMPARE") && <OrderBar view={v} t={t} onTap={onTap} />}
+                </div>
+              </main>
             )}
           </div>
-        )}
 
-        {!staff && state !== "END" && (
-          <footer className="flex h-[112px] shrink-0 items-center gap-5 border-t border-slate-200/80 bg-white/80 px-10 backdrop-blur portrait:h-[208px] portrait:px-14">
-            {micButton}
-            {typeBox}
-            <Button type="button" variant="ghost" size="pill" onClick={() => onTap("button", TAP.restart)} className="text-muted-foreground">
-              <RotateCcw aria-hidden="true" />
-              {t.startOver}
-            </Button>
-          </footer>
-        )}
+          <div className="relative flex min-w-0 flex-col justify-end gap-2 px-6 pb-4 landscape:col-start-1">
+            {onGreeting ? (
+              <>
+                {health?.setup?.attention && (
+                  <p role="status" className="m-0 truncate rounded-xl bg-amber-50/95 px-3 py-1.5 text-sm text-amber-900 portrait:text-lg">
+                    <span className="font-semibold">{health.setup.summary}</span> {health.setup.line}
+                  </p>
+                )}
+                <footer className="flex flex-col gap-0.5 rounded-2xl bg-white/75 px-4 py-2 text-[13px] text-slate-600 backdrop-blur portrait:text-lg">
+                  <span className="flex items-center gap-2">
+                    <Lock aria-hidden="true" className="h-4 w-4 shrink-0" />
+                    {t.privacy.replace("30", String(Math.round((cfg?.thresholds.resetMs ?? 30_000) / 1000)))}
+                  </span>
+                  <span className="flex items-center gap-2">
+                    <span className={`mx-1 h-2 w-2 shrink-0 rounded-full ${liveOn ? "bg-emerald-500" : "bg-slate-400"}`} aria-hidden="true" />
+                    {modeLine}
+                  </span>
+                </footer>
+              </>
+            ) : (
+              <>
+                {!staff && state !== "END" && (
+                  <footer className="flex items-end gap-3">
+                    {micButton}
+                    {typeBox(true)}
+                    <Button type="button" variant="secondary" size="pill" onClick={() => onTap("button", TAP.restart)} className="h-14 shrink-0 bg-white/90 portrait:h-16">
+                      <RotateCcw aria-hidden="true" />
+                      {t.startOver}
+                    </Button>
+                  </footer>
+                )}
+              </>
+            )}
+          </div>
+        </div>
       </div>
-      {state === "BILL" && <PrintReceipt view={v} t={t} orderId={orderId} />}
+      {state === "BILL" && view && <PrintReceipt view={view} t={t} orderId={orderId} />}
     </>
   );
 }
