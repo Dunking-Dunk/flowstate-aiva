@@ -16,6 +16,7 @@ KEEP_S = 15.0  # the agent stamps each presence message on arrival and keeps thi
 MIN_SPEECH_S = 1.0  # less speech than this is too little for a voice to be compared
 MATCH = 0.5  # how alike two voices must be to count as the same person (cosine, -1 to 1). A first guess: scripts/voice_check.py measures real voices
 STRONG = 0.65  # a match this sure is also used to improve the voiceprint
+LONE_MATCH = 0.35  # enough, when the lips are the orderer's and nobody has ever been beside them: one voice differs a little from sentence to sentence
 BLEND = 0.2  # how much a new sentence moves the voiceprint
 MIN_FRAMES = 2  # the lips must be seen moving in at least this many camera frames of the sentence: one is a flicker
 MARGIN_S = 0.4  # camera frames this long before the sentence starts and after it ends still belong to it
@@ -279,6 +280,8 @@ class Speaker:
                 if prints.prints.get(p.id) is None and voice is not None:
                     prints.learn(p.id, voice)  # the orderer's first clear sentence, when the voiceprint was missing: nothing to doubt it against
                     return Verdict("acted", "orderer", p.id, "lips match; their voice is remembered from now", mine)
+                if new_voice and not company and mine is not None and mine >= LONE_MATCH:
+                    return Verdict("acted", "orderer", p.id, "lips match; the voice is close enough for the only person here", mine)
                 if new_voice:
                     return Verdict("repeat", "orderer", p.id, "the lips are the orderer's but the voice is new", mine)
                 return Verdict("acted", "orderer", p.id, "lips match; the voice was too short to judge", mine)
@@ -297,8 +300,10 @@ class Speaker:
         if (new_voice and mine is not None) or elsewhere:  # "new" means nothing while the orderer has no voiceprint to differ from
             return Verdict("ignored", why="a voice nobody in view is making", voice=mine)
         facing = [p for p in people if p.facing]
-        if len(facing) == 1 and len(people) == 1:  # one person, no voice to compare: the lips were most likely missed
-            p = facing[0]
+        # One person, no voice to compare: the lips were most likely missed. The orderer need not face the screen: they look at the choices, a friend's phone, the
+        # map on the wall, and "four tickets" said then must not be thrown away.
+        if len(people) == 1 and (facing or people[0].id == self.orderer):
+            p = people[0]
             if self.orderer is None:
                 self.orderer = p.id
             if voice is not None and prints.prints.get(p.id) is None:

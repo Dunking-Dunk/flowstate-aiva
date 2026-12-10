@@ -301,6 +301,26 @@ def test_face_labels_are_ids_like_any_other():
     assert (v.action, v.role, v.who) == ("confirm", "companion", "B") and sorted(speaker.prints.prints) == ["A", "B"]
 
 
+def test_the_orderer_looking_away_is_still_answered():
+    speaker, clock = room()
+    say(speaker, clock, [p("A")], A)
+    v = say(speaker, clock, [p("A", talking=False, facing=False)], None, seconds=0.7)  # "four tickets", head turned to the choices
+    assert (v.action, v.role, v.who) == ("acted", "orderer", "A")
+    # someone who has said nothing yet and is not facing the screen is still left alone
+    speaker, clock = room()
+    assert say(speaker, clock, [p("B", talking=False, facing=False)], None, seconds=0.7).action == "ignored"
+
+
+def test_a_lone_orderer_whose_voice_comes_out_a_little_different_is_not_asked_to_repeat():
+    close = [0.4, 0.92, 0.0]  # alike enough to be the same person on a poor sentence, not enough for a stranger's rules
+    speaker, clock = room()
+    say(speaker, clock, [p("A")], A)
+    say(speaker, clock, [p("A")], A2)  # their voice has agreed once, so the sample is trusted
+    v = say(speaker, clock, [p("A")], close)
+    assert 0.35 < v.voice < MATCH and (v.action, v.why) == ("acted", "lips match; the voice is close enough for the only person here")
+    assert say(speaker, clock, [p("A")], B).action == "repeat"  # clearly another voice
+
+
 def test_a_new_customer_starts_clean():
     speaker, clock = room()
     say(speaker, clock, [p("p1")], A)
