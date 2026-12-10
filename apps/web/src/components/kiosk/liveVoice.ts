@@ -28,6 +28,8 @@ export interface Heard {
 
 export interface LiveHandlers {
   onHeard?(heard: Heard): void;
+  /** The customer's voice started or stopped, whether or not any words have arrived. */
+  onTalking?(talking: boolean): void;
   /** The brain's answer. `spoken` is true when the agent speaks it; otherwise the browser voice must. */
   onTurn(result: TurnResult, spoken: boolean): void;
   onCaption(text: string, final: boolean): void;
@@ -122,6 +124,7 @@ export class LiveVoice {
         handlers.onState(d.state);
       });
       listen("aiva.heard", (d: Heard) => handlers.onHeard?.(d));
+      listen("aiva.user", (d: { speaking: boolean }) => handlers.onTalking?.(d.speaking));
       listen("aiva.language", (d: { lang: string }) => handlers.onLanguage(d.lang));
 
       // The talking face publishes its voice and its picture as two tracks of one participant. They go into ONE MediaStream that the

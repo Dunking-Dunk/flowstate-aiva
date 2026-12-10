@@ -72,6 +72,15 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
   const [heard, setHeard] = useState("");
   const [partial, setPartial] = useState("");
   const [listening, setListening] = useState(false);
+  /** The customer's voice is being heard (live voice): the silence timer waits. */
+  const [talking, setTalking] = useState(false);
+  const talkTimer = useRef<number | undefined>(undefined);
+  const heardTalking = useCallback((on: boolean) => {
+    window.clearTimeout(talkTimer.current);
+    if (on) setTalking(true);
+    // Off: the words arrive a moment after the voice stops. On: not believed for ever, or a noisy room would keep a visit open.
+    talkTimer.current = window.setTimeout(() => setTalking(false), on ? 30_000 : 2_000);
+  }, []);
   const [speaking, setSpeaking] = useState(false);
   const [thinking, setThinking] = useState(false);
   const [micBlocked, setMicBlocked] = useState(false);
@@ -324,6 +333,8 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
     tts.stop();
     setSteppedAway(false);
     setThinking(false); // an answer still on its way will never arrive: the room has gone
+    window.clearTimeout(talkTimer.current);
+    setTalking(false);
     sessionId.current = newSessionId();
     setResult(null);
     setVerdicts([]);
@@ -411,6 +422,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
       onVideo: (stream) => setFaceStream(stream),
       onAudio: (stream) => setAgentAudio(stream),
       onHeard: (h) => setVerdicts((all) => [h, ...all].slice(0, 4)),
+      onTalking: heardTalking,
       onLanguage: (l) => {
         // The agent heard another language: follow it, if the store has that language switched on.
         if (autoLangRef.current && (allowedRef.current as string[]).includes(l)) setLang(l as LangCode);
@@ -419,10 +431,11 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
         // The room dropped mid-session: back to browser speech (Tier 0); the screen and the conversation stay.
         setLiveOn(false);
         setListening(false);
+        heardTalking(false);
         setMicNotice("network");
       },
     }),
-    [applyTurn],
+    [applyTurn, heardTalking],
   );
 
   /** Try live voice; on any failure fall back to the browser's own speech recognition (Tier 0). */
@@ -628,11 +641,14 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
     active: !onGreeting && state !== "END" && !staff,
     // While hands-free keeps the microphone open, "listening" must not stop the idle clock (speech itself restarts it).
     // reading Help is not leaving; and while an order is held for someone who stepped away, that hold decides when it ends
-    paused: steppedAway || (handsFree && keepListening ? false : listening) || speaking || thinking || showSetup,
+    paused: steppedAway || talking || (handsFree && keepListening ? false : listening) || speaking || thinking || showSetup,
     activityKey: `${customerActs}|${partial}|${typed}|${poke}`,
     repromptMs: cfg?.thresholds.repromptMs,
     resetMs: cfg?.thresholds.resetMs,
-    onIdle8s: () => void send({ source: "tap", system: "idle_8s" }),
+    // "Are you still there?" is only a question when the camera cannot answer it.
+    onIdle8s: () => {
+      if (!presence.present) void send({ source: "tap", system: "idle_8s" });
+    },
     onIdle30s: () => {
       // Someone the camera can still see is reading or thinking, not gone: start the wait again.
       if (presence.present) setPoke((n) => n + 1);
