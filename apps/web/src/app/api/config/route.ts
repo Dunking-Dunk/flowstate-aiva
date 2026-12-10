@@ -26,7 +26,7 @@ export async function GET(req: Request) {
     const admin = { protected: adminProtected(), ...(pin ? { pin } : {}) };
     // The starter prices of a template are invented: the screen says "Demo data" until the shop's manager has looked the menu over (the checklist step), and always on the demo install.
     const demo = !who.identity.shop || who.identity.shop.onboarding?.menuReviewed !== true;
-    return NextResponse.json({ tenant, activePack, languages, turnMode, handsFree, camera, thresholds, faceStill: faceStillOn, avatar, settings, admin, demo, ...(who.identity.shop ? { shopName: who.identity.shop.name } : {}) });
+    return NextResponse.json({ tenant, activePack, languages, turnMode, handsFree, camera, thresholds, faceStill: faceStillOn, avatar, settings, admin, demo, ...(who.identity.shop ? { shopName: who.identity.shop.name } : {}), ...(who.identity.preview ? { preview: { name: who.identity.kiosk?.name ?? "" } } : {}) });
   } catch (err) {
     console.error(err);
     return NextResponse.json({ error: "config_invalid" }, { status: 500 });

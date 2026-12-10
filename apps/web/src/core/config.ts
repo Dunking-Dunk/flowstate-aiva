@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 import { hasLiveKeys } from "./modes";
+import { SellingSchema } from "./presets";
 import { VerticalSchema } from "./verticals";
 import { DATA_DIR, TENANT_CONFIG } from "./paths";
 
@@ -35,6 +36,9 @@ export const ConfigSchema = z.strictObject({
       voice: z.enum(["auto", "sarvam", "deepgram"]).default("sarvam"),
     })
     .default({ hearing: "sarvam", voice: "sarvam" }),
+  /** How this counter sells (packs/presets) and the switches changed from it; set on a shop or a counter. */
+  preset: z.string().optional(),
+  selling: SellingSchema.optional(),
   /** The station this kiosk stands in (an id from the Chennai Metro dataset): the guide gives routes and fares from here. */
   kioskStation: z.string().min(1).default("central"),
   /**

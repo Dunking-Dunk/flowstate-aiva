@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { LangSchema } from "./config";
+import { PresetIdSchema, SellingSchema } from "./presets";
 import { VerticalSchema } from "./verticals";
 
 /**
@@ -14,6 +15,9 @@ export const ShopSettingsSchema = z.strictObject({
   /** Camera presence: greet a customer who stops, reset when they leave. */
   camera: z.boolean(),
   saveConversations: z.boolean(),
+  /** How this counter sells (packs/presets), and the switches changed from it. */
+  preset: PresetIdSchema,
+  selling: SellingSchema,
   /** Where this counter stands (a metro station id): the guide gives routes and fares from here. */
   kioskStation: z.string().trim().min(1).max(60),
   /** How the assistant sounds for each vertical in this shop (manner only: facts, prices and the guard are code). */

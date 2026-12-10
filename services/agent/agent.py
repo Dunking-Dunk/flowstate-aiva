@@ -580,9 +580,9 @@ async def entrypoint(ctx: JobContext) -> None:
                 listen(publication.track, participant)
     asyncio.create_task(model_layer.warm(http))  # the handshake with the model is paid now, not on the customer's first sentence
 
-    brain = Brain(http, session_id, BRAIN_LANGUAGE.get(lang, lang), pack, shop, kiosk)
+    brain = Brain(http, session_id, BRAIN_LANGUAGE.get(lang, lang), pack, shop, kiosk, preview=meta.get("preview") is True)
     # the store's own names (so the recogniser expects them) and the assistant's role: fetched together, not one after the other
-    keyterms, early_role = await asyncio.gather(fetch_keyterms(http, pack, shop), role_mod.fetch(http, pack, shop))
+    keyterms, early_role = await asyncio.gather(fetch_keyterms(http, pack, shop), role_mod.fetch(http, pack, shop, kiosk))
     if early_role is not None and early_role.kind == "guide":
         asyncio.create_task(metro_data.get(http))  # the metro dataset is read before the first question, not during it
     log.info("keyterms for the recogniser: %d", len(keyterms))

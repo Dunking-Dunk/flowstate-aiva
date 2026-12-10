@@ -22,13 +22,14 @@ def _secret() -> str:
 class Brain:
     """One per room. The session id ties every turn to the same conversation the kiosk and the admin show."""
 
-    def __init__(self, http: aiohttp.ClientSession, session_id: str, lang: str, pack: str, shop: str = "", kiosk: str = "") -> None:
+    def __init__(self, http: aiohttp.ClientSession, session_id: str, lang: str, pack: str, shop: str = "", kiosk: str = "", preview: bool = False) -> None:
         self.http = http
         self.session_id = session_id
         self.lang = lang
         self.pack = pack
         self.shop = shop  # the shop and counter this room was made for (named in the room's metadata, which only our app writes); empty is the single-shop install
         self.kiosk = kiosk
+        self.preview = preview  # an admin trying the counter out: the app records nothing from it
 
     async def turn(self, **fields: Any) -> dict[str, Any] | None:
         """POST /api/turn. Returns the TurnResult, or None when the brain could not answer (the caller says nothing wrong)."""
@@ -39,6 +40,8 @@ class Brain:
             body["shopId"] = self.shop
             if self.kiosk:
                 body["kioskId"] = self.kiosk
+            if self.preview:
+                body["preview"] = True
         started = time.monotonic()
         try:
             # The bearer proves this is the agent: only then does the app accept the shop named in the body (a browser's shop is its cookie's).

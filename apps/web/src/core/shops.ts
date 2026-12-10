@@ -31,6 +31,8 @@ export const KIOSK_COOKIE = "aiva_kiosk";
 export { DEFAULT_SHOP };
 
 export interface Identity {
+  /** An admin looking at a counter: nothing from this visit is recorded. */
+  preview?: boolean;
   shopId?: string;
   kioskId?: string;
   shop?: ShopRow;
@@ -108,8 +110,46 @@ async function shopById(id: string): Promise<ShopRow | null | undefined> {
   return read.v;
 }
 
-/** Who is asking, from the kiosk's cookie. */
+// --- preview: an admin looks at a counter without pairing a device. A short-lived cookie, signed with a key made at start-up, so it cannot be forged. ------
+
+export const PREVIEW_COOKIE = "aiva_preview";
+const PREVIEW_SECONDS = 30 * 60;
+const previewKeys = () => sharedMap<string, Buffer>("previewKey");
+function previewSign(payload: string): string {
+  let key = previewKeys().get("key");
+  if (!key) previewKeys().set("key", (key = crypto.randomBytes(32)));
+  return crypto.createHmac("sha256", key).update(payload).digest("hex");
+}
+
+/** The Set-Cookie value that makes this browser show one counter for half an hour. Empty kiosk id: stop previewing. */
+export function previewCookie(kioskId: string, req: Request, now: number = Date.now()): string {
+  const payload = `${kioskId}.${now + PREVIEW_SECONDS * 1000}`;
+  const value = kioskId ? `${encodeURIComponent(payload)}.${previewSign(payload)}` : "";
+  return `${PREVIEW_COOKIE}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${kioskId ? PREVIEW_SECONDS : 0}${overHttps(req) ? "; Secure" : ""}`;
+}
+
+/** The counter a preview cookie names, if it is ours and not expired. */
+export function previewedKiosk(cookie: string | undefined, now: number = Date.now()): string | undefined {
+  if (!cookie) return undefined;
+  const dot = cookie.lastIndexOf(".");
+  if (dot < 0) return undefined;
+  const payload = decodeURIComponent(cookie.slice(0, dot));
+  const mac = Buffer.from(cookie.slice(dot + 1));
+  const good = Buffer.from(previewSign(payload));
+  if (mac.length !== good.length || !crypto.timingSafeEqual(mac, good)) return undefined;
+  const at = payload.lastIndexOf(".");
+  return Number(payload.slice(at + 1)) > now ? payload.slice(0, at) : undefined;
+}
+
+/** Who is asking, from the kiosk's cookie (a preview, while it lasts, comes first). */
 export async function identify(req: Request): Promise<IdentityResult> {
+  const previewed = previewedKiosk(cookieFromHeader(req.headers.get("cookie"), PREVIEW_COOKIE));
+  const pool = previewed ? getPool() : null;
+  if (previewed && pool) {
+    const kiosk = await readOrNull(() => getKiosk(pool, previewed), "read kiosk");
+    const shop = kiosk ? await shopById(kiosk.shopId) : null;
+    if (kiosk && shop && shop.status === "active") return { ok: true, identity: { shopId: shop.id, kioskId: kiosk.id, shop, kiosk, preview: true } };
+  }
   const token = cookieFromHeader(req.headers.get("cookie"), KIOSK_COOKIE);
   if (!token) return pairingRequired() ? { ok: false, status: 401, error: "kiosk_unpaired" } : { ok: true, identity: {} };
   const r = await resolveToken(token);

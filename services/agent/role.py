@@ -29,6 +29,7 @@ class Role:
     sources: list = field(default_factory=list)  # websites an "explain" answer may quote
     items: list = field(default_factory=list)  # sales: the catalog to recommend from (the app's own data, with its prices)
     details: dict = field(default_factory=dict)  # sales: what the assistant may set (sizes allowed, minimum budget, uses)
+    upsell: bool = True  # whether this counter offers add-ons on its own
 
     def has(self, tool: str) -> bool:
         return tool in self.tools
@@ -44,23 +45,24 @@ def from_json(data: dict) -> Role | None:
             name=str(data.get("name", "")),
             kind="sales" if data.get("role") == "sales" else "guide",
             place=str(data.get("place", ""))[:200],
-            prompt=str(data.get("prompt", "")).strip()[:800],
+            prompt=str(data.get("prompt", "")).strip()[:1500],  # the pack's or the shop's words (800), and a preset's manner
             tools=tools,
             web_enabled=bool(web.get("enabled")),
             sources=[s for s in web.get("sources", []) if isinstance(s, str)],
             items=[i for i in data.get("items", []) if isinstance(i, dict) and "id" in i and "price" in i],
             details=data.get("details") if isinstance(data.get("details"), dict) else {},
+            upsell=data.get("upsell") is not False,
         )
     except Exception:  # noqa: BLE001 - a reply of the wrong shape
         return None
 
 
-async def fetch(http: aiohttp.ClientSession, pack: str, shop: str = "") -> Role | None:
+async def fetch(http: aiohttp.ClientSession, pack: str, shop: str = "", kiosk: str = "") -> Role | None:
     """Read at the start of each room, so an admin's edit reaches the next customer. None on any failure."""
     engine = os.environ.get("ENGINE_URL", "http://localhost:3000").rstrip("/")
     secret = os.environ.get("LIVEKIT_API_SECRET", "").strip()
     try:
-        async with http.get(f"{engine}/api/agent/pack", params={"pack": pack, **({"shop": shop} if shop else {})}, headers={"Authorization": f"Bearer {secret}"}, timeout=aiohttp.ClientTimeout(total=4)) as r:
+        async with http.get(f"{engine}/api/agent/pack", params={"pack": pack, **({"shop": shop} if shop else {}), **({"kiosk": kiosk} if kiosk else {})}, headers={"Authorization": f"Bearer {secret}"}, timeout=aiohttp.ClientTimeout(total=4)) as r:
             if r.status != 200:
                 log.warning("role answered %s", r.status)
                 return None

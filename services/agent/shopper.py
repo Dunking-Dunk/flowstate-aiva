@@ -226,6 +226,11 @@ LOOK_UP_DECL = _decl(
 )
 
 
+NO_OFFER_RULE = """
+
+This counter does not offer extras: never suggest an extra or accessory yourself. If they ask for one, add it."""
+
+
 SEVERAL_RULE = """
 
 This customer can buy SEVERAL things in one order. add_to_cart adds to the order and keeps what is already there; give quantity when they say how many. If one sentence names two or more products, call add_to_cart for every one of them in the same step. Do not call it again for something already in the cart unless they ask for more. To take something out call remove_from_cart; to change how many, set_quantity. "Make that two" is about the product added last: set_quantity, never add_extra. When they say that is all, or want to pay or see the bill, call checkout. Looking at other products does not empty the order."""
@@ -402,7 +407,7 @@ class SalesTools:
             lookup=LOOK_UP_RULE if self.can_look_up else "",
             place=role.place or "a television showroom", language=chat.LANGUAGE_NAME.get(lang, "English"), style=style,
             catalog=self.shop.rows(), extras=extras, details=describe_details(role.details),
-        ) + (SEVERAL_RULE if self.several else "")
+        ) + (SEVERAL_RULE if self.several else "") + ("" if role.upsell else NO_OFFER_RULE)
 
     def facts_for(self, said: str) -> str:
         """The catalogue rows of the products the reply names (in full, or as "Orbit 1000"), so a spec or price quoted for the product it belongs to is a fact."""

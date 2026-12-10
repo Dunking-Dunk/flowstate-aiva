@@ -5,6 +5,7 @@ import type { AppConfig } from "./config";
 import type { PackId } from "./packData";
 import { listVerticals } from "./verticals";
 import { PACKS_DIR } from "./paths";
+import { presetOf, sellingFor } from "./presets";
 
 /**
  * A pack is an add-on: its data (flow, slots, catalog, replies) plus `pack.json`, which says what kind of assistant it is. The manifest holds
@@ -49,18 +50,23 @@ export interface EffectiveRole {
   prompt: string;
   tools: Tool[];
   web: { enabled: boolean; sources: string[] };
+  /** Whether it offers add-ons on its own. */
+  upsell: boolean;
 }
 
 export function effectiveRole(pack: PackId, config: AppConfig): EffectiveRole {
   const m = readManifest(pack);
   const over = config.roles?.[pack];
   const sources = m.web?.sources ?? [];
+  const preset = presetOf(config, pack);
+  const standard = preset ? `${m.prompt}\n\nHow this counter sells (where it differs from the above, follow this): ${preset.manner}` : m.prompt;
   return {
     pack,
     name: m.name,
     role: m.role,
     place: m.place,
-    prompt: over?.prompt?.trim() ? over.prompt.trim() : m.prompt,
+    prompt: over?.prompt?.trim() ? over.prompt.trim() : standard,
+    upsell: sellingFor(config, pack).upsell !== false,
     tools: m.tools.filter((t) => t !== "explain" || (sources.length > 0 && over?.web !== false)),
     web: { enabled: sources.length > 0 && over?.web !== false, sources },
   };

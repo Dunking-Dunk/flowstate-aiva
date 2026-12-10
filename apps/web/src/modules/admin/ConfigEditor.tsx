@@ -252,7 +252,7 @@ export default function ConfigEditor({
         {stations.length > 0 && (
           <div>
             <label htmlFor="station" className={label}>
-              This kiosk is at station
+              Station of the demo kiosk
             </label>
             <select id="station" value={kioskStation} onChange={(e) => setKioskStation(e.target.value)} className={`${field} w-full`}>
               {stations.map((s) => (
@@ -261,7 +261,7 @@ export default function ConfigEditor({
                 </option>
               ))}
             </select>
-            <p className={hint}>The guide gives routes and fares "from here" (Tier 1 with open conversation).</p>
+            <p className={hint}>Routes and fares are worked out from here. A shop's counter sets its own, on its Counters page.</p>
           </div>
         )}
 
