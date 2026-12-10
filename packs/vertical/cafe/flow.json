@@ -17,6 +17,7 @@
     }
   },
   "catalog": {
+    "severalProducts": true,
     "kind": "item",
     "filters": {
       "category": "$category"

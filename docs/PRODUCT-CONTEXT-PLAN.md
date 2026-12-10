@@ -1,6 +1,6 @@
 # Plan: visit memory, bigger orders, richer products, selling styles
 
-Written 10 December 2026. Code freeze is 12 December, the finale 13 December. Sections 3.0 and 3.1 are built; the rest is not. Updated the same day: all of it is to be
+Written 10 December 2026. Code freeze is 12 December, the finale 13 December. Sections 3.0, 3.1 and 3.2 are built; the rest is not. Updated the same day: all of it is to be
 built in one go (not spread up to the freeze), and movie tickets are left out.
 
 ## 1. What was asked
@@ -101,6 +101,10 @@ Switched on by the selling style (3.4). With it off, everything behaves as today
 - The total, the confirmation, the bill and the payment list every line.
 
 This is the riskiest item: it changes the engine's states, the screens and the voice tools. It goes behind the switch, with tests for both settings.
+
+Built: the switch is `catalog.severalProducts` in a pack's flow.json (on for tv-retail, home-appliances, cafe, cinema-snacks), and 3.4 overrides it per shop. At the cafe
+and snack counters speech goes through the store's rules, not the model (their items have size and milk choices the model's tools do not take), so one sentence names one
+product there.
 
 ### 3.3 Richer products, with pictures
 

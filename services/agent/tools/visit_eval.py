@@ -34,6 +34,16 @@ VISITS = {
         (B, "what did I say I was worried about"),
         (A, "and how many of us did I say there are"),
     ],
+    "home-appliances-order": [
+        (A, "show me your mixer grinders"),
+        (A, "I will take the Zest 750"),
+        (A, "no thanks"),
+        (A, "I also want a fridge, show me"),
+        (A, "add the cheapest one"),
+        (A, "make that two"),
+        (A, "actually remove the mixer grinder"),
+        (A, "that's all"),
+    ],
     "chennai-metro": [
         (A, "two tickets to Guindy"),
         (B, "my mother cannot climb stairs"),
@@ -52,11 +62,12 @@ class Room:
 
 async def play(http: aiohttp.ClientSession, pack: str) -> None:
     print(f"\n=== {pack}")
+    script, pack = VISITS[pack], pack.removesuffix("-order")
     brain = Brain(http, f"visit_eval_{uuid.uuid4().hex[:8]}", "en", pack)
     a = agent_mod.BrainAgent(Room(), brain, "en", "gemini", http)
     a.role = await role_mod.fetch(http, pack, "")
     await a.respond(source="tap", system="greet")
-    for who, said in VISITS[pack]:
+    for who, said in script:
         a.speaking_now = who
         reply = await a.try_chat(said, None)
         if reply is None:

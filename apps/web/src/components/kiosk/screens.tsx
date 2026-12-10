@@ -3,7 +3,7 @@
 import { useState } from "react";
 import type { CartLine, LangCode, ViewModel } from "@/core/types";
 import { languageName, type Strings } from "./i18n";
-import { TAP, phoneTap } from "./taps";
+import { TAP, lineTap, phoneTap } from "./taps";
 
 /**
  * Kiosk screens (tasks 2.3, 2.4, 2.7b). They only render the ViewModel and send taps;
@@ -392,19 +392,73 @@ export function RecoveryScreen({ view, t, heard, onTap }: { view: ViewModel; t: 
   );
 }
 
-function CartSummary({ cart, totalValue, t }: { cart: CartLine[]; totalValue: number; t: Strings }) {
+const stepper = "flex h-10 w-10 items-center justify-center rounded-full border-[1.5px] border-gray-300 bg-white text-xl font-semibold portrait:h-16 portrait:w-16 portrait:text-3xl";
+
+/** One line of an order of several products, with its own less, more and remove. */
+function EditableLine({ line, t, onTap }: { line: CartLine; t: Strings; onTap: Tap }) {
+  const key = line.key ?? line.id;
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-xl portrait:text-2xl">
+      <span className="min-w-0 flex-1">{line.label}</span>
+      <span className="font-semibold">{inr(line.unitPrice * line.qty)}</span>
+      <span className="flex w-full items-center gap-2">
+        <button aria-label={`${t.oneLess}: ${line.label}`} onClick={() => onTap("button", lineTap("less", key))} className={stepper}>
+          −
+        </button>
+        <span className="w-8 text-center font-semibold">{line.qty}</span>
+        <button aria-label={`${t.oneMore}: ${line.label}`} onClick={() => onTap("button", lineTap("more", key))} className={stepper}>
+          +
+        </button>
+        <button onClick={() => onTap("button", lineTap("remove", key))} className="ml-auto h-10 px-3 text-base font-medium text-gray-600 underline portrait:h-16 portrait:text-xl">
+          {t.removeLine}
+        </button>
+      </span>
+    </div>
+  );
+}
+
+/** Under the choices, while an order of several products is being put together: what is in it, and the way to finish. */
+export function OrderBar({ view, t, onTap }: { view: ViewModel; t: Strings; onTap: Tap }) {
+  return (
+    <section aria-label={t.order} className="mt-5 flex shrink-0 flex-wrap items-center gap-3 rounded-2xl bg-white px-5 py-4 ring-1 ring-slate-900/10">
+      <h2 className={`m-0 ${eyebrow}`}>{t.order}</h2>
+      <ul className="m-0 flex min-w-0 flex-1 list-none flex-wrap gap-2 p-0">
+        {view.cart.map((l) => (
+          <li key={l.key ?? l.id} className="flex items-center gap-1 rounded-full bg-gray-100 py-1 pl-4 pr-1 text-base portrait:text-xl">
+            <span>
+              {l.qty > 1 ? `${l.qty} × ` : ""}
+              {l.label}
+            </span>
+            <button aria-label={`${t.removeLine}: ${l.label}`} onClick={() => onTap("button", lineTap("remove", l.key ?? l.id))} className="h-8 w-8 rounded-full text-xl leading-none text-gray-600 portrait:h-12 portrait:w-12">
+              ×
+            </button>
+          </li>
+        ))}
+      </ul>
+      <button onClick={() => onTap("button", TAP.checkout)} className={`${primary} h-14 px-7 text-lg portrait:h-20 portrait:text-2xl`}>
+        {t.thatsAll} · {inr(view.total)}
+      </button>
+    </section>
+  );
+}
+
+function CartSummary({ cart, totalValue, t, onTap }: { cart: CartLine[]; totalValue: number; t: Strings; onTap?: Tap }) {
   return (
     <section className="flex flex-col gap-4 rounded-2xl border-[1.5px] border-gray-300 p-6">
       <h2 className={`m-0 ${eyebrow}`}>{t.order}</h2>
-      {cart.map((l) => (
-        <div key={l.id} className="flex justify-between text-xl portrait:text-2xl">
-          <span>
-            {l.label}
-            {l.qty > 1 ? ` × ${l.qty}` : ""}
-          </span>
-          <span>{inr(l.unitPrice * l.qty)}</span>
-        </div>
-      ))}
+      {cart.map((l) =>
+        onTap ? (
+          <EditableLine key={l.key ?? l.id} line={l} t={t} onTap={onTap} />
+        ) : (
+          <div key={l.key ?? l.id} className="flex justify-between text-xl portrait:text-2xl">
+            <span>
+              {l.label}
+              {l.qty > 1 ? ` × ${l.qty}` : ""}
+            </span>
+            <span>{inr(l.unitPrice * l.qty)}</span>
+          </div>
+        ),
+      )}
       <div className="flex items-baseline justify-between border-t border-gray-200 pt-4">
         <span className="text-xl font-semibold">{t.total}</span>
         <span className="text-4xl font-bold portrait:text-6xl">{inr(totalValue)}</span>
@@ -419,7 +473,7 @@ export function ConfirmScreen({ view, t, onTap }: { view: ViewModel; t: Strings;
     <div className="flex flex-1 flex-col gap-5">
       <Chips view={view} t={t} onTap={onTap} />
       <div className="grid grid-cols-2 gap-5 portrait:grid-cols-1">
-        <CartSummary cart={view.cart} totalValue={view.total} t={t} />
+        <CartSummary cart={view.cart} totalValue={view.total} t={t} onTap={view.several ? onTap : undefined} />
         {offer && (
           <section className="flex flex-col gap-3 rounded-2xl bg-gray-100 p-6">
             <h2 className={`m-0 ${eyebrow}`}>{t.oneAddOn}</h2>
@@ -439,11 +493,11 @@ export function ConfirmScreen({ view, t, onTap }: { view: ViewModel; t: Strings;
       {view.state === "CONFIRM" && (
         <>
           <div className="mt-auto flex gap-3 portrait:flex-col">
-            <button onClick={() => onTap("button", TAP.yes)} className={`${primary} h-20 flex-[2] text-2xl portrait:h-28 portrait:text-4xl`}>
+            <button onClick={() => onTap("button", TAP.yes)} className={`${primary} h-20 flex-[2] text-2xl portrait:h-28 portrait:flex-none portrait:text-4xl`}>
               {t.yesPay} {inr(view.total)}
             </button>
-            <button onClick={() => onTap("button", TAP.no)} className={`${secondary} h-20 flex-1 text-xl portrait:h-24 portrait:text-3xl`}>
-              {t.noChange}
+            <button onClick={() => onTap("button", TAP.no)} className={`${secondary} h-20 flex-1 text-xl portrait:h-24 portrait:flex-none portrait:text-3xl`}>
+              {view.several ? t.addMore : t.noChange}
             </button>
           </div>
           <p className="m-0 text-[15px] text-gray-500 portrait:text-center portrait:text-xl">{t.clearYes}</p>
@@ -570,8 +624,11 @@ export function BillScreen({ view, t, orderId, onTap }: { view: ViewModel; t: St
         </div>
         <span className="text-sm text-gray-500 portrait:text-lg">{t.sampleReceipt}</span>
         {view.cart.map((l) => (
-          <div key={l.id} className="flex justify-between border-t border-gray-200 pt-3">
-            <span>{l.label}</span>
+          <div key={l.key ?? l.id} className="flex justify-between border-t border-gray-200 pt-3">
+            <span>
+              {l.label}
+              {l.qty > 1 ? ` × ${l.qty}` : ""}
+            </span>
             <span>{inr(l.unitPrice * l.qty)}</span>
           </div>
         ))}
@@ -705,7 +762,7 @@ export function PrintReceipt({ view, t, orderId }: { view: ViewModel; t: Strings
       <table className="mt-4 w-full max-w-md border-collapse">
         <tbody>
           {view.cart.map((l) => (
-            <tr key={l.id} className="border-t border-black">
+            <tr key={l.key ?? l.id} className="border-t border-black">
               <td className="py-2">
                 {l.label}
                 {l.qty > 1 ? ` × ${l.qty}` : ""}

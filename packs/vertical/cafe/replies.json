@@ -194,5 +194,40 @@
     "hinglish": "{items}, total ₹{total}. Aage badhein?",
     "ta": "{items}, மொத்தம் ₹{total}. தொடரலாமா?",
     "thanglish": "{items}, mottham ₹{total}. Thodaralaama?"
+  },
+  "confirm_more": {
+    "en": "{items}, total ₹{total}. Shall I go ahead, or add something else?",
+    "hi": "{items}, कुल ₹{total}। आगे बढ़ें, या कुछ और जोड़ें?",
+    "hinglish": "{items}, total ₹{total}. Aage badhein, ya kuch aur jodein?",
+    "ta": "{items}, மொத்தம் ₹{total}. தொடரலாமா, அல்லது வேறு ஏதாவது சேர்க்கலாமா?",
+    "thanglish": "{items}, mottham ₹{total}. Thodaralaama, illa vera edhavadhu serkalama?"
+  },
+  "removed": {
+    "en": "Removed {item}.",
+    "hi": "{item} हटा दिया।",
+    "hinglish": "{item} hata diya.",
+    "ta": "{item} நீக்கப்பட்டது.",
+    "thanglish": "{item} eduthaachu."
+  },
+  "updated": {
+    "en": "Your order is updated.",
+    "hi": "आपका ऑर्डर बदल दिया है।",
+    "hinglish": "Aapka order badal diya hai.",
+    "ta": "உங்கள் ஆர்டர் மாற்றப்பட்டது.",
+    "thanglish": "Unga order maathiyaachu."
+  },
+  "order_empty": {
+    "en": "What would you like instead?",
+    "hi": "इसकी जगह क्या लेंगे?",
+    "hinglish": "Iski jagah kya lenge?",
+    "ta": "அதற்கு பதில் என்ன வேண்டும்?",
+    "thanglish": "Adhukku badhila enna venum?"
+  },
+  "what_else": {
+    "en": "Sure. What else would you like?",
+    "hi": "ठीक है। और क्या चाहिए?",
+    "hinglish": "Theek hai. Aur kya chahiye?",
+    "ta": "சரி. வேறு என்ன வேண்டும்?",
+    "thanglish": "Sari. Vera enna venum?"
   }
 }

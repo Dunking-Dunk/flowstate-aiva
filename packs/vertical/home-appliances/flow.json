@@ -12,6 +12,7 @@
     }
   },
   "catalog": {
+    "severalProducts": true,
     "kind": "appliance",
     "filters": {
       "category": "$category",

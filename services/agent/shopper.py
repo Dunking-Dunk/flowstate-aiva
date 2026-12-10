@@ -101,12 +101,41 @@ def _plain_words(sentence: str) -> set[str]:
 
 def claims_an_add_that_is_not_there(said: str, cart: list[str], extras: list[str]) -> bool:
     """"I have added the jar" is spoken only when the jar is in the cart."""
-    if not re.search(r"\b(?:i have added|i've added|i added|added (?:the|it|this|that|your|an?)\b|(?:is|now) in your (?:cart|order))", said, re.IGNORECASE):
+    if not re.search(r"\b(?:(?:i have|i've|i) (?:added|selected)|added (?:the|it|this|that|your|an?)\b|(?:is|now) in your (?:cart|order))", said, re.IGNORECASE):
         return False
     if not cart:
         return True
     low = said.lower()
-    return any(label.split()[-1].lower() in low and label not in cart for label in extras)
+    there = lambda label: any(line == label or line.startswith(label + " (") for line in cart)  # noqa: E731 - "Latte (Large)" is the latte
+    return any(label.split()[-1].lower() in low and not there(label) for label in extras)
+
+
+_REMOVED = re.compile(r"\b(?:i have|i've|i) (?:removed|taken|took)\b|\b(?:is|has been) removed\b", re.IGNORECASE)
+
+
+def claims_a_removal_that_did_not_happen(said: str, tools_that_worked: set[str]) -> bool:
+    """"I have removed it" is spoken only in the turn that took something out."""
+    return _REMOVED.search(said) is not None and not tools_that_worked & {"remove_from_cart", "set_quantity"}
+
+
+_HOW_MANY = re.compile(r"make (?:it|that|them) (?:\d+|one|two|three|four|five)", re.IGNORECASE)
+
+# an order of several products: words that change it, in a sentence the rules would otherwise read as a yes or no
+_CHANGES_ORDER = re.compile(r"\b(?:another|one more|remove|take out|delete|instead|make (?:it|that|them) (?:\d+|one|two|three|four|five))\b|\btoo\b(?!\s+(?:expensive|costly|much|big|small|loud|noisy))|हटा|நீக்க", re.IGNORECASE)
+
+
+def changes_the_order(text: str, shop: sales.Shop) -> bool:
+    """"A coke too", "remove the jar", "show me the fridges": something other than a yes or a no to "shall I go ahead?"."""
+    if is_adding(text) or _CHANGES_ORDER.search(text or "") or _HOW_MANY.search(text or ""):
+        return True
+    if is_asking(text):
+        return False
+    named: set[str] = set()
+    for item in shop.items.values():
+        for value in (item["label"], str((item.get("attrs") or {}).get("category") or "")):
+            named |= {w for w in re.findall(r"[a-z]{3,}", value.lower())}
+    said = set(re.findall(r"[a-z]{3,}", (text or "").lower()))
+    return bool({*said, *(w.rstrip("s") for w in said)} & named)
 
 
 def then_ask(answer: str, question: str) -> str:
@@ -196,7 +225,12 @@ LOOK_UP_DECL = _decl(
 )
 
 
-def sales_declarations(shop: sales.Shop, details: dict, look_up: bool) -> list[dict]:
+SEVERAL_RULE = """
+
+This customer can buy SEVERAL things in one order. add_to_cart adds to the order and keeps what is already there; give quantity when they say how many. If one sentence names two or more products, call add_to_cart for every one of them in the same step. Do not call it again for something already in the cart unless they ask for more. To take something out call remove_from_cart; to change how many, set_quantity. "Make that two" is about the product added last: set_quantity, never add_extra. When they say that is all, or want to pay or see the bill, call checkout. Looking at other products does not empty the order."""
+
+
+def sales_declarations(shop: sales.Shop, details: dict, look_up: bool, several: bool = False) -> list[dict]:
     """The tools, described from what this shop actually sells (its kinds of product and the details the engine accepts)."""
     categories = sorted({str(i["attrs"]["category"]) for i in shop.items.values() if i["attrs"].get("category")})
     ids = {"type": "ARRAY", "items": {"type": "STRING"}}
@@ -216,10 +250,18 @@ def sales_declarations(shop: sales.Shop, details: dict, look_up: bool) -> list[d
         _decl("compare", "Put two to four products side by side. Only when the customer wants a comparison or a difference.", {"ids": {**ids, "description": "two to four product ids"}}, ["ids"]),
         _decl("focus", "Show ONE product on its own with all its details.", {"id": {"type": "STRING"}}, ["id"]),
         _decl("back_to_list", "Go back from a comparison or one product to the list."),
-        _decl("add_to_cart", "Choose this product for the customer (only when they clearly said they want it). The store then offers an add-on and asks them to confirm.", {"id": {"type": "STRING"}}, ["id"]),
+        _decl("add_to_cart", "Add this product to the order (only when they clearly said they want it). The store then offers an add-on or asks if there is anything else.", {"id": {"type": "STRING"}, "quantity": {"type": "INTEGER", "description": "how many, when they say"}}, ["id"])
+        if several
+        else _decl("add_to_cart", "Choose this product for the customer (only when they clearly said they want it). The store then offers an add-on and asks them to confirm.", {"id": {"type": "STRING"}}, ["id"]),
         _decl("show_extras", "Show the accessories and extras on the screen."),
         _decl("add_extra", "Add an extra (from the extras list) to the product the customer already chose.", {"id": {"type": "STRING"}}, ["id"]),
     ]
+    if several:
+        out += [
+            _decl("remove_from_cart", "Take one product out of the order (only when they ask).", {"id": {"type": "STRING", "description": "an id from the cart"}}, ["id"]),
+            _decl("set_quantity", "Change how many of a product already in the order.", {"id": {"type": "STRING", "description": "an id from the cart"}, "quantity": {"type": "INTEGER"}}, ["id", "quantity"]),
+            _decl("checkout", "They have finished adding: show the whole order and ask them to confirm it."),
+        ]
     if says:
         out.append(_decl("set_details", "Record what the customer said they need. Only include what they actually said.", says))
     return out + ([LOOK_UP_DECL] if look_up else [])
@@ -291,7 +333,8 @@ def screen_facts(result: dict, shop: sales.Shop | None = None) -> dict:
             "details_given": {c.get("label"): c.get("value") for c in view.get("chips", [])},
             "cards": cards[:30],
             **({"comparison": {"rows": cmp_.get("rows"), "reason": cmp_.get("reason")}} if cmp_ else {}),
-            "cart": [{"name": line.get("label"), "price": line.get("unitPrice")} for line in view.get("cart", [])],
+            "cart": [{"id": line.get("id"), "name": line.get("label"), "price": line.get("unitPrice"), "quantity": line.get("qty", 1)} for line in view.get("cart", [])],
+            **({"order_total": view.get("total")} if view.get("cart") else {}),
             **({"route_card": f"{view['route'].get('from')} to {view['route'].get('to')}"} if view.get("route") else {}),
             **({"waiting_for_yes_or_no": True} if any(o.get("id") in ("yes", "no") for o in view.get("options") or []) else {}),
         },
@@ -333,11 +376,11 @@ async def _engine(ctx: Ctx, action: dict | None) -> dict | None:
 
 
 class SalesTools:
-    def __init__(self, shop: sales.Shop, role: Role) -> None:
-        self.shop, self.role = shop, role
+    def __init__(self, shop: sales.Shop, role: Role, several: bool = False) -> None:
+        self.shop, self.role, self.several = shop, role, several
         self.extras = {i["id"]: i for i in role.items if (i.get("attrs") or {}).get("kind") == "addon" and (i.get("attrs") or {}).get("stock") is not False}
         self.can_look_up = role.has("explain") and role.web_enabled and bool(role.sources) and webexplain.available()
-        self.declarations = sales_declarations(shop, role.details, self.can_look_up)
+        self.declarations = sales_declarations(shop, role.details, self.can_look_up, several)
 
     def system(self, role: Role, lang: str, style: str) -> str:
         extras = "\n".join(f"{i['id']} | {i['label']} | Rs {int(i['price'])}" for i in self.extras.values()) or "none"
@@ -347,7 +390,7 @@ class SalesTools:
             lookup=LOOK_UP_RULE if self.can_look_up else "",
             place=role.place or "a television showroom", language=chat.LANGUAGE_NAME.get(lang, "English"), style=style,
             catalog=self.shop.rows(), extras=extras, details=describe_details(role.details),
-        )
+        ) + (SEVERAL_RULE if self.several else "")
 
     def facts_for(self, said: str) -> str:
         """The catalogue rows of the products the reply names (in full, or as "Orbit 1000"), so a spec or price quoted for the product it belongs to is a fact."""
@@ -390,9 +433,18 @@ class SalesTools:
             return {"action": "focus", "id": i} if i else None
         if name == "back_to_list":
             return {"action": "back"}
+        count = args.get("quantity")
+        count = int(count) if isinstance(count, (int, float)) and not isinstance(count, bool) and 0 < count <= 20 else None
         if name == "add_to_cart":
             i = ident(args.get("id"))
-            return {"action": "add", "id": i} if i else None
+            return {"action": "add", "id": i, **({"qty": count} if count and self.several else {})} if i else None
+        in_order = args.get("id") if isinstance(args.get("id"), str) and (args["id"] in self.shop.items or args["id"] in self.extras) else None
+        if name == "remove_from_cart":
+            return {"action": "remove", "id": in_order} if in_order else None
+        if name == "set_quantity":
+            return {"action": "quantity", "id": in_order, "qty": count} if in_order and count else None
+        if name == "checkout":
+            return {"action": "checkout"}
         if name == "show_extras":
             return {"action": "list", "kind": "extras"}
         if name == "add_extra":
@@ -717,6 +769,7 @@ async def run_tools(
     model_calls = 0
     web_s = 0.0  # time spent asking the web does not count against the model's budget
     refused_why = ""  # the guard refused the first wording: the model gets one more try
+    worked: set[str] = set()  # the tools that did something this turn
 
     def nothing_to_say() -> Led | None:
         """While the store waits for a yes, its question is simply asked again. The rules must not get this sentence: they read "1000 watts" as a budget
@@ -766,6 +819,8 @@ async def run_tools(
                 cart = [str(line.get("label")) for line in (result or {}).get("view", {}).get("cart", [])]
                 if claims_an_add_that_is_not_there(said, cart, [str(i["label"]) for i in tools.extras.values()]):
                     ok, why = False, "claims_an_add_that_did_not_happen"
+                elif claims_a_removal_that_did_not_happen(said, worked):
+                    ok, why = False, "claims_a_removal_that_did_not_happen"
             if ok and last is not None and last.result is not None and (result or {}).get("view", {}).get("state") == "UPSELL" and not phrasing._QUESTION.search(said):
                 ok, why = False, "dropped_offer"  # the add-on the store just offered must still be asked
             if not ok and not refused_why and said:
@@ -799,6 +854,10 @@ async def run_tools(
                 out = _refused("too many tools in one turn")
             elif name not in {d["name"] for d in declarations}:
                 out = _refused("that tool is not available now")  # a model can name a tool it was not offered: a question must never fill the cart
+            elif name == "add_extra" and _HOW_MANY.search(text):
+                out = _refused("they said how many, not that they want the extra: use set_quantity")
+            elif name == "show_extras" and "add_to_cart" in worked and (result or {}).get("view", {}).get("state") == "UPSELL":
+                out = _refused("the store is already offering the add-on on the screen: ask about it")
             else:
                 out = await tools.call(name, args, ctx)
             if name == "look_up":
@@ -810,6 +869,8 @@ async def run_tools(
                 route = out.route
             if out.result is not None or out.local:
                 last = out
+            if out.result is not None:
+                worked.add(name)
             seen.append(json.dumps(out.facts, ensure_ascii=False))
             log.info("shopper tool: %s -> %s", name, (out.result or {}).get("view", {}).get("state") or ("explained" if out.local else "refused"))
             responses.append({"functionResponse": {"name": name, "response": out.facts}})

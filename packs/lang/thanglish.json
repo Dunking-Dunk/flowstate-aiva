@@ -12,6 +12,8 @@
     "ambiguous": ["oru"]
   },
   "words": {
+    "remove_cue": ["neekunga", "neekidunga", "eduthudunga", "eduthuru"],
+    "done_cue": ["avlo dhan", "avlodhan", "avvalavu dhan", "vera onnum vendam", "vera edhuvum vendam"],
     "inch": ["inch", "inchu", "inches", "anguli"],
     "money_cue": ["budget", "budgetu", "rooba", "roobaa", "rubai", "rupai", "rupees", "rupee", "kulla", "kullae", "kullaa", "varai", "varaikkum", "vara", "maximum", "max"],
     "count_noun": ["ticket", "tickets", "tickettu", "per", "peru", "perukku", "aal", "aalu", "aalunga", "aatkal", "nabar", "nabargal", "passenger", "passengers", "payani", "pasanga", "kozhandhaigal", "kuzhandhai", "periyavanga", "seat", "seats"],

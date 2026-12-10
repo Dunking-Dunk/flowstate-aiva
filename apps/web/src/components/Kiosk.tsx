@@ -16,6 +16,7 @@ import {
   CompareScreen,
   ConfirmScreen,
   HandoffScreen,
+  OrderBar,
   LanguagePicker,
   PayScreen,
   PromptScreen,
@@ -950,6 +951,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
             >
               {v.route && !staff && <RouteCardView route={v.route} />}
               {screen}
+              {v.several && !staff && v.cart.length > 0 && (state === "DISCOVER" || state === "BROWSE" || state === "COMPARE") && <OrderBar view={v} t={t} onTap={onTap} />}
             </div>
           </main>
         </div>

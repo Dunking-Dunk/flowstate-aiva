@@ -38,6 +38,8 @@ export const FlowSpecSchema = z
       kind: z.string(),
       /** Catalog filters; a value like "$size" is read from that slot. */
       filters: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).default({}),
+      /** The order may hold several products: choosing adds a line instead of replacing the one chosen before. A shop's selling style can override this. */
+      severalProducts: z.boolean().default(false),
       /** Most choices shown on screen (the cheapest, or the best match for the need). TVs show the three best; a counter can show all its fares. */
       maxCards: z.number().int().min(1).max(8).default(3),
       /** The slot that sets the quantity of each cart line (passengers for tickets). */
