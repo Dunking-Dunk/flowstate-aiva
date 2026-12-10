@@ -28,6 +28,21 @@ def test_nothing_heard_in_that_time_is_empty_not_an_error():
     assert tail.take(0, 5)[1] == 0.0
 
 
+def test_silence_round_a_word_is_not_counted_as_speech():
+    tail = AudioTail()
+    for i, value in enumerate([0, 0, 8000, 8000, 0, 0, 0, 0, 0, 0]):  # ten pieces of 0.2 s: a 0.4 s word with silence round it
+        tail.push(piece(0.2, value), at=(i + 1) * 0.2)
+    audio, seconds = tail.take(0.0, 2.1)
+    assert 0.35 <= seconds <= 0.45
+    assert len(audio) / RATE <= 0.45
+
+
+def test_a_room_that_is_only_quiet_noise_has_no_speech_in_it():
+    tail = AudioTail()
+    tail.push(piece(2.0, 40), at=2.0)
+    assert tail.take(0.0, 3.0)[1] == 0.0
+
+
 def test_old_audio_is_forgotten():
     tail = AudioTail(keep=5)
     for t in range(1, 20):

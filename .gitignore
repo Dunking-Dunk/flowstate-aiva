@@ -39,4 +39,5 @@ __pycache__/
 apps/web/public/avatars/avaturn.glb
 
 # voice ID speaker model (downloaded: by the agent image build, or by hand into services/agent/models/)
-services/agent/models/
+services/agent/models/*
+!services/agent/models/.gitkeep

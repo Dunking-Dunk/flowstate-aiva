@@ -110,6 +110,10 @@ class Presence:
         last = self.frames[-1] if self.frames else None
         return last is not None and last[1] == "on" and now - last[0] <= self.keep
 
+    def together(self, a: str, b: str) -> bool:
+        """Were these two seen side by side lately? Then they are two people, not one person the camera lost and found again."""
+        return any({a, b} <= {p.id for p in people} for _, _, people in self.frames)
+
     def window(self, start: float, end: float) -> list[Person]:
         """The people over one spoken sentence (times on this presence's clock): lips that moved in at least MIN_FRAMES frames count as talking; where
         they stood and whether they faced the screen are from their last frame there. With no frame in the window, the latest one stands in."""
@@ -211,7 +215,26 @@ class Speaker:
         if not people:  # the camera is on and nobody is in front of it
             if is_orderer:
                 return Verdict("acted", "orderer", self.orderer, "the orderer is out of view but the voice matches", mine)
-            return Verdict("ignored", why="nobody in view is speaking", voice=mine)
+            if mine is not None or elsewhere:  # the voice was compared and it is not the orderer's
+                return Verdict("ignored", why="nobody in view is speaking", voice=mine)
+            # Nothing says this is a stranger: the camera may simply not see them (poor light, looking down, a face it cannot find), the sentence is too short to compare,
+            # or there is no voice to compare it with. A customer the camera cannot see must still be answered.
+            return Verdict("acted", why="the camera sees nobody and there is no voice to compare: not judged", voice=mine)
+
+        # One person in view under an id never seen beside the orderer, while the orderer's own id has gone: the camera lost them and found them again.
+        # (A short "yes" has no voice to say so, and without this they would be asked to confirm their own order, again and again.)
+        if (
+            self.orderer is not None
+            and self.orderer not in here
+            and len(people) == 1
+            and (talkers or people[0].facing)
+            and people[0].id not in prints.prints
+            and (mine is None or mine >= MATCH)
+            and not elsewhere
+            and not self.presence.together(self.orderer, people[0].id)
+        ):
+            prints.rename(self.orderer, people[0].id)
+            self.orderer = people[0].id
 
         if len(talkers) >= 2:  # two at once
             if is_orderer:
@@ -233,7 +256,8 @@ class Speaker:
                 if mine is not None and mine >= MATCH:
                     return Verdict("acted", "orderer", p.id, "lips and voice agree", mine)
                 if prints.prints.get(p.id) is None and voice is not None:
-                    prints.learn(p.id, voice)  # the orderer's first clear sentence, when the voiceprint was missing
+                    prints.learn(p.id, voice)  # the orderer's first clear sentence, when the voiceprint was missing: nothing to doubt it against
+                    return Verdict("acted", "orderer", p.id, "lips match; their voice is remembered from now", mine)
                 if new_voice:
                     return Verdict("repeat", "orderer", p.id, "the lips are the orderer's but the voice is new", mine)
                 return Verdict("acted", "orderer", p.id, "lips match; the voice was too short to judge", mine)
@@ -249,7 +273,7 @@ class Speaker:
         # Nobody's lips are seen moving.
         if is_orderer:
             return Verdict("acted", "orderer", self.orderer, "the lips were not seen but the voice matches the orderer", mine)
-        if new_voice or elsewhere:
+        if (new_voice and mine is not None) or elsewhere:  # "new" means nothing while the orderer has no voiceprint to differ from
             return Verdict("ignored", why="a voice nobody in view is making", voice=mine)
         facing = [p for p in people if p.facing]
         if len(facing) == 1 and len(people) == 1:  # one person, no voice to compare: the lips were most likely missed

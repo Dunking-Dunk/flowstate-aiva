@@ -73,6 +73,9 @@ with each spoken sentence: act on it, ask the orderer to confirm it, ask to repe
 - She asks to repeat once. If the next sentence is unclear too she does not ask again: the store answers, and its own "did you mean" choices appear on the screen.
 - A companion's words are taken as an addition, except at the confirm and pay steps, where she asks the orderer.
 - No message from the camera for 15 seconds (off, failed, not switched on in the shop): everything works as it did before.
+- A camera that sees nobody never silences a customer on its own: a sentence is ignored only when its voice was compared with the orderer's and did not match.
+- A person who comes back under a new camera id, and was never seen beside the orderer, is taken to be the orderer.
+- LiveKit's early (speculative) replies are switched off (`preemptive_generation=False`): a reply changes the order, so it runs once, on the whole sentence.
 - No speaker model or no `sherpa-onnx`: the camera alone decides. `AIVA_VOICE_ID=off` switches the voice part off; `AIVA_SPEAKER_MODEL` points at another model file.
 - `python tools/voice_check.py recordings/*.wav` measures how well it tells your own people apart on your own microphone, and whether `speaker.MATCH` fits.
 - `system: "greet"` (someone stopped at the kiosk) is answered with the pack's greeting, spoken, and clears who was the orderer.

@@ -68,6 +68,7 @@ def feed(a, people, sign=1, seconds=2.0):
     a.began = now - seconds
     for _ in range(4):
         a.who.presence.update({"camera": "on", "people": [p.__dict__ for p in people]})
+    a.tail.pieces.clear()  # the last sentence's audio is long past (the test runs them in one instant)
     a.tail.push((np.full(int(RATE * seconds), 1000 * sign, dtype=np.int16)), at=now)
 
 
@@ -154,6 +155,33 @@ def test_without_the_camera_everything_is_as_before():
         out = await run(a, "two tickets to central")
         assert out == ["Two tickets to Central?"] and len(brain.calls) == 1
         assert heard(room)[-1]["why"] == "no camera"
+
+    asyncio.run(go())
+
+
+def test_a_noise_with_no_words_does_not_stretch_the_next_sentence():
+    a, _, _ = make()
+    a.heard_state("speaking", "listening", 100.0)  # a cough
+    a.heard_state("listening", "speaking", 100.3)
+    a.heard_state("speaking", "listening", 140.0)  # a real sentence much later
+    assert a.began == 140.0
+    a.heard_state("listening", "speaking", 141.0)
+    a.heard_state("speaking", "listening", 142.0)  # a short pause inside the same sentence
+    assert a.began == 140.0
+    a.heard_state("listening", "speaking", 143.0)
+    assert a.ended == 143.0
+
+
+def test_the_camera_and_voice_are_read_over_the_sentence_not_the_silence_after_it():
+    async def go():
+        a, room, brain = make()
+        feed(a, [me()])
+        spans = []
+        real = a.who.judge
+        a.who.judge = lambda start, end, *rest, **kw: spans.append((start, end)) or real(start, end, *rest, **kw)
+        a.began, a.ended = time.monotonic() - 5.0, time.monotonic() - 3.0
+        await run(a, "two tickets to central")
+        assert abs((spans[0][1] - spans[0][0]) - 2.0) < 0.05
 
     asyncio.run(go())
 
