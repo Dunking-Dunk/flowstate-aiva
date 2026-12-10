@@ -74,6 +74,13 @@ def test_a_counter_that_does_not_offer_extras_tells_the_model_so():
     assert role_mod.from_json(answer).upsell is True and role_mod.from_json({**answer, "upsell": False}).upsell is False
 
 
+def test_a_question_is_never_a_choice():
+    for said in ("which one would you pick for us", "what would you recommend?", "should I take the 750?", "is the 1000 watt one louder", "kaunsa lena chahiye"):
+        assert shopper.only_asking(said), said
+    for said in ("okay I will take that one", "I'll take the one with 2 years warranty", "add the cheapest one", "can I get the 750 one?", "that one please", "which is the biggest? add it"):
+        assert not shopper.only_asking(said), said
+
+
 if __name__ == "__main__":
     for name, test in list(globals().items()):
         if name.startswith("test_"):

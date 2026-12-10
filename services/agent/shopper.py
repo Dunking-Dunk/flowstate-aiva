@@ -74,6 +74,19 @@ def is_asking(text: str) -> bool:
     return _ASKING.search(x) is not None or (x.endswith("?") and not _YES_FIRST.search(x))
 
 
+# Asking for advice or a fact ("which one would you pick for us", "should I take the 750?") is not choosing, whatever the model makes of it.
+_ONLY_ASKING = re.compile(
+    r"^\W*(?:(?:and|so|but|okay|ok)\W+)?(?:what|why|which|how|is|are|does|should|tell me|explain)\b|\bwould you (?:pick|choose|take|suggest|recommend)\b|\bshould (?:i|we)\b"
+    r"|\b(?:kaun ?sa|konsa|kyun)\b|कौन|क्यों|कैसे|எது|ஏன்|எப்படி",
+    re.IGNORECASE,
+)
+
+
+def only_asking(text: str) -> bool:
+    """A question that must not put anything in the order. "Which one is best? Add it" is adding."""
+    return _ONLY_ASKING.search((text or "").strip()) is not None and not is_adding(text)
+
+
 # "yes, add the jar": more than a yes, so the rules (which would read only the yes and go on to payment) must not be the ones to take it
 _ADDING = re.compile(r"\b(?:add|include|also|as well)\b|जोड़|भी दे|சேர்", re.IGNORECASE)
 
@@ -118,7 +131,7 @@ def claims_a_removal_that_did_not_happen(said: str, tools_that_worked: set[str])
     return _REMOVED.search(said) is not None and not tools_that_worked & {"remove_from_cart", "set_quantity"}
 
 
-_HOW_MANY = re.compile(r"make (?:it|that|them) (?:\d+|one|two|three|four|five)", re.IGNORECASE)
+_HOW_MANY = re.compile(r"\bmake (?:it|that|them) (?:\d+|one|two|three|four|five)\b", re.IGNORECASE)
 
 # an order of several products: words that change it, in a sentence the rules would otherwise read as a yes or no
 _CHANGES_ORDER = re.compile(r"\b(?:another|one more|remove|take out|delete|instead|make (?:it|that|them) (?:\d+|one|two|three|four|five))\b|\btoo\b(?!\s+(?:expensive|costly|much|big|small|loud|noisy))|हटा|நீக்க", re.IGNORECASE)
@@ -174,6 +187,7 @@ How to work:
 - To compare call compare with two to four ids.
 - When they tell you what they need, call set_details with only what they said, and then show what fits so the screen is never empty.
 - Call add_to_cart only when they clearly chose that product ("I'll take it", "add that one"), and add_extra only when they clearly said yes to that extra. A question is never a choice. The store then asks them to confirm.
+- When they care about something the list does not say (how noisy it is, what it costs to run, how long it lasts), say you do not have that detail. Never guess it, and never compare products on it.
 - Write every number in digits (750 watt, Rs 4,990), never in words. Of a warranty say only the years in the list, never what it covers.
 - Say of a product only what the list, the screen or a tool result says about it. When they ask why one suits them or what is special about it, use product_details where there is one.
 - While they are looking at one kind of product, "the most expensive", "the cheapest" or "the best one" means of that kind. When they ask about price, say the price.
@@ -478,6 +492,8 @@ class SalesTools:
             return await self._look_up(args, ctx)
         if name == "product_details":
             return self._details(args)
+        if name == "add_to_cart" and only_asking(ctx.said):
+            return _refused("they asked a question and have not chosen: answer it, then ask whether they want that one")
         if name == "add_to_cart" and (others := self.not_what_they_said(args.get("id"), ctx.said)):
             return Outcome({"ok": False, "store_says": f"They said {', '.join(others[0])}, which that product is not. Products that are: {', '.join(others[1])}. If there is one, add it; if several, show_items them and ask which."})
         result = await _engine(ctx, self.action(name, args))
