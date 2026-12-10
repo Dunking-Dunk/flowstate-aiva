@@ -5,7 +5,7 @@ import { z } from "zod";
 import { PACKS_DIR } from "@/core/paths";
 import { buildMachine, loadFlow, type FlowMachine, type FlowSpec } from "@/flow";
 import { loadSlots, slotsStamp, type SlotsFile } from "@/nlu";
-import type { Replies } from "./replies";
+import { SHARED_REPLIES, type Replies } from "./replies";
 
 /**
  * Everything the brain reads for one vertical pack (PLAN 5.7): flow, how slots are read,
@@ -54,7 +54,7 @@ export function loadPack(packId: string, dir: string = PACKS_DIR): PackBundle {
     flow,
     machine: buildMachine(flow),
     slots: loadSlots(packId, dir),
-    replies: RepliesSchema.parse(readJson(dir, packId, "replies.json")),
+    replies: { ...SHARED_REPLIES, ...RepliesSchema.parse(readJson(dir, packId, "replies.json")) }, // a pack may word its own
     upsell: UpsellSchema.parse(readJson(dir, packId, "upsell.json")),
   };
   cache.set(key, bundle);

@@ -257,7 +257,7 @@ class BrainAgent(Agent):
         tap = fields.get("tap") or {}
         if fields.get("text"):
             self.remember_turn(str(fields["text"]), reply)
-        elif tap.get("value") and tap.get("value") not in ("restart", "staff", "start") and not str(tap["value"]).startswith("phone"):
+        elif tap.get("value") and tap.get("value") not in ("restart", "staff", "start") and not str(tap["value"]).startswith(("phone", "email")):
             self.visit.heard(visit_mod.SCREEN, f"(tapped: {self.visit.tapped(str(tap['value']))})", reply)
         self.visit.screen(result.get("view", {}))
 

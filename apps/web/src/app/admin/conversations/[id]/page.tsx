@@ -22,7 +22,7 @@ const EVENT_NOTE: Record<string, string> = {
   "recovery.options_shown": "was unsure, showed buttons",
   "handoff.requested": "staff were called",
   "order.created": "order created",
-  "payment.success": "payment confirmed (demo)",
+  "payment.success": "payment confirmed",
   "bill.sent": "receipt sent (simulated)",
   "cart.updated": "cart changed",
   "module.degraded": "the language model failed, rules answered",

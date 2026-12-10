@@ -1,4 +1,5 @@
 import { adminContext } from "@/core/adminPage";
+import MarkPaid from "@/modules/admin/MarkPaid";
 import { Badge, Empty, PageHeader, inr, when } from "@/modules/admin/ui";
 import { listOrders } from "@/modules/postgres/data.mjs";
 import { getPool, readOrNull } from "@/modules/postgres/pool";
@@ -29,7 +30,11 @@ export default async function OrdersPage() {
                   <td className="border-b border-[#E4E6EB] px-4 py-3 whitespace-nowrap">{when(new Date(o.createdAt).getTime())}<span className="block font-mono text-xs text-[#5B6270]">{o.orderId}</span></td>
                   <td className="border-b border-[#E4E6EB] px-4 py-3">{o.lines.map((l) => `${l.qty > 1 ? `${l.qty} × ` : ""}${l.label}`).join(", ") || "-"}</td>
                   <td className="border-b border-[#E4E6EB] px-4 py-3 tabular-nums">{inr(o.total)}</td>
-                  <td className="border-b border-[#E4E6EB] px-4 py-3">{o.paidAt ? <Badge tone="blue">Paid</Badge> : <Badge tone="soft">Not paid</Badge>}</td>
+                  <td className="border-b border-[#E4E6EB] px-4 py-3">
+                    {o.paidAt ? <Badge tone="blue">Paid</Badge> : <Badge tone="soft">Not paid</Badge>}
+                    {o.payMethod && <span className="ml-2 text-xs text-[#5B6270]">{o.payMethod === "stripe" ? "by phone" : o.payMethod === "counter" ? "at the counter" : "demo"}</span>}
+                    {!o.paidAt && o.payMethod === "counter" && <div className="mt-2"><MarkPaid orderId={o.orderId} amount={inr(o.total)} /></div>}
+                  </td>
                 </tr>
               ))}
             </tbody>

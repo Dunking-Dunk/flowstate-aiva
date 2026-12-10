@@ -45,7 +45,7 @@ export function mirrorTurn(record: TurnRecord): void {
 }
 
 /** An order was created this turn: its lines are what the cart showed. */
-export function mirrorOrder(order: { orderId: string; sessionId: string; pack: string; total: number; cart: CartLine[]; shopId?: string; kioskId?: string }): void {
+export function mirrorOrder(order: { orderId: string; sessionId: string; pack: string; total: number; cart: CartLine[]; payMethod?: string; shopId?: string; kioskId?: string }): void {
   const pool = getPool();
   if (!pool) return;
   const lines = order.cart.map((l) => ({ label: l.label, qty: l.qty, unitPrice: l.unitPrice }));

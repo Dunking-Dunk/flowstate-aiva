@@ -74,7 +74,7 @@ export interface TurnInput {
   /** An action from the voice assistant: it shows the customer what they asked for. The same things a tap or a question can do, never payment. */
   ui?: UiAction;
   /** Idle-timer events sent by the screen (Part 2); the brain decides the reply (Part 1). */
-  system?: "idle_8s" | "idle_30s" | "greet"; // "greet": the camera saw someone stop at the kiosk (see docs/EXTENSION-PLAN.md section 6)
+  system?: "idle_8s" | "idle_30s" | "greet" | "payment_check"; // "payment_check": ask the provider whether the order was paid // "greet": the camera saw someone stop at the kiosk (see docs/EXTENSION-PLAN.md section 6)
 }
 
 export type UiAction =
@@ -133,7 +133,11 @@ export interface ViewModel {
   ask?: Option[]; // the answers that fit the question being asked now (the budget steps, the kinds on offer), to tap instead of saying
   compare?: CompareTable;
   banner?: "reprompt" | "reset_soon" | "staff_requested" | "demo_payment";
-  paymentQr?: string; // DEMO string only; the QR cannot take money
+  paymentQr?: string; // a demo string that cannot take money, or the payment page's address (see `pay`)
+  /** How this order is paid, while it is being paid. Missing means the demo. */
+  pay?: { method: "demo" | "stripe" | "counter"; test?: boolean; fallback?: boolean };
+  /** On the receipt screen: which ways of sending it are there, and whether the money is still to be taken. */
+  receipt?: { whatsapp: boolean; email: boolean; unpaid?: boolean; url?: string; failed?: boolean };
   /** How to get somewhere by metro, drawn as a card. Added by the voice assistant from the metro data; the engine never makes one. */
   route?: RouteCard;
 }
@@ -155,7 +159,7 @@ export type BusEvent =
   | { type: "handoff.requested" }
   | { type: "order.created"; orderId: string; total: number }
   | { type: "payment.success"; orderId: string }
-  | { type: "bill.sent"; channel: "whatsapp" | "email"; simulated: true }
+  | { type: "bill.sent"; channel: "whatsapp" | "email"; simulated: boolean }
   | { type: "session.closed"; reason: "completed" | "timeout" | "restart" | "staff" }
   /** A keyed module (the LLM, a voice provider) failed and the keyless path answered instead. */
   | { type: "module.degraded"; module: string; reason: string };

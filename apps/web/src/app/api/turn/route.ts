@@ -52,7 +52,7 @@ const TurnInputSchema = z.object({
       z.object({ action: z.literal("set"), slots: z.record(z.string().max(40), z.union([z.string().max(60), z.number()])) }),
     ])
     .optional(),
-  system: z.enum(["idle_8s", "idle_30s", "greet"]).optional(),
+  system: z.enum(["idle_8s", "idle_30s", "greet", "payment_check"]).optional(),
 });
 
 // Only the voice agent (it proves itself with the LiveKit secret) may say which shop a turn is for; a browser's shop is its paired kiosk's, from its cookie.

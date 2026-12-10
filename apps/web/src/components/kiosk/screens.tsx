@@ -1,9 +1,10 @@
 "use client";
 
 import { useState } from "react";
+import { QrCode } from "./QrCode";
 import type { CartLine, Card, LangCode, ViewModel } from "@/core/types";
 import { languageName, type Strings } from "./i18n";
-import { TAP, lineTap, phoneTap } from "./taps";
+import { TAP, lineTap, emailTap, phoneTap } from "./taps";
 
 /**
  * Kiosk screens (tasks 2.3, 2.4, 2.7b). They only render the ViewModel and send taps;
@@ -618,39 +619,59 @@ function DemoQr({ size }: { size: number }) {
 }
 
 export function PayScreen({ view, t, orderId, onTap }: { view: ViewModel; t: Strings; orderId?: string; onTap: Tap }) {
-  // view.paymentQr is a DEMO reference from the brain. We never encode it as a real QR:
-  // the fixed pattern below can't be scanned, so nobody can try to pay it.
-  const demoRef = view.paymentQr;
-  if (!demoRef) {
+  // The demo's code is a fixed picture that cannot be scanned, so nobody can try to pay it. A real payment page is drawn as a real QR code.
+  const method = view.pay?.method ?? "demo";
+  const back = (
+    <button onClick={() => onTap("button", TAP.back)} className={`${secondary} h-16 px-7 text-xl portrait:h-24 portrait:text-3xl`}>
+      {t.back}
+    </button>
+  );
+  const pill = (text: string) => <div className="flex h-11 items-center gap-2.5 rounded-full bg-neutral-900 px-5 text-base font-semibold text-white portrait:h-14 portrait:text-xl">{text}</div>;
+  const actions = "mt-auto flex gap-3 portrait:w-full portrait:flex-col";
+  const card = "flex flex-col items-center gap-3 rounded-3xl border-[1.5px] border-gray-300 p-6 portrait:p-10";
+  const amount = <span className="text-3xl font-bold portrait:text-6xl">{inr(view.total)}</span>;
+  if (method === "counter") {
     return (
-      <div className="flex flex-1 items-center justify-center text-2xl text-gray-500 portrait:text-4xl">{t.payNotReady}</div>
+      <div className="flex flex-1 flex-col items-center gap-6">
+        {pill(t.payAtCounter)}
+        <div className={card}>
+          <span className="font-mono text-5xl font-bold portrait:text-7xl">{orderId}</span>
+          {amount}
+          <span className="max-w-[320px] text-center text-gray-600 portrait:max-w-[480px] portrait:text-2xl">{t.showOrderNumber}</span>
+        </div>
+        <div className={actions}>
+          <button onClick={() => onTap("button", TAP.atCounter)} className={`${primary} h-16 px-9 text-xl portrait:h-28 portrait:text-3xl`}>
+            {t.gotIt}
+          </button>
+          {back}
+        </div>
+      </div>
     );
   }
+  const ref = view.paymentQr;
+  if (!ref) return <div className="flex flex-1 items-center justify-center text-2xl text-gray-500 portrait:text-4xl">{t.payNotReady}</div>;
+  const real = method === "stripe";
+  const code = (size: number) => (real ? <QrCode text={ref} size={size} label={t.scanToPay} /> : <DemoQr size={size} />);
   return (
     <div className="flex flex-1 flex-col items-center gap-6">
-      <div className="flex h-11 items-center gap-2.5 rounded-full bg-neutral-900 px-5 text-base font-semibold text-white portrait:h-14 portrait:text-xl">
-        {t.demoNoMoney}
-      </div>
-      <div className="flex flex-col items-center gap-3 rounded-3xl border-[1.5px] border-gray-300 p-6 portrait:p-10">
-        <div className="portrait:hidden">
-          <DemoQr size={240} />
-        </div>
-        <div className="hidden portrait:block">
-          <DemoQr size={420} />
-        </div>
-        <span className="text-3xl font-bold portrait:text-6xl">{inr(view.total)}</span>
+      {pill(!real ? t.demoNoMoney : view.pay?.test ? t.testPayment : t.scanToPay)}
+      <div className={card}>
+        <div className="portrait:hidden">{code(240)}</div>
+        <div className="hidden portrait:block">{code(420)}</div>
+        {amount}
         <span className="max-w-[280px] break-all text-center font-mono text-xs text-gray-500 portrait:max-w-[420px] portrait:text-base">
-          {orderId ? `${orderId} · ` : ""}
-          {demoRef}
+          {orderId}
+          {real ? "" : ` · ${ref}`}
         </span>
+        {real && <span role="status" className="text-gray-600 portrait:text-2xl">{t.waitingPayment}</span>}
       </div>
-      <div className="mt-auto flex gap-3 portrait:w-full portrait:flex-col">
-        <button onClick={() => onTap("button", TAP.paySuccess)} className={`${primary} h-16 px-9 text-xl portrait:h-28 portrait:text-3xl`}>
-          {t.simulatePay}
-        </button>
-        <button onClick={() => onTap("button", TAP.back)} className={`${secondary} h-16 px-7 text-xl portrait:h-24 portrait:text-3xl`}>
-          {t.back}
-        </button>
+      <div className={actions}>
+        {!real && (
+          <button onClick={() => onTap("button", TAP.paySuccess)} className={`${primary} h-16 px-9 text-xl portrait:h-28 portrait:text-3xl`}>
+            {t.simulatePay}
+          </button>
+        )}
+        {back}
       </div>
     </div>
   );
@@ -658,6 +679,7 @@ export function PayScreen({ view, t, orderId, onTap }: { view: ViewModel; t: Str
 
 export function BillScreen({ view, t, orderId, onTap }: { view: ViewModel; t: Strings; orderId?: string; onTap: Tap }) {
   const [digits, setDigits] = useState("");
+  const [byEmail, setByEmail] = useState(false);
   const masked = digits.length <= 4 ? digits : digits.slice(0, 2) + "•".repeat(digits.length - 4) + digits.slice(-2);
   const press = (d: string) => setDigits((v) => (v.length < 10 ? v + d : v));
   return (
@@ -683,15 +705,26 @@ export function BillScreen({ view, t, orderId, onTap }: { view: ViewModel; t: St
           <span>00AAAAA0000A0Z0</span>
         </div>
         <div className="flex justify-between border-t border-gray-200 pt-3 text-2xl font-bold">
-          <span>{t.totalPaid}</span>
+          <span>{view.receipt?.unpaid ? t.toBePaid : t.totalPaid}</span>
           <span>{inr(view.total)}</span>
         </div>
+        {view.receipt?.url && (
+          <div className="flex items-center gap-4">
+            <QrCode text={view.receipt.url} size={120} label={t.receiptOnPhone} />
+            <span className="text-base text-gray-600 portrait:text-xl">{t.receiptOnPhone}</span>
+          </div>
+        )}
         <button onClick={() => window.print()} className={`${secondary} mt-auto h-14 text-lg`}>
           {t.print}
         </button>
       </section>
 
       <section className="flex flex-col gap-3 rounded-2xl bg-gray-100 p-6">
+        {view.receipt?.failed && <p role="alert" className="font-semibold text-red-700 portrait:text-xl">{t.sendFailed}</p>}
+        {byEmail && view.receipt?.email ? (
+          <EmailPad t={t} onSend={(address) => onTap("button", emailTap(address))} onSkip={() => onTap("button", TAP.skipBill)} />
+        ) : (
+          <>
         <label className="flex flex-col gap-1.5">
           <span className="text-[15px] font-semibold text-gray-600 portrait:text-xl">{t.phoneOptional}</span>
           <input
@@ -736,9 +769,47 @@ export function BillScreen({ view, t, orderId, onTap }: { view: ViewModel; t: St
             {t.skip}
           </button>
         </div>
-        <span className="text-sm text-gray-500 portrait:text-lg">{t.sendingSimulated}</span>
+          </>
+        )}
+        {view.receipt?.email && (
+          <button onClick={() => setByEmail((v) => !v)} className={`${secondary} h-12 text-lg portrait:h-16 portrait:text-xl`}>
+            {byEmail ? t.phoneReceipt : t.emailReceipt}
+          </button>
+        )}
+        <span className="text-sm text-gray-500 portrait:text-lg">{view.receipt?.whatsapp || (byEmail && view.receipt?.email) ? t.sendingReal : t.sendingSimulated}</span>
       </section>
     </div>
+  );
+}
+
+/** A small keyboard on the screen for an email address: a counter has no keyboard of its own. */
+function EmailPad({ t, onSend, onSkip }: { t: Strings; onSend: (address: string) => void; onSkip: () => void }) {
+  const [text, setText] = useState("");
+  const add = (c: string) => setText((v) => (v.length + c.length <= 80 ? v + c : v));
+  const good = /^[^\s@]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/.test(text);
+  const key = "h-11 min-w-0 flex-1 rounded-lg bg-white text-lg font-semibold portrait:h-16 portrait:text-2xl";
+  return (
+    <>
+      <label className="flex flex-col gap-1.5">
+        <span className="text-[15px] font-semibold text-gray-600 portrait:text-xl">{t.yourEmail}</span>
+        <input readOnly value={text} aria-label={t.yourEmail} className="h-14 rounded-xl border-2 border-blue-600 bg-white px-4 text-xl font-semibold portrait:h-20 portrait:text-3xl" />
+      </label>
+      {["1234567890", "qwertyuiop", "asdfghjkl", "zxcvbnm._-"].map((row) => (
+        <div key={row} className="flex gap-1">
+          {[...row].map((c) => <button key={c} onClick={() => add(c)} className={key}>{c}</button>)}
+        </div>
+      ))}
+      <div className="flex gap-1">
+        <button onClick={() => add("@")} className={key}>@</button>
+        <button onClick={() => add("@gmail.com")} className={`${key} !flex-[3]`}>@gmail.com</button>
+        <button onClick={() => add(".com")} className={`${key} !flex-[2]`}>.com</button>
+        <button onClick={() => setText((v) => v.slice(0, -1))} aria-label={t.deleteDigit} className={`${key} !flex-[2]`}>⌫</button>
+      </div>
+      <div className="flex gap-2">
+        <button disabled={!good} onClick={() => onSend(text)} className={`${primary} h-14 flex-[2] text-lg portrait:h-20 portrait:text-2xl`}>{t.sendReceipt}</button>
+        <button onClick={onSkip} className={`${secondary} h-14 flex-1 text-lg portrait:h-20 portrait:text-2xl`}>{t.skip}</button>
+      </div>
+    </>
   );
 }
 

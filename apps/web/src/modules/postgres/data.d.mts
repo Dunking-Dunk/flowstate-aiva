@@ -33,7 +33,8 @@ export function insertEvent(db: Db, event: Record<string, unknown>, opts?: { onl
 export function insertAudit(db: Db, source: "config" | "pack", what: string, pack: string | null | undefined, detail: unknown, ts?: number, opts?: { onlyNew?: boolean; shop?: string; actor?: string }): Promise<void>;
 export function listAudit(db: Db, shop: string, limit?: number): Promise<{ ts: Date; source: string; what: string; pack: string | null; detail: unknown; actor: string | null }[]>;
 export function insertSettings(db: Db, what: string, keys: string[], override: unknown, ts?: number, opts?: { onlyNew?: boolean; shop?: string; by?: string }): Promise<void>;
-export function recordOrder(db: Db, order: { orderId: string; sessionId: string; pack: string; total: number; ts?: number; shopId?: string; kioskId?: string; lines?: { label: string; qty: number; unitPrice: number }[] }): Promise<void>;
+export function recordOrder(db: Db, order: { orderId: string; sessionId: string; pack: string; total: number; ts?: number; shopId?: string; kioskId?: string; payMethod?: string; lines?: { label: string; qty: number; unitPrice: number }[] }): Promise<void>;
+export function markCounterPaid(db: Db, shop: string | undefined, orderId: string, who: string, ts?: number): Promise<boolean>;
 export function markPaid(db: Db, orderId: string, ts?: number): Promise<void>;
 export function recordHandoff(db: Db, handoff: { sessionId: string; pack: string; lang: string; ts?: number; shopId?: string; kioskId?: string }, opts?: { onlyNew?: boolean }): Promise<void>;
 
@@ -155,6 +156,8 @@ export interface OrderView {
   total: number;
   createdAt: Date;
   paidAt: Date | null;
+  payMethod?: string | null;
+  paidBy?: string | null;
   kioskId: string | null;
   lines: { label: string; qty: number; unitPrice: number }[];
 }

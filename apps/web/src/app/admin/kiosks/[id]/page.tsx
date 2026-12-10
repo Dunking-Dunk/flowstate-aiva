@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { adminContext } from "@/core/adminPage";
 import { currentConfig } from "@/core/configStore";
+import { integrations } from "@/core/integrations";
 import { loadMetro } from "@/core/metroData";
 import { readManifest } from "@/core/packManifest";
 import { STANDARD, presetOf, presetsFor, sellingFor } from "@/core/presets";
@@ -53,7 +54,9 @@ export default async function CounterPage({ params }: { params: Promise<{ id: st
           pictures: selling.pictures !== false,
           manner: config.roles?.[kiosk.pack]?.prompt ?? "",
           station: config.kioskStation,
+          payment: config.payment ?? "online",
         }}
+        services={integrations()}
         stations={stations}
       />
     </>

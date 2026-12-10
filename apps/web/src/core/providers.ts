@@ -57,10 +57,32 @@ export interface AvatarModule {
   setSpeaking(on: boolean, level?: number): void;
 }
 
+/** "demo": a button, no money. "stripe": paid on the customer's phone. "counter": staff take the money and mark the order. */
+export type PayMethod = "demo" | "stripe" | "counter";
+export type PaymentState = "waiting" | "paid" | "failed" | "expired";
+
+export interface PaymentStart {
+  /** What the screen shows as a code: a demo string that cannot take money, or the payment page's address. */
+  qr: string;
+  demo: boolean;
+  /** Missing means "demo". */
+  method?: PayMethod;
+  /** The provider's name for this payment. */
+  ref?: string;
+  /** The provider's test keys: no money moves. */
+  test?: boolean;
+  /** The online payment could not be started, so the customer is sent to the counter. */
+  fallback?: boolean;
+}
+
 export interface PaymentModule {
-  /** DEMO only. Returns a labelled string that cannot take money. */
-  createQr(order: { orderId: string; total: number }): Promise<{ qr: string; demo: true }>;
+  createQr(order: { orderId: string; total: number }): Promise<PaymentStart>;
+  /** The demo method only. */
   simulateSuccess(orderId: string): Promise<void>;
+  /** What the provider says about a payment. Only this (or the provider's signed webhook) ever means "paid". */
+  status?(ref: string): Promise<PaymentState>;
+  /** Nobody should pay this any more. */
+  cancel?(ref: string): Promise<void>;
 }
 
 export interface NotificationModule {
@@ -68,5 +90,5 @@ export interface NotificationModule {
     channel: "whatsapp" | "email",
     to: string,
     payload: { orderId: string; total: number; message?: string },
-  ): Promise<{ simulated: true }>;
+  ): Promise<{ simulated: boolean }>; // throws when a real send fails
 }

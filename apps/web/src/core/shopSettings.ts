@@ -17,6 +17,8 @@ export const ShopSettingsSchema = z.strictObject({
   saveConversations: z.boolean(),
   /** How this counter sells (packs/presets), and the switches changed from it. */
   preset: PresetIdSchema,
+  /** "online": the customer pays on the screen (Stripe when its key is set, else the demo). "counter": staff take the money. */
+  payment: z.enum(["online", "counter"]).optional(),
   selling: SellingSchema,
   /** Where this counter stands (a metro station id): the guide gives routes and fares from here. */
   kioskStation: z.string().trim().min(1).max(60),
