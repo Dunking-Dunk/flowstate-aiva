@@ -295,7 +295,8 @@ class BrainAgent(Agent):
             shop = sales.Shop(role, sales.SELLABLE)
             if not shop:
                 return None
-            tools: shopper.SalesTools | shopper.MetroTools = shopper.SalesTools(shop, role)
+            several = bool((self.last_result or {}).get("view", {}).get("several"))  # the counter takes an order of several products
+            tools: shopper.SalesTools | shopper.MetroTools = shopper.SalesTools(shop, role, several)
         else:
             metro = await metro_data.get(self.http)
             if metro is None:
@@ -305,7 +306,9 @@ class BrainAgent(Agent):
         state = view.get("state")
         if state in ("PAY", "BILL", "END"):
             return None
-        if state == "UPSELL" and len(text.split()) < 4 and not shopper.is_asking(text):
+        # Several products: "a coke too" or "show me fridges" while a yes or no is awaited changes the order, with every tool. A plain yes or no stays with the rules.
+        adding_more = state in ("CONFIRM", "UPSELL") and role.kind == "sales" and tools.several and shopper.changes_the_order(text, tools.shop)
+        if state == "UPSELL" and len(text.split()) < 4 and not shopper.is_asking(text) and not adding_more:
             return None  # "yes", "no thanks": the add-on offer is answered by the rules
         # The store is waiting for a yes or no (or the customer asked something about its offer): the rules read an answer,
         # and a question is answered without touching the screen, so nothing chosen is lost.
@@ -318,9 +321,9 @@ class BrainAgent(Agent):
         waiting = state == "CONFIRM" or open_question
         # "Okay, I will take the Zest one" while an extra is on offer is about the product, not a yes to the extra.
         about_product = state == "UPSELL" and role.kind == "sales" and any(str(i["attrs"].get("brand") or "").lower() in text.lower() for i in tools.shop.items.values() if i["attrs"].get("brand"))
-        if waiting and not (about_product or shopper.is_asking(text) or shopper.is_adding(text)):
+        if waiting and not (adding_more or about_product or shopper.is_asking(text) or shopper.is_adding(text)):
             return None
-        answer_only = waiting or (state == "UPSELL" and (about_product or shopper.is_asking(text)))
+        answer_only = not adding_more and (waiting or (state == "UPSELL" and (about_product or shopper.is_asking(text))))
         if role.kind != "sales" and not shopper.is_asking(text) and " from " not in f" {text.lower()} ":
             # "2 tickets to Egmore": the rules read both every time, the model dropped one of them about half the time
             if {"destination", "passengers"} <= await read_by_rules(self.http, text, self.brain.lang, self.brain.pack):

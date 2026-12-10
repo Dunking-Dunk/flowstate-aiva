@@ -8,7 +8,10 @@
     "multipliers": {},
     "ambiguous": []
   },
-  "words": {},
+  "words": {
+    "remove_cue": ["hata do", "hatao", "hata dijiye", "nikal do", "nikalo"],
+    "done_cue": ["bas itna", "bas itna hi", "aur kuch nahi", "aur kuch nahin", "bas ho gaya"]
+  },
   "intents": {},
   "aliases": {
     "ti vi": "tv", "tivi": "tv", "televisan": "tv"

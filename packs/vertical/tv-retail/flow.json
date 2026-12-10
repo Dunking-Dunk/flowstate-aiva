@@ -8,6 +8,7 @@
     "use_case": { "required": true }
   },
   "catalog": {
+    "severalProducts": true,
     "kind": "tv",
     "filters": { "size": "$size", "maxPrice": "$budget" },
     "rank": { "highest": "hz", "when": { "use_case": ["cricket", "gaming"] } },

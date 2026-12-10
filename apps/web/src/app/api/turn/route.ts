@@ -44,7 +44,10 @@ const TurnInputSchema = z.object({
       z.object({ action: z.literal("compare"), ids: z.array(z.string().max(60)).min(2).max(4) }),
       z.object({ action: z.literal("focus"), id: z.string().max(60) }),
       z.object({ action: z.literal("back") }),
-      z.object({ action: z.literal("add"), id: z.string().max(60) }),
+      z.object({ action: z.literal("add"), id: z.string().max(60), qty: z.number().int().min(1).max(20).optional() }),
+      z.object({ action: z.literal("remove"), id: z.string().max(60) }),
+      z.object({ action: z.literal("quantity"), id: z.string().max(60), qty: z.number().int().min(0).max(20) }),
+      z.object({ action: z.literal("checkout") }),
       z.object({ action: z.literal("extra"), id: z.string().max(60) }),
       z.object({ action: z.literal("set"), slots: z.record(z.string().max(40), z.union([z.string().max(60), z.number()])) }),
     ])

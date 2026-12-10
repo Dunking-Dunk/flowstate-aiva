@@ -31,6 +31,8 @@ export interface CartLine {
   label: string;
   unitPrice: number; // INR, from the catalog only
   qty: number;
+  /** Which line this is, when the same product can be in the order twice (large and small). Missing means the id. */
+  key?: string;
 }
 
 export interface Session {
@@ -79,8 +81,11 @@ export type UiAction =
   | { action: "compare"; ids: string[] } // two to four, side by side
   | { action: "focus"; id: string } // one item on its own
   | { action: "back" } // from a comparison back to the list
-  | { action: "add"; id: string } // choose it (the engine then offers the add-on and asks to confirm, as for a tap); a station sets the destination
+  | { action: "add"; id: string; qty?: number } // choose it (the engine then offers the add-on and asks to confirm, as for a tap); a station sets the destination
   | { action: "extra"; id: string } // add an extra (an accessory, a return upgrade) to what was chosen
+  | { action: "remove"; id: string } // an order of several products: take this one out
+  | { action: "quantity"; id: string; qty: number } // how many of a product already in the order
+  | { action: "checkout" } // an order of several products: nothing more to add, ask to confirm
   | { action: "set"; slots: Record<string, string | number> }; // details the customer gave (size, budget, use): checked like anything they say
 
 export interface Card {
@@ -116,6 +121,8 @@ export interface ViewModel {
   chips: Chip[];
   cart: CartLine[];
   total: number;
+  /** The order takes more than one product: the screen offers to add more, change a quantity or remove a line. */
+  several?: boolean;
   options?: Option[]; // tappable options after 2 misses
   ask?: Option[]; // the answers that fit the question being asked now (the budget steps, the kinds on offer), to tap instead of saying
   compare?: CompareTable;

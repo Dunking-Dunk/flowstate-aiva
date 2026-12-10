@@ -24,6 +24,8 @@
     "ambiguous": []
   },
   "words": {
+    "remove_cue": ["remove", "take out", "delete", "drop the", "cancel the"],
+    "done_cue": ["that's all", "thats all", "that is all", "nothing else", "checkout", "check out", "pay now", "i will pay", "bill please"],
     "inch": ["inch", "inches"],
     "money_cue": ["budget", "under", "below", "within", "upto", "up to", "around", "about", "rupees", "rupee", "rs", "inr", "max", "maximum"],
     "count_noun": ["ticket", "tickets", "adult", "adults", "people", "persons", "passenger", "passengers", "seat", "seats", "child", "children", "senior", "seniors"],

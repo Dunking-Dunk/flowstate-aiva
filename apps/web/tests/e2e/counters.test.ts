@@ -56,11 +56,11 @@ describe("cafe", () => {
     expect(priceOf(r, "americano")).toBe(140 + 30); // an americano has no milk to change
     const picked = await send(s, { option: "latte" });
     expect(picked.view.state).toBe("UPSELL");
-    expect(picked.view.cart).toEqual([{ id: "latte", label: "Latte (Large, Oat milk)", unitPrice: 240, qty: 1 }]);
+    expect(picked.view.cart).toEqual([{ id: "latte", label: "Latte (Large, Oat milk)", unitPrice: 240, qty: 1, key: expect.any(String) }]);
     expect(picked.reply.text).toContain("₹80"); // the brownie, priced by the catalog
     const declined = await send(s, "no");
     expect(declined.view.state).toBe("CONFIRM");
-    expect(declined.reply.text).toBe("Latte (Large, Oat milk), total ₹240. Shall I go ahead?");
+    expect(declined.reply.text).toBe("Latte (Large, Oat milk), total ₹240. Shall I go ahead, or add something else?");
     const yes = await send(s, "yes");
     expect(yes.view.state).toBe("PAY");
     expect(yes.view.total).toBe(240);
@@ -83,7 +83,7 @@ describe("cafe", () => {
     await send(s, { option: "cappuccino" });
     const confirm = await send(s, "no");
     expect(confirm.view.cart[0]).toMatchObject({ id: "cappuccino", qty: 2, unitPrice: 160 });
-    expect(confirm.reply.text).toBe("2 × Cappuccino, total ₹320. Shall I go ahead?");
+    expect(confirm.reply.text).toBe("2 × Cappuccino, total ₹320. Shall I go ahead, or add something else?");
   }, 30_000);
 
   it("changing the size after choosing keeps the choice and re-prices it", async () => {
@@ -94,7 +94,7 @@ describe("cafe", () => {
     expect(picked.view.state).toBe("UPSELL");
     const bigger = await send(s, "make it large");
     expect(bigger.view.state).not.toBe("BROWSE"); // not thrown back to the list
-    expect(bigger.view.cart).toEqual([{ id: "latte", label: "Latte (Large)", unitPrice: 200, qty: 1 }]);
+    expect(bigger.view.cart).toEqual([{ id: "latte", label: "Latte (Large)", unitPrice: 200, qty: 1, key: expect.any(String) }]);
   }, 30_000);
 
   it("the brownie is offered once, and said yes to, it is added at the catalog's price", async () => {

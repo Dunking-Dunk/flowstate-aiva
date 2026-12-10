@@ -1,0 +1,56 @@
+"""Plain-Python checks of an order of several products as the sales assistant handles it. Run with `python test_order.py`."""
+import sales
+import shopper
+from test_shopper import ROLE, SHOP
+
+names = lambda tools: {d["name"] for d in tools.declarations}  # noqa: E731
+EXTRA = {"remove_from_cart", "set_quantity", "checkout"}
+
+
+def test_the_order_tools_are_offered_only_where_several_products_can_be_bought():
+    assert not names(shopper.SalesTools(SHOP, ROLE)) & EXTRA
+    several = shopper.SalesTools(SHOP, ROLE, True)
+    assert names(several) >= EXTRA
+    assert "SEVERAL" in several.system(ROLE, "en", "") and "SEVERAL" not in shopper.SalesTools(SHOP, ROLE).system(ROLE, "en", "")
+
+
+def test_the_calls_become_order_actions_only_when_they_make_sense():
+    a = shopper.SalesTools(SHOP, ROLE, True).action
+    assert a("add_to_cart", {"id": "nova55", "quantity": 2}) == {"action": "add", "id": "nova55", "qty": 2}
+    assert a("add_to_cart", {"id": "nova55", "quantity": 500}) == {"action": "add", "id": "nova55"}
+    assert a("remove_from_cart", {"id": "nova55"}) == {"action": "remove", "id": "nova55"}
+    assert a("remove_from_cart", {"id": "ghost"}) is None
+    assert a("set_quantity", {"id": "nova55", "quantity": 3.0}) == {"action": "quantity", "id": "nova55", "qty": 3}
+    assert a("set_quantity", {"id": "nova55"}) is None
+    assert a("checkout", {}) == {"action": "checkout"}
+    assert shopper.SalesTools(SHOP, ROLE).action("add_to_cart", {"id": "nova55", "quantity": 2}) == {"action": "add", "id": "nova55"}
+
+
+def test_the_model_is_told_what_is_in_the_order():
+    view = {"state": "CONFIRM", "cards": [], "chips": [], "total": 105980, "cart": [{"id": "nova55", "label": "Nova 55", "unitPrice": 52990, "qty": 2}]}
+    screen = shopper.screen_facts({"view": view, "reply": {"text": ""}}, SHOP)["screen"]
+    assert screen["cart"] == [{"id": "nova55", "name": "Nova 55", "price": 52990, "quantity": 2}] and screen["order_total"] == 105980
+
+
+def test_a_sentence_that_changes_the_order_is_told_apart_from_an_answer():
+    changes = lambda said: shopper.changes_the_order(said, SHOP)  # noqa: E731
+    for said in ("a Kiran too", "add the Nova as well", "remove the TV", "show me the Kiran one", "one more", "make that two"):
+        assert changes(said), said
+    for said in ("yes", "no", "go ahead", "make it quick", "that is too expensive", "is the Nova any good?"):
+        assert not changes(said), said
+
+
+def test_words_about_the_order_must_be_true():
+    claims = shopper.claims_an_add_that_is_not_there
+    assert claims("I have selected the Nova 55 for you.", [], [])
+    assert not claims("I have added it to your order.", ["Nova 55"], [])
+    removed = shopper.claims_a_removal_that_did_not_happen
+    assert removed("I have removed the jar.", set()) and not removed("I have removed the jar.", {"remove_from_cart"})
+    assert not removed("Would you like me to remove it?", set())
+
+
+if __name__ == "__main__":
+    for name, test in list(globals().items()):
+        if name.startswith("test_"):
+            test()
+            print("ok", name)

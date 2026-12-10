@@ -1,5 +1,5 @@
 import type { CatalogItem, Ports } from "@/core/ports";
-import { TAP, phoneFromTap } from "@/core/taps";
+import { TAP, lineFromTap, phoneFromTap, type LineChange } from "@/core/taps";
 import { digitsFromSpeech, indianMobile, readable, spoken } from "@/core/phone";
 import type {
   BusEvent,
@@ -69,6 +69,8 @@ export interface EngineOptions {
    * the keyless default. Build it with `createLlmFromEnv()` from LLM_PROVIDER, LLM_API_KEY and LLM_MODEL.
    */
   llm?: LlmNlu | null;
+  /** The order may hold several products. Missing means what the pack's flow.json says. */
+  severalProducts?: boolean;
 }
 
 export interface Engine {
@@ -78,6 +80,17 @@ export interface Engine {
 export function createEngine(opts: EngineOptions): Engine {
   return { handleTurn: (input) => runTurn(opts, input) };
 }
+
+/** One chosen product. `qty` and `mods` (size, milk) are kept per line only when the order holds several products. */
+interface Line {
+  id: string;
+  perUnit: boolean;
+  qty?: number;
+  mods?: Record<string, string | number>;
+}
+
+const MAX_LINE_QTY = 20;
+const lineKey = (l: Line) => [l.id, ...Object.entries(l.mods ?? {}).map(([k, v]) => `${k}=${v}`)].join("|");
 
 /** Per-session brain state, kept in `session.meta.brain` (outside the shared contract). */
 interface Brain {
@@ -89,7 +102,11 @@ interface Brain {
   cards: Card[];
   compare?: CompareTable;
   compareCards?: Card[];
-  lines: { id: string; perUnit: boolean }[];
+  lines: Line[];
+  /** Add-ons already offered in this visit: each is offered once. */
+  offered?: string[];
+  /** The line "make it two" means: the one added or changed last. */
+  last?: string;
   offer?: { id: string; perUnit: boolean };
   offerCard?: Card;
   offerAsked: number;
@@ -146,6 +163,7 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
   const lang = input.lang;
   const data = loadLangData(lang, opts.packsDir);
   const events: BusEvent[] = [];
+  const several = opts.severalProducts ?? flow.catalog.severalProducts;
 
   const newSession = (): Session => ({
     id: input.sessionId, pack: pack.id, lang, state: flow.initial as FlowState, slots: {}, cart: [],
@@ -226,6 +244,7 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
     chips: chipsFor(specs, s.slots, lang),
     cart: s.cart,
     total: total(),
+    ...(several ? { several: true } : {}),
     options: b.options?.length && !b.asked ? b.options : undefined,
     ask: b.options?.length && b.asked ? b.options : undefined,
     compare: s.state === "COMPARE" ? b.compare : undefined,
@@ -260,7 +279,7 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
   const close = async (reason: "completed" | "timeout" | "restart" | "staff", reply: string, greet = false) => {
     events.push({ type: "session.closed", reason });
     await ports.sessions.delete(input.sessionId);
-    const v: ViewModel = greet ? { state: "IDLE", cards: [], chips: [], cart: [], total: 0 } : view();
+    const v: ViewModel = greet ? { state: "IDLE", cards: [], chips: [], cart: [], total: 0, ...(several ? { several: true } : {}) } : view();
     return result(reply, v);
   };
 
@@ -298,21 +317,88 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
     return items.slice(0, flow.catalog.maxCards).map((it, i) => toCard(it, i, slots));
   };
 
+  /** A product as this line has it: its own size or milk when the order holds several, else whatever is chosen now. */
+  const lineItem = async (l: Line): Promise<CatalogItem | null> => {
+    if (!l.mods) return catalog.get(l.id);
+    const raw = await ports.catalog.get(l.id);
+    if (!raw || !(await offered(raw))) return null;
+    const base = opts.priceItem ? opts.priceItem(raw, { pack: pack.id, slots: s.slots }) : raw;
+    const delta = modifierDelta(base.attrs, l.mods);
+    return delta === 0 ? base : { ...base, price: Math.max(1, base.price + delta) };
+  };
+
   const rebuildCart = async () => {
     const lines: CartLine[] = [];
     for (const l of b.lines) {
-      const item = await catalog.get(l.id);
+      const item = await lineItem(l);
       if (item) {
-        const how = modifierWords(item.attrs, chosen(), (slot, option) => plainValue(specs.slots[slot], option, lang)); // "Latte (large, oat)"
-        lines.push({ id: item.id, label: how.length ? `${item.label} (${how.join(", ")})` : item.label, unitPrice: item.price, qty: l.perUnit ? qtyOf(s.slots) : 1 });
+        const how = modifierWords(item.attrs, l.mods ?? chosen(), (slot, option) => plainValue(specs.slots[slot], option, lang)); // "Latte (large, oat)"
+        const qty = several ? (l.qty ?? 1) : l.perUnit ? qtyOf(s.slots) : 1;
+        lines.push({ id: item.id, label: how.length ? `${item.label} (${how.join(", ")})` : item.label, unitPrice: item.price, qty, ...(several ? { key: lineKey(l) } : {}) });
       }
     }
     s.cart = lines;
     events.push({ type: "cart.updated", total: total(), lines: lines.length });
   };
 
-  const confirmText = () =>
-    say("confirm", { ...slotVars(s.slots), item: s.cart.map((l) => l.label).join(" + "), items: s.cart.map((l) => (l.qty > 1 ? `${l.qty} × ${l.label}` : l.label)).join(" + "), total: inr(total()) });
+  const confirmText = () => {
+    const items = s.cart.map((l) => (l.qty > 1 ? `${l.qty} × ${l.label}` : l.label)).join(several ? ", " : " + ");
+    return say(several && hasReply(replies, "confirm_more") ? "confirm_more" : "confirm", { ...slotVars(s.slots), item: s.cart.map((l) => l.label).join(" + "), items, total: inr(total()) });
+  };
+
+  /** The details that belong to one line (how many, what size) are cleared once it is in the order, so the next product starts at the usual ones. */
+  const lineSlots = () => [...(flow.catalog.quantityFrom ? [flow.catalog.quantityFrom] : []), ...flow.catalog.modifiers];
+  const forgetLineSlots = () => {
+    for (const name of lineSlots()) delete s.slots[name];
+  };
+
+  /** Empty the order. With several products it survives a new search: only the customer takes a line out. */
+  const dropOrder = () => {
+    if (!several) { s.cart = []; b.lines = []; }
+    b.offer = undefined;
+    b.offerCard = undefined;
+  };
+
+  /** Show the whole order and ask to confirm it (several products: "that's all", or the Pay button). */
+  const checkout = async (): Promise<TurnResult> => {
+    forgetLineSlots();
+    await rebuildCart();
+    if (!s.cart.length) return finish(say("sorry"));
+    b.offer = undefined;
+    b.offerCard = undefined;
+    b.pending = undefined;
+    b.options = undefined;
+    s.state = "CONFIRM";
+    return finish(confirmText());
+  };
+
+  /** One line more, one less, or gone. Nothing left means back to browsing. */
+  const changeLine = async (key: string, change: LineChange | number): Promise<TurnResult> => {
+    const line = b.lines.find((l) => lineKey(l) === key) ?? b.lines.find((l) => l.id === key);
+    if (!line) return finish(say("sorry"));
+    const now = line.qty ?? 1;
+    const qty = change === "remove" ? 0 : change === "more" ? now + 1 : change === "less" ? now - 1 : change;
+    const label = s.cart.find((l) => l.key === lineKey(line))?.label ?? line.id;
+    if (qty <= 0) b.lines = b.lines.filter((l) => l !== line);
+    else {
+      line.qty = Math.min(MAX_LINE_QTY, qty);
+      b.last = lineKey(line);
+    }
+    await rebuildCart();
+    b.offer = undefined;
+    b.offerCard = undefined;
+    const removed = qty <= 0 && hasReply(replies, "removed") ? say("removed", { item: label }) : "";
+    if (!s.cart.length) {
+      s.state = "BROWSE";
+      b.compare = undefined;
+      b.compareCards = undefined;
+      return finish([removed, hasReply(replies, "order_empty") ? say("order_empty") : say("sorry")].filter(Boolean).join(" "));
+    }
+    // While browsing, a change does not drag the customer to the confirmation; at the confirmation it is read out again.
+    if (s.state !== "CONFIRM" && s.state !== "UPSELL") return finish(removed || (hasReply(replies, "updated") ? say("updated") : confirmText()));
+    s.state = "CONFIRM";
+    return finish([removed, confirmText()].filter(Boolean).join(" "));
+  };
 
   const makeOfferCard = async () => {
     if (!b.offer) return;
@@ -518,7 +604,7 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
     if (!r.matched) return miss(missing);
     void pendingOptionsFor;
     if (missing.length > 0) {
-      if (s.state !== "DISCOVER") { b.cards = []; s.cart = []; b.lines = []; b.offer = undefined; b.offerCard = undefined; }
+      if (s.state !== "DISCOVER") { b.cards = []; dropOrder(); }
       return askNext(missing);
     }
     fillDefaults();
@@ -529,6 +615,17 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
     const reprice = new Set([...(qtySlot ? [qtySlot] : []), ...flow.catalog.modifiers]);
     const onlyQty = reprice.size > 0 && r.accepted.length > 0 && r.accepted.every((x) => reprice.has(x.slot));
     if (onlyQty && (s.state === "UPSELL" || s.state === "CONFIRM")) {
+      if (several) {
+        // "Make it two", "large": about the product added last, not the whole order.
+        const line = b.lines.find((l) => lineKey(l) === b.last) ?? b.lines[b.lines.length - 1];
+        for (const up of r.accepted) {
+          if (!line) break;
+          if (up.slot === qtySlot) line.qty = Math.min(MAX_LINE_QTY, Number(up.value));
+          else line.mods = { ...line.mods, [up.slot]: up.value as string | number };
+        }
+        if (line) b.last = lineKey(line);
+        forgetLineSlots();
+      }
       await rebuildCart();
       await makeOfferCard();
       return finish(s.state === "CONFIRM" ? confirmText() : say("upsell", { offer: b.offerCard?.title ?? "", price: inr(b.offerCard?.price ?? 0) }));
@@ -536,8 +633,8 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
 
     if (s.state === "DISCOVER") go("SLOTS_FULL");
     else if (s.state !== "BROWSE") {
-      go("REBROWSE");
-      s.cart = []; b.lines = []; b.offer = undefined; b.offerCard = undefined;
+      if (several) s.state = "BROWSE"; else go("REBROWSE");
+      dropOrder();
     }
     return browseReply();
   };
@@ -556,7 +653,7 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
     return finish(say("ask_destination"));
   };
 
-  const chooseCard = async (id: string | undefined): Promise<TurnResult> => {
+  const chooseCard = async (id: string | undefined, count?: number): Promise<TurnResult> => {
     const item = id ? await catalog.get(id) : null;
     if (!item) return finish(say("sorry"));
     if (item.attrs.kind === "station" && typeof item.attrs.station === "string") {
@@ -573,14 +670,30 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
       return afterSlots({ accepted: [update], held: null, rest: [], matched: true, confirmed: true });
     }
     if (unpriced([item])) return needDestination();
-    b.lines = [{ id: item.id, perUnit: true }];
-    await rebuildCart();
-    go("CHOSEN");
-    const offer = s.upsellShown ? undefined : offerFor(item.id);
+    if (several) {
+      fillDefaults();
+      const mods = Object.fromEntries(flow.catalog.modifiers.flatMap((m) => (s.slots[m] ? [[m, s.slots[m].value as string | number]] : [])));
+      const line: Line = { id: item.id, perUnit: true, qty: Math.min(MAX_LINE_QTY, Math.max(1, count ?? qtyOf(s.slots))), mods };
+      const same = b.lines.find((l) => lineKey(l) === lineKey(line));
+      if (same) same.qty = Math.min(MAX_LINE_QTY, (same.qty ?? 1) + line.qty!); // chosen again: one more of it
+      else b.lines.push(line);
+      b.last = lineKey(line);
+      forgetLineSlots();
+      b.offer = undefined; b.offerCard = undefined;
+      await rebuildCart();
+      s.state = "UPSELL";
+    } else {
+      b.lines = [{ id: item.id, perUnit: true }];
+      await rebuildCart();
+      go("CHOSEN");
+    }
+    const found = several ? offerFor(item.id) : s.upsellShown ? undefined : offerFor(item.id);
+    const offer = found && !(several && ((b.offered ?? []).includes(found.item) || b.lines.some((l) => l.id === found.item))) ? found : undefined;
     if (offer) {
       b.offer = { id: offer.item, perUnit: offer.perUnit };
       b.offerAsked = 1;
       s.upsellShown = true;
+      b.offered = [...(b.offered ?? []), offer.item];
       await makeOfferCard();
     }
     if (b.offer && b.offerCard) {
@@ -589,6 +702,13 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
     go("DECIDED");
     return finish(confirmText());
   };
+
+  /** The line of the order whose name was said ("remove the coke"), or the only line there is. */
+  const lineByName = (): CartLine | undefined => {
+    const named = cardByName(s.cart.map((l) => ({ id: l.key ?? l.id, title: l.label })));
+    return named ? s.cart.find((l) => (l.key ?? l.id) === named.id) : s.cart.length === 1 ? s.cart[0] : undefined;
+  };
+  const saidAny = (list: string) => !!u && findPhrases(u.text, data.words[list] ?? []).length > 0;
 
   const ordinal = (): number | null => {
     const text = u?.text ?? "";
@@ -726,6 +846,20 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
 
   if (button === TAP.restart || intents.includes("restart")) return close("restart", say("greet"), true);
 
+  // An order of several products: change a line, or finish adding. By tap, or by words ("remove the coke", "that's all").
+  if (several && !b.staff && s.cart.length && (["DISCOVER", "BROWSE", "COMPARE", "UPSELL", "CONFIRM"] as FlowState[]).includes(s.state)) {
+    const change = button ? lineFromTap(button) : null;
+    if (change) return changeLine(change.key, change.change);
+    if (button === TAP.checkout) return checkout();
+    if (!tap && u && !b.pending) {
+      if (saidAny("remove_cue")) {
+        const line = lineByName();
+        if (line) return changeLine(line.key ?? line.id, "remove");
+      }
+      if (s.state !== "CONFIRM" && saidAny("done_cue")) return checkout();
+    }
+  }
+
   if (button === TAP.staff || intents.includes("staff")) {
     b.staff = true;
     events.push({ type: "handoff.requested" });
@@ -761,7 +895,7 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
     };
     /** Back to browsing: whatever was chosen is dropped, as when the customer changes a detail. */
     const toBrowse = () => {
-      if (s.state === "UPSELL" || s.state === "CONFIRM") { s.cart = []; b.lines = []; b.offer = undefined; b.offerCard = undefined; }
+      if (s.state === "UPSELL" || s.state === "CONFIRM") dropOrder();
       s.state = "BROWSE";
       b.compare = undefined; b.compareCards = undefined; b.options = undefined; b.pending = undefined;
     };
@@ -836,13 +970,19 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
       // A ticket priced per pair of stations needs the destination first.
       if (item.attrs.fare === "od" && !s.slots.destination && hasReply(replies, "ask_destination")) return finish(say("ask_destination"));
       if (s.state !== "BROWSE" && s.state !== "COMPARE") toBrowse();
-      return chooseCard(item.id);
+      return chooseCard(item.id, ui.qty);
     }
+    if (ui.action === "remove" || ui.action === "quantity") {
+      const line = several ? s.cart.find((l) => l.id === ui.id) : undefined;
+      if (!line) return finish(say("sorry"));
+      return changeLine(line.key ?? line.id, ui.action === "remove" ? "remove" : ui.qty);
+    }
+    if (ui.action === "checkout") return several && s.cart.length ? checkout() : finish(say("sorry"));
     if (ui.action === "extra") {
       // An extra goes with what the customer already chose; with nothing chosen yet it does nothing.
       const item = await catalog.get(ui.id);
       if (!item || item.attrs.kind !== "addon" || item.attrs.stock === false || s.cart.length === 0 || (s.state !== "UPSELL" && s.state !== "CONFIRM")) return finish(say("sorry"));
-      if (!b.lines.some((l) => l.id === item.id)) b.lines.push({ id: item.id, perUnit: false });
+      if (!b.lines.some((l) => l.id === item.id)) b.lines.push({ id: item.id, perUnit: false, ...(several ? { qty: 1, mods: {} } : {}) });
       await rebuildCart();
       b.offer = undefined; b.offerCard = undefined;
       if (s.state === "UPSELL") go("DECIDED");
@@ -890,7 +1030,7 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
   // The customer taps a detail chip to change it (before paying).
   if (tap?.kind === "chip" && PRE_PAY.includes(s.state)) {
     delete s.slots[tap.value];
-    s.cart = []; b.lines = []; b.offer = undefined; b.offerCard = undefined; b.cards = [];
+    dropOrder(); b.cards = [];
     b.expecting = tap.value;
     if (s.state !== "DISCOVER") go("NEED_SLOTS");
     const choices = optionsFor(tap.value);
@@ -1020,7 +1160,8 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
         return finish(say("upsell", { offer: b.offerCard.title, price: inr(b.offerCard.price ?? 0) }));
       }
       if (yes && b.offer) {
-        b.lines.push({ id: b.offer.id, perUnit: b.offer.perUnit });
+        const main = b.lines.find((l) => lineKey(l) === b.last);
+        b.lines.push({ id: b.offer.id, perUnit: b.offer.perUnit, ...(several ? { qty: b.offer.perUnit ? (main?.qty ?? 1) : 1, mods: {} } : {}) });
         await rebuildCart();
       }
       b.offer = undefined;
@@ -1041,6 +1182,15 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
         return finish(say("pay", { total: inr(total()) }));
       }
       if (no) {
+        if (several) {
+          // "No, add more": back to the shelves, the order kept.
+          s.state = "BROWSE";
+          dropOrder();
+          if (!b.cards.length) b.cards = await searchCards(s.slots);
+          b.compare = undefined;
+          b.compareCards = undefined;
+          return finish(hasReply(replies, "what_else") ? say("what_else") : say("results", { ...slotVars(s.slots), count: b.cards.length }));
+        }
         go("DENY");
         s.cart = []; b.lines = []; b.offer = undefined; b.offerCard = undefined;
         events.push({ type: "cart.updated", total: 0, lines: 0 });
@@ -1069,7 +1219,8 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
       // typed as a sentence; a number heard is read back and sent only after a yes.
       const receiptText = () => {
         const lines = s.cart.map((l) => `${l.qty} x ${l.label}: Rs ${inr(l.unitPrice * l.qty)}`);
-        const details = Object.entries(slotVars(s.slots)).filter(([k]) => k !== "n").map(([, v]) => String(v));
+        // The details (kind, budget) describe the last search, so with several products they would mislabel the order.
+        const details = several ? [] : Object.entries(slotVars(s.slots)).filter(([k]) => k !== "n").map(([, v]) => String(v));
         return [`AIVA receipt ${b.orderId}`, ...lines, ...(details.length ? [details.join(" | ")] : []), `Total: Rs ${inr(total())}`, "Show this message at the gate."].join("\n");
       };
       const sendTo = async (phone: string) => {

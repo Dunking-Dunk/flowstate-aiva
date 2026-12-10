@@ -135,10 +135,10 @@ describe("the assistant drives the screen", () => {
     const r = await ui("a5", { action: "add", id: "nova55" });
     expect(r.view.cart.map((l) => l.id)).toEqual(["nova55"]);
     expect(["UPSELL", "CONFIRM"]).toContain(r.view.state);
-    // a later action while confirming is only browsing again, never a payment: the cart is dropped and no order exists
+    // a later action while confirming is only browsing again, never a payment: the order (several products here) is kept and nothing is paid
     const again = await ui("a5", { action: "list" });
     expect(again.view.state).toBe("BROWSE");
-    expect(again.view.cart).toHaveLength(0);
+    expect(again.view.cart.map((l) => l.id)).toEqual(["nova55"]);
     // once the customer is in PAY the actions are ignored
     await ui("a6", { action: "add", id: "kiran55" });
     await say("a6", "no thanks");
