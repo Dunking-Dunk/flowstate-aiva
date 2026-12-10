@@ -1,5 +1,9 @@
 "use client";
 
+import { Checkbox } from "@/components/ui/checkbox";
+import { Textarea } from "@/components/ui/textarea";
+import { Button } from "@/components/ui/button";
+import { NativeSelect } from "@/components/ui/native-select";
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { api, look } from "./client";
@@ -110,24 +114,23 @@ export default function CounterForm({
     else window.location.href = "/";
   }
 
-  const card = "rounded-[18px] border-[1.5px] border-[#D5D8DE] bg-white p-5";
-  const legend = "px-1 text-[13px] font-semibold uppercase tracking-wider text-[#5B6270]";
-  const area = "w-full rounded-xl border-[1.5px] border-[#D5D8DE] p-3 text-[15px]";
+  const card = "rounded-[18px] border border-border bg-card p-5";
+  const legend = "px-1 text-[13px] font-semibold uppercase tracking-wider text-muted-foreground";
 
   const from = (key: string) => {
     const source = sources[key] ?? "standard";
     return (
       <span className="ml-2 inline-flex items-center gap-2 align-middle text-xs font-normal">
-        <span className={`rounded-full px-2 py-0.5 ${source === "here" ? "bg-[#111111] text-white" : "bg-[#F4F5F7] text-[#5B6270]"}`}>{SOURCES[source]}</span>
+        <span className={`rounded-full px-2 py-0.5 ${source === "here" ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"}`}>{SOURCES[source]}</span>
         {source === "here" && (
-          <button type="button" disabled={busy} onClick={() => void send({ reset: [key] }, "Handed back, as a draft.")} className="font-semibold underline">Reset</button>
+          <Button type="button" disabled={busy} onClick={() => void send({ reset: [key] }, "Handed back, as a draft.")} variant="link" className="h-auto p-0">Reset</Button>
         )}
       </span>
     );
   };
   const check = (key: string, label: string, hint?: string) => (
     <div className="mt-3 flex items-start gap-2 text-[15px] font-medium">
-      <input id={key} type="checkbox" checked={!!form[key]} onChange={(e) => set(key, e.target.checked)} className="mt-0.5 h-5 w-5" />
+      <Checkbox id={key} checked={!!form[key]} onCheckedChange={(checked) => set(key, checked === true)} className="mt-0.5" />
       <span>
         <label htmlFor={key}>{label}</label>
         {from(key)}
@@ -138,16 +141,16 @@ export default function CounterForm({
   const pick = (key: string, label: string, options: [string | number, string][], hint?: ReactNode) => (
     <div className="mt-4">
       <span className={look.label}><label htmlFor={key}>{label}</label>{from(key)}</span>
-      <select id={key} value={String(form[key])} onChange={(e) => set(key, typeof saved[key] === "number" ? Number(e.target.value) : e.target.value)} className={`${look.field} w-full max-w-[420px]`}>
+      <NativeSelect id={key} value={String(form[key])} onChange={(e) => set(key, typeof saved[key] === "number" ? Number(e.target.value) : e.target.value)} className="w-full max-w-[420px]">
         {options.map(([value, text]) => <option key={value} value={value}>{text}</option>)}
-      </select>
+      </NativeSelect>
       {hint && <p className={look.hint}>{hint}</p>}
     </div>
   );
   const words = (key: string, label: string, max: number, placeholder: string, hint?: string) => (
     <div className="mt-4">
       <span className={look.label}><label htmlFor={key}>{label}</label>{from(key)}</span>
-      <textarea id={key} rows={2} maxLength={max} value={String(form[key])} onChange={(e) => set(key, e.target.value)} placeholder={placeholder} className={area} />
+      <Textarea id={key} rows={2} maxLength={max} value={String(form[key])} onChange={(e) => set(key, e.target.value)} placeholder={placeholder} className="w-full" />
       {hint && <p className={look.hint}>{hint}</p>}
     </div>
   );
@@ -155,12 +158,12 @@ export default function CounterForm({
   return (
     <form onSubmit={save} className="flex flex-col gap-5">
       {draft && (
-        <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-[18px] border-[1.5px] border-[#C79A00] bg-[#FFF8E1] p-4">
+        <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-[18px] border border-amber-500 bg-warning text-warning-foreground p-4">
           <span className="text-[15px] font-semibold">There is a draft. Customers still get the published version.</span>
           <span className="flex flex-wrap gap-2">
-            <button type="button" disabled={busy} onClick={() => void preview()} className={look.secondary}>Preview draft</button>
-            <button type="button" disabled={busy || changed.length > 0} onClick={() => void send({ publish: true }, "Published. The next customer at this counter gets it.")} className={look.primary}>Publish</button>
-            <button type="button" disabled={busy} onClick={() => void send({ discard: true }, "Draft discarded.")} className={look.link}>Discard</button>
+            <Button type="button" disabled={busy} onClick={() => void preview()} variant="outline">Preview draft</Button>
+            <Button type="button" disabled={busy || changed.length > 0} onClick={() => void send({ publish: true }, "Published. The next customer at this counter gets it.")} >Publish</Button>
+            <Button type="button" disabled={busy} onClick={() => void send({ discard: true }, "Draft discarded.")} variant="link" className="h-auto p-0">Discard</Button>
           </span>
         </div>
       )}
@@ -168,10 +171,10 @@ export default function CounterForm({
       <fieldset className={card}>
         <legend className={legend}>The sale</legend>
         <span className={look.label}><label htmlFor="preset">Preset</label>{from("preset")}</span>
-        <select id="preset" value={String(form.preset)} onChange={(e) => pickPreset(e.target.value)} className={`${look.field} w-full max-w-[420px]`}>
+        <NativeSelect id="preset" value={String(form.preset)} onChange={(e) => pickPreset(e.target.value)} className="w-full max-w-[420px]">
           <option value={STANDARD}>Standard for this kind of counter</option>
           {presets.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-        </select>
+        </NativeSelect>
         <p className={look.hint}>{preset ? preset.summary : "Behaves the way this kind of counter ships."}</p>
         {canHoldSeveral && pick("stages.needs", "Finding out what they need", [["ask", "Ask first, then show"], ["skip", "Show products straight away"]])}
         {pick("stages.cards", "Products shown at once", [[1, "1"], [2, "2"], [3, "3"], [4, "4"]])}
@@ -225,8 +228,8 @@ export default function CounterForm({
 
       <Notice note={note} />
       <div className="flex flex-wrap items-center gap-3">
-        <button type="submit" disabled={busy} className={look.primary}>{busy ? "Saving..." : "Save draft"}</button>
-        <button type="button" onClick={() => void preview()} className={look.secondary}>Preview this counter</button>
+        <Button type="submit" disabled={busy} >{busy ? "Saving..." : "Save draft"}</Button>
+        <Button type="button" onClick={() => void preview()} variant="outline">Preview this counter</Button>
         {changed.length > 0 && <span className={look.hint}>Not saved yet: the preview shows what is saved.</span>}
       </div>
     </form>

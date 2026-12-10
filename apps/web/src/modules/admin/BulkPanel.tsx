@@ -1,5 +1,11 @@
 "use client";
 
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { api, look, slugOf } from "./client";
@@ -130,34 +136,34 @@ export default function BulkPanel({ shops, kinds, tags, items, batches }: { shop
       <div className="grid gap-5 md:grid-cols-2">
         <fieldset>
           <legend className={look.label}>1. Which shops</legend>
-          <div className="flex flex-wrap gap-3 text-[15px]">
+          <RadioGroup value={who} onValueChange={(v) => { setWho(v as typeof who); change2(); }} className="flex flex-wrap gap-4 text-[15px]">
             {([["kind", "A kind of shop"], ["tag", "A tag"], ["pick", "Pick shops"]] as const).map(([v, t]) => (
               <label key={v} className="flex items-center gap-1.5 font-medium">
-                <input type="radio" name="who" checked={who === v} onChange={() => { setWho(v); change2(); }} /> {t}
+                <RadioGroupItem value={v} /> {t}
               </label>
             ))}
-          </div>
+          </RadioGroup>
           <div className="mt-2">
             {who === "kind" && (
-              <select aria-label="Kind of shop" value={vertical} onChange={(e) => { setVertical(e.target.value); setPack(e.target.value); setItemId(""); change2(); }} className={`${look.field} w-full`}>
+              <NativeSelect aria-label="Kind of shop" value={vertical} onChange={(e) => { setVertical(e.target.value); setPack(e.target.value); setItemId(""); change2(); }} className="w-full">
                 {kinds.map((k) => <option key={k.id} value={k.id}>{k.name}</option>)}
-              </select>
+              </NativeSelect>
             )}
             {who === "tag" &&
               (tags.length === 0 ? (
                 <p className={look.hint}>No shop has a tag yet. Add tags when you create a shop.</p>
               ) : (
-                <select aria-label="Tag" value={tag} onChange={(e) => { setTag(e.target.value); change2(); }} className={`${look.field} w-full`}>
+                <NativeSelect aria-label="Tag" value={tag} onChange={(e) => { setTag(e.target.value); change2(); }} className="w-full">
                   {tags.map((t) => <option key={t} value={t}>{t}</option>)}
-                </select>
+                </NativeSelect>
               ))}
             {who === "pick" && (
-              <ul className="max-h-40 overflow-y-auto rounded-xl border-[1.5px] border-[#D5D8DE] p-2 text-[15px]">
+              <ul className="max-h-40 overflow-y-auto rounded-xl border border-border p-2 text-[15px]">
                 {shops.map((s) => (
                   <li key={s.id}>
                     <label className="flex items-center gap-2 py-0.5">
-                      <input type="checkbox" checked={picked.includes(s.id)} onChange={(e) => { setPicked(e.target.checked ? [...picked, s.id] : picked.filter((x) => x !== s.id)); change2(); }} />
-                      {s.name} <span className="text-sm text-[#5B6270]">{kindName(s.vertical)}</span>
+                      <Checkbox checked={picked.includes(s.id)} onCheckedChange={(checked) => { setPicked(checked === true ? [...picked, s.id] : picked.filter((x) => x !== s.id)); change2(); }} />
+                      {s.name} <span className="text-sm text-muted-foreground">{kindName(s.vertical)}</span>
                     </label>
                   </li>
                 ))}
@@ -169,51 +175,51 @@ export default function BulkPanel({ shops, kinds, tags, items, batches }: { shop
 
         <fieldset>
           <legend className={look.label}>2. What to change</legend>
-          <select aria-label="Kind of change" value={type} onChange={(e) => { setType(e.target.value as Type); change2(); }} className={`${look.field} w-full`}>
+          <NativeSelect aria-label="Kind of change" value={type} onChange={(e) => { setType(e.target.value as Type); change2(); }} className="w-full">
             <option value="price">The price of an item</option>
             <option value="stock">Sold out, or back in stock</option>
             <option value="item">Add an item to the menu</option>
             <option value="settings">A setting</option>
-          </select>
+          </NativeSelect>
           <div className="mt-2 flex flex-col gap-2">
             {type !== "settings" && (
-              <select aria-label="Menu" value={pack} onChange={(e) => { setPack(e.target.value); setItemId(""); change2(); }} className={`${look.field} w-full`}>
+              <NativeSelect aria-label="Menu" value={pack} onChange={(e) => { setPack(e.target.value); setItemId(""); change2(); }} className="w-full">
                 {kinds.map((k) => <option key={k.id} value={k.id}>Menu of: {k.name}</option>)}
-              </select>
+              </NativeSelect>
             )}
             {(type === "price" || type === "stock") && (
-              <select aria-label="Item" value={itemId || packItems[0]?.id || ""} onChange={(e) => { setItemId(e.target.value); change2(); }} className={`${look.field} w-full`}>
+              <NativeSelect aria-label="Item" value={itemId || packItems[0]?.id || ""} onChange={(e) => { setItemId(e.target.value); change2(); }} className="w-full">
                 {packItems.map((i) => <option key={i.id} value={i.id}>{i.label}</option>)}
-              </select>
+              </NativeSelect>
             )}
             {type === "stock" && (
-              <select aria-label="Stock" value={inStock ? "in" : "out"} onChange={(e) => { setInStock(e.target.value === "in"); change2(); }} className={`${look.field} w-full`}>
+              <NativeSelect aria-label="Stock" value={inStock ? "in" : "out"} onChange={(e) => { setInStock(e.target.value === "in"); change2(); }} className="w-full">
                 <option value="out">Sold out</option>
                 <option value="in">Back in stock</option>
-              </select>
+              </NativeSelect>
             )}
             {type === "item" && (
               <>
-                <input aria-label="Name" placeholder="Name customers hear" value={newName} onChange={(e) => { setNewName(e.target.value); change2(); }} className={`${look.field} w-full`} />
-                <input aria-label="Category" placeholder="Category (optional)" value={newCategory} onChange={(e) => { setNewCategory(e.target.value); change2(); }} className={`${look.field} w-full`} />
+                <Input aria-label="Name" placeholder="Name customers hear" value={newName} onChange={(e) => { setNewName(e.target.value); change2(); }} className="w-full" />
+                <Input aria-label="Category" placeholder="Category (optional)" value={newCategory} onChange={(e) => { setNewCategory(e.target.value); change2(); }} className="w-full" />
               </>
             )}
             {(type === "price" || type === "item") && (
-              <input aria-label="Price in rupees" inputMode="numeric" placeholder="Price in rupees" value={price} onChange={(e) => { setPrice(e.target.value); change2(); }} className={`${look.field} w-40`} />
+              <Input aria-label="Price in rupees" inputMode="numeric" placeholder="Price in rupees" value={price} onChange={(e) => { setPrice(e.target.value); change2(); }} className="w-40" />
             )}
             {type === "settings" && (
               <>
-                <select aria-label="Setting" value={setting} onChange={(e) => { setSetting(e.target.value as keyof typeof SETTINGS); setValue(""); change2(); }} className={`${look.field} w-full`}>
+                <NativeSelect aria-label="Setting" value={setting} onChange={(e) => { setSetting(e.target.value as keyof typeof SETTINGS); setValue(""); change2(); }} className="w-full">
                   {Object.entries(SETTINGS).map(([k, s]) => <option key={k} value={k}>{s.label}</option>)}
-                </select>
+                </NativeSelect>
                 {SETTINGS[setting].kind === "onoff" ? (
-                  <select aria-label="Value" value={value} onChange={(e) => { setValue(e.target.value); change2(); }} className={`${look.field} w-40`}>
+                  <NativeSelect aria-label="Value" value={value} onChange={(e) => { setValue(e.target.value); change2(); }} className="w-40">
                     <option value="">Choose</option>
                     <option value="on">On</option>
                     <option value="off">Off</option>
-                  </select>
+                  </NativeSelect>
                 ) : (
-                  <input aria-label="Value" inputMode="decimal" placeholder="Seconds" value={value} onChange={(e) => { setValue(e.target.value); change2(); }} className={`${look.field} w-40`} />
+                  <Input aria-label="Value" inputMode="decimal" placeholder="Seconds" value={value} onChange={(e) => { setValue(e.target.value); change2(); }} className="w-40" />
                 )}
               </>
             )}
@@ -222,58 +228,58 @@ export default function BulkPanel({ shops, kinds, tags, items, batches }: { shop
       </div>
 
       <div className="mt-4 flex flex-wrap items-center gap-3">
-        <button type="button" disabled={busy || !ready} onClick={() => void run(false)} className={look.secondary}>
+        <Button type="button" disabled={busy || !ready} onClick={() => void run(false)} variant="outline">
           3. See what it would do
-        </button>
+        </Button>
         {rows && !applied && willApply > 0 && (
-          <button type="button" disabled={busy} onClick={() => void run(true)} className={look.primary}>
+          <Button type="button" disabled={busy} onClick={() => void run(true)} >
             Apply to {willApply} {willApply === 1 ? "shop" : "shops"}
-          </button>
+          </Button>
         )}
       </div>
 
       <div className="mt-3"><Notice note={note} /></div>
 
       {rows && (
-        <div className="mt-4 overflow-x-auto rounded-[14px] border-[1.5px] border-[#D5D8DE]">
-          <table className="w-full min-w-[560px] border-collapse text-left text-[15px]" aria-label={applied ? "What was done" : "What it would do"}>
-            <thead>
-              <tr className="text-[#5B6270]">
-                {["Shop", "", "What happens"].map((h) => <th key={h} scope="col" className="border-b border-[#E4E6EB] px-4 py-2 font-semibold">{h}</th>)}
-              </tr>
-            </thead>
-            <tbody>
+        <div className="mt-4 overflow-x-auto rounded-[14px] border border-border">
+          <Table className="w-full min-w-[560px] text-[15px]" aria-label={applied ? "What was done" : "What it would do"}>
+            <TableHeader>
+              <TableRow className="text-muted-foreground">
+                {["Shop", "", "What happens"].map((h) => <TableHead key={h} scope="col" className="border-b border-border px-4 py-2 font-semibold">{h}</TableHead>)}
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {rows.map((r) => (
-                <tr key={r.shopId}>
-                  <td className="border-b border-[#E4E6EB] px-4 py-2 font-semibold">{r.name}</td>
-                  <td className="border-b border-[#E4E6EB] px-4 py-2"><Badge tone={STATUS[r.status]?.tone}>{STATUS[r.status]?.text ?? r.status}</Badge></td>
-                  <td className="border-b border-[#E4E6EB] px-4 py-2">
+                <TableRow key={r.shopId}>
+                  <TableCell className="border-b border-border px-4 py-2 font-semibold">{r.name}</TableCell>
+                  <TableCell className="border-b border-border px-4 py-2"><Badge tone={STATUS[r.status]?.tone}>{STATUS[r.status]?.text ?? r.status}</Badge></TableCell>
+                  <TableCell className="border-b border-border px-4 py-2">
                     {r.status === "will_apply" || r.status === "applied" ? delta(change as Batch["change"], r) : r.message}
-                  </td>
-                </tr>
+                  </TableCell>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
         </div>
       )}
 
       {batches.length > 0 && (
         <div className="mt-6">
-          <h3 className="text-[13px] font-semibold uppercase tracking-wider text-[#5B6270]">Recent changes</h3>
+          <h3 className="text-[13px] font-semibold uppercase tracking-wider text-muted-foreground">Recent changes</h3>
           <ul className="mt-2 flex flex-col gap-3">
             {batches.map((b) => (
-              <li key={b.id} className="rounded-[14px] border-[1.5px] border-[#E4E6EB] p-4">
+              <li key={b.id} className="rounded-[14px] border border-border p-4">
                 <p className="font-semibold">{describe(b.change, kindName)}</p>
-                <p className="text-sm text-[#5B6270]">{when(new Date(b.createdAt).getTime())} by {b.actor}</p>
+                <p className="text-sm text-muted-foreground">{when(new Date(b.createdAt).getTime())} by {b.actor}</p>
                 <ul className="mt-2 flex flex-col gap-1 text-[15px]">
                   {b.results.map((r) => (
                     <li key={r.shopId} className="flex flex-wrap items-center gap-2">
                       <span className="min-w-[140px] font-medium">{nameOf(r.shopId)}</span>
                       <Badge tone={STATUS[r.status]?.tone}>{STATUS[r.status]?.text ?? r.status}</Badge>
                       {r.status === "applied" ? (
-                        <button type="button" disabled={busy} onClick={() => void putBack(b.id, r.shopId)} className={look.link}>Put back</button>
+                        <Button type="button" disabled={busy} onClick={() => void putBack(b.id, r.shopId)} variant="link" className="h-auto p-0">Put back</Button>
                       ) : (
-                        <span className="text-sm text-[#5B6270]">{r.status === "rolled_back" ? "" : r.message}</span>
+                        <span className="text-sm text-muted-foreground">{r.status === "rolled_back" ? "" : r.message}</span>
                       )}
                     </li>
                   ))}

@@ -7,6 +7,7 @@ projects' own pages. **Not legal advice.** Read the real terms before a paid dep
 
 | Component | Where | Licence | Commercial use |
 |---|---|---|---|
+| shadcn/ui components (copied by its CLI, then adjusted) | `apps/web/src/components/ui/` | MIT, github.com/shadcn-ui/ui | yes, keep the notice |
 | TalkingHead (met4citizen) | `apps/web/public/talkinghead/` (its `LICENSE` is kept there) | MIT | yes, keep the notice |
 | three.js | copied from `node_modules` into `apps/web/public/vendor/three` by `apps/web/scripts/vendor-three.mjs` | MIT | yes |
 | `mpfb.glb` avatar (made with MPFB, via TalkingHead) | `apps/web/public/avatars/` (see `NOTICE.md` there) | CC0 | yes |
@@ -26,7 +27,7 @@ It is used only to tell two voices apart during one visit. No recording is kept 
 ## Libraries installed from npm and PyPI
 
 Not copied into the repository; installed by `npm ci` and `pip install`. Main ones: Next.js, React, `livekit-client`, `livekit-server-sdk`, Zod,
-Tailwind CSS (all MIT or Apache-2.0); `livekit-agents` and its plugins for Deepgram, Silero, Google, OpenAI and Sarvam (Apache-2.0); `aiohttp`,
+Tailwind CSS, Radix UI, `next-themes`, Lucide icons (ISC), `clsx`, `tailwind-merge`, `class-variance-authority` (MIT, ISC or Apache-2.0); `livekit-agents` and its plugins for Deepgram, Silero, Google, OpenAI and Sarvam (Apache-2.0); `aiohttp`,
 `httpx`, `pillow`, `aiortc` (permissive licences: BSD, MIT or HPND); `sherpa-onnx` (Apache-2.0) and `numpy` (BSD) for voice ID. The exact versions are in `apps/web/package-lock.json` and
 `services/agent/requirements.txt`. Run a licence report (for example `npx license-checker --production`) before a release and keep the output.
 

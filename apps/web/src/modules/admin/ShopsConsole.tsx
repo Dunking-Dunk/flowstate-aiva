@@ -1,5 +1,9 @@
 "use client";
 
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -44,7 +48,7 @@ export default function ShopsConsole({ shops, kinds, tags }: { shops: FleetRow[]
       <div className="flex flex-wrap items-center justify-between gap-3">
         <label className="flex items-center gap-2 text-[15px]">
           <span className="font-semibold">Show</span>
-          <select value={filter} onChange={(e) => setFilter(e.target.value)} className={`${look.field} w-48`}>
+          <NativeSelect value={filter} onChange={(e) => setFilter(e.target.value)} className="w-48">
             <option value="">All shops</option>
             {kinds.map((k) => (
               <option key={k.id} value={k.id}>
@@ -56,11 +60,11 @@ export default function ShopsConsole({ shops, kinds, tags }: { shops: FleetRow[]
                 Tag: {t}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </label>
-        <button type="button" onClick={() => setWizard((w) => !w)} className={look.primary}>
+        <Button type="button" onClick={() => setWizard((w) => !w)} >
           {wizard ? "Close" : "New shop"}
-        </button>
+        </Button>
       </div>
 
       <Notice note={note} />
@@ -68,51 +72,51 @@ export default function ShopsConsole({ shops, kinds, tags }: { shops: FleetRow[]
 
       {/* On a phone each shop is a card, so Open and Switch off are never off to the side. */}
       <ul className="flex flex-col gap-3 md:hidden">
-        {shown.length === 0 && <li className="rounded-[18px] border-[1.5px] border-[#D5D8DE] bg-white px-4 py-8 text-center text-[#5B6270]">No shops here yet.</li>}
+        {shown.length === 0 && <li className="rounded-[18px] border border-border bg-card px-4 py-8 text-center text-muted-foreground">No shops here yet.</li>}
         {shown.map((s) => (
-          <li key={s.id} className={`rounded-[18px] border-[1.5px] border-[#D5D8DE] bg-white p-4 ${s.status === "suspended" ? "opacity-60" : ""}`}>
+          <li key={s.id} className={`rounded-[18px] border border-border bg-card p-4 ${s.status === "suspended" ? "opacity-60" : ""}`}>
             <Link href={`/admin/shops/${encodeURIComponent(s.id)}`} className="font-semibold underline">{s.name}</Link>
-            <span className="block font-mono text-xs text-[#5B6270]">{s.id} · {kinds.find((k) => k.id === s.vertical)?.name ?? s.vertical}</span>
+            <span className="block font-mono text-xs text-muted-foreground">{s.id} · {kinds.find((k) => k.id === s.vertical)?.name ?? s.vertical}</span>
             <span className="mt-1 flex flex-wrap gap-1">
               {s.status === "suspended" && <Badge tone="dark">Switched off</Badge>}
               {s.templateUpdate && <Badge tone="blue">Menu update waiting</Badge>}
               {s.tags.map((t) => <Badge key={t} tone="soft">{t}</Badge>)}
             </span>
-            <p className="mt-2 text-sm text-[#5B6270]">
+            <p className="mt-2 text-sm text-muted-foreground">
               {s.kiosks === 0 ? "No counters yet" : `${s.online} of ${s.kiosks} ${s.kiosks === 1 ? "counter" : "counters"} online`} · {s.conversations30d} {s.conversations30d === 1 ? "chat" : "chats"} in 30 days ({s.conversationsToday} today) · {inr(Math.round(s.cost30d))}
             </p>
             <div className="mt-3 flex gap-4">
-              <button type="button" disabled={busy === s.id} onClick={() => void openShop(s.id)} className={look.link}>Open</button>
-              <button type="button" disabled={busy === s.id} onClick={() => void setStatus(s, s.status === "active" ? "suspended" : "active")} className={`${look.link} text-[#5B6270]`}>{s.status === "active" ? "Switch off" : "Switch on"}</button>
+              <Button type="button" disabled={busy === s.id} onClick={() => void openShop(s.id)} variant="link" className="h-auto p-0">Open</Button>
+              <Button type="button" disabled={busy === s.id} onClick={() => void setStatus(s, s.status === "active" ? "suspended" : "active")} variant="link" className="h-auto p-0 text-muted-foreground">{s.status === "active" ? "Switch off" : "Switch on"}</Button>
             </div>
           </li>
         ))}
       </ul>
 
-      <div className="hidden overflow-x-auto rounded-[18px] border-[1.5px] border-[#D5D8DE] bg-white md:block">
-        <table className="w-full min-w-[820px] border-collapse text-left text-[15px]">
-          <thead>
-            <tr className="text-[#5B6270]">
+      <div className="hidden overflow-x-auto rounded-[18px] border border-border bg-card md:block">
+        <Table className="w-full min-w-[820px] text-[15px]">
+          <TableHeader>
+            <TableRow className="text-muted-foreground">
               {["Shop", "Counters", "Chats (30 days)", "Cost (30 days)", "", ""].map((h, i) => (
-                <th key={i} scope="col" className="border-b border-[#E4E6EB] px-4 py-3 font-semibold">
+                <TableHead key={i} scope="col" className="border-b border-border px-4 py-3 font-semibold">
                   {h}
-                </th>
+                </TableHead>
               ))}
-            </tr>
-          </thead>
-          <tbody>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
             {shown.length === 0 && (
-              <tr>
-                <td colSpan={6} className="px-4 py-8 text-center text-[#5B6270]">
+              <TableRow>
+                <TableCell colSpan={6} className="px-4 py-8 text-center text-muted-foreground">
                   No shops here yet.
-                </td>
-              </tr>
+                </TableCell>
+              </TableRow>
             )}
             {shown.map((s) => (
-              <tr key={s.id} className={s.status === "suspended" ? "opacity-60" : ""}>
-                <td className="border-b border-[#E4E6EB] px-4 py-3">
+              <TableRow key={s.id} className={s.status === "suspended" ? "opacity-60" : ""}>
+                <TableCell className="border-b border-border px-4 py-3">
                   <Link href={`/admin/shops/${encodeURIComponent(s.id)}`} className="font-semibold underline">{s.name}</Link>
-                  <span className="block font-mono text-xs text-[#5B6270]">
+                  <span className="block font-mono text-xs text-muted-foreground">
                     {s.id} · {kinds.find((k) => k.id === s.vertical)?.name ?? s.vertical}
                   </span>
                   <span className="mt-1 flex flex-wrap gap-1">
@@ -124,31 +128,31 @@ export default function ShopsConsole({ shops, kinds, tags }: { shops: FleetRow[]
                       </Badge>
                     ))}
                   </span>
-                </td>
-                <td className="border-b border-[#E4E6EB] px-4 py-3 tabular-nums">
-                  {s.kiosks === 0 ? <span className="text-[#5B6270]">None yet</span> : `${s.online} of ${s.kiosks} online`}
-                </td>
-                <td className="border-b border-[#E4E6EB] px-4 py-3 tabular-nums">
+                </TableCell>
+                <TableCell className="border-b border-border px-4 py-3 tabular-nums">
+                  {s.kiosks === 0 ? <span className="text-muted-foreground">None yet</span> : `${s.online} of ${s.kiosks} online`}
+                </TableCell>
+                <TableCell className="border-b border-border px-4 py-3 tabular-nums">
                   {s.conversations30d}
-                  <span className="block text-sm text-[#5B6270]">{s.conversationsToday} today</span>
-                </td>
-                <td className="border-b border-[#E4E6EB] px-4 py-3 tabular-nums">{inr(Math.round(s.cost30d))}</td>
-                <td className="border-b border-[#E4E6EB] px-4 py-3">
-                  <button type="button" disabled={busy === s.id} onClick={() => void openShop(s.id)} className={look.link}>
+                  <span className="block text-sm text-muted-foreground">{s.conversationsToday} today</span>
+                </TableCell>
+                <TableCell className="border-b border-border px-4 py-3 tabular-nums">{inr(Math.round(s.cost30d))}</TableCell>
+                <TableCell className="border-b border-border px-4 py-3">
+                  <Button type="button" disabled={busy === s.id} onClick={() => void openShop(s.id)} variant="link" className="h-auto p-0">
                     Open
-                  </button>
-                </td>
-                <td className="border-b border-[#E4E6EB] px-4 py-3">
-                  <button type="button" disabled={busy === s.id} onClick={() => void setStatus(s, s.status === "active" ? "suspended" : "active")} className={`${look.link} text-[#5B6270]`}>
+                  </Button>
+                </TableCell>
+                <TableCell className="border-b border-border px-4 py-3">
+                  <Button type="button" disabled={busy === s.id} onClick={() => void setStatus(s, s.status === "active" ? "suspended" : "active")} variant="link" className="h-auto p-0 text-muted-foreground">
                     {s.status === "active" ? "Switch off" : "Switch on"}
-                  </button>
-                </td>
-              </tr>
+                  </Button>
+                </TableCell>
+              </TableRow>
             ))}
-          </tbody>
-        </table>
+          </TableBody>
+        </Table>
       </div>
-      <p className="text-sm text-[#5B6270]">Cost is an estimate from saved chats at published rates, not the vendors' bill.</p>
+      <p className="text-sm text-muted-foreground">Cost is an estimate from saved chats at published rates, not the vendors' bill.</p>
     </div>
   );
 }
@@ -187,10 +191,10 @@ function NewShopWizard({ kinds, onDone, onOpen }: { kinds: Kind[]; onDone: () =>
 
   const steps = ["What it is", "Who manages it", "What is left"];
   return (
-    <section className="rounded-[18px] border-2 border-blue-600 bg-white p-5" aria-label="New shop">
+    <section className="rounded-[18px] border-2 border-blue-600 bg-card p-5" aria-label="New shop">
       <ol className="mb-4 flex flex-wrap gap-2 text-sm font-semibold">
         {steps.map((s, i) => (
-          <li key={s} aria-current={step === i + 1 ? "step" : undefined} className={`rounded-full px-3 py-1 ${step === i + 1 ? "bg-[#111111] text-white" : "bg-[#F4F5F7] text-[#5B6270]"}`}>
+          <li key={s} aria-current={step === i + 1 ? "step" : undefined} className={`rounded-full px-3 py-1 ${step === i + 1 ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"}`}>
             {i + 1}. {s}
           </li>
         ))}
@@ -206,31 +210,31 @@ function NewShopWizard({ kinds, onDone, onOpen }: { kinds: Kind[]; onDone: () =>
         >
           <div>
             <label htmlFor="w-name" className={look.label}>Shop name</label>
-            <input id="w-name" required value={name} onChange={(e) => setName(e.target.value)} className={`${look.field} w-full`} />
+            <Input id="w-name" required value={name} onChange={(e) => setName(e.target.value)} className="w-full" />
           </div>
           <div>
             <label htmlFor="w-id" className={look.label}>Short code</label>
-            <input id="w-id" required value={shopId} onChange={(e) => { setId(e.target.value); setIdTouched(true); }} className={`${look.field} w-full font-mono`} />
+            <Input id="w-id" required value={shopId} onChange={(e) => { setId(e.target.value); setIdTouched(true); }} className="w-full font-mono" />
             <p className={look.hint}>Lowercase letters, digits and dashes. It cannot be changed later.</p>
           </div>
           <div>
             <label htmlFor="w-kind" className={look.label}>What kind of shop</label>
-            <select id="w-kind" value={vertical} onChange={(e) => setVertical(e.target.value)} className={`${look.field} w-full`}>
+            <NativeSelect id="w-kind" value={vertical} onChange={(e) => setVertical(e.target.value)} className="w-full">
               {kinds.map((k) => (
                 <option key={k.id} value={k.id}>
                   {k.name}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
             <p className={look.hint}>It starts with that kind's menu, which the shop then makes its own.</p>
           </div>
           <div>
             <label htmlFor="w-tags" className={look.label}>Tags (optional)</label>
-            <input id="w-tags" value={tags} onChange={(e) => setTags(e.target.value)} placeholder="north, mall" className={`${look.field} w-full`} />
+            <Input id="w-tags" value={tags} onChange={(e) => setTags(e.target.value)} placeholder="north, mall" className="w-full" />
             <p className={look.hint}>Separate with commas. Tags let you change many shops at once.</p>
           </div>
           <div className="md:col-span-2">
-            <button type="submit" disabled={!name.trim() || !shopId || !vertical} className={look.primary}>Next</button>
+            <Button type="submit" disabled={!name.trim() || !shopId || !vertical} >Next</Button>
           </div>
         </form>
       )}
@@ -246,21 +250,21 @@ function NewShopWizard({ kinds, onDone, onOpen }: { kinds: Kind[]; onDone: () =>
           <p className="md:col-span-2 text-[15px]">The manager signs in at this same address with an email and a password. You can add them later from the shop's Team page.</p>
           <div>
             <label htmlFor="w-email" className={look.label}>Manager's email</label>
-            <input id="w-email" type="email" autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value)} className={`${look.field} w-full`} />
+            <Input id="w-email" type="email" autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value)} className="w-full" />
           </div>
           <div>
             <label htmlFor="w-pass" className={look.label}>Password</label>
-            <input id="w-pass" type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} className={`${look.field} w-full`} />
+            <Input id="w-pass" type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} className="w-full" />
             <p className={look.hint}>At least 10 characters. Tell them in person; there is no email service yet.</p>
           </div>
           <div className="md:col-span-2">
             <Notice note={note} />
           </div>
           <div className="flex gap-3 md:col-span-2">
-            <button type="submit" disabled={busy || (!!email.trim() && password.length < 10)} className={look.primary}>
+            <Button type="submit" disabled={busy || (!!email.trim() && password.length < 10)} >
               {busy ? "Creating..." : `Create ${name.trim() || "the shop"}`}
-            </button>
-            <button type="button" onClick={() => setStep(1)} className={look.secondary}>Back</button>
+            </Button>
+            <Button type="button" onClick={() => setStep(1)} variant="outline">Back</Button>
           </div>
         </form>
       )}
@@ -276,7 +280,7 @@ function NewShopWizard({ kinds, onDone, onOpen }: { kinds: Kind[]; onDone: () =>
           </ol>
           <p className={look.hint}>The shop's Overview page keeps this list and ticks each step as it happens.</p>
           <div>
-            <button type="button" onClick={() => onOpen(shopId)} className={look.primary}>Open {name}</button>
+            <Button type="button" onClick={() => onOpen(shopId)} >Open {name}</Button>
           </div>
         </div>
       )}

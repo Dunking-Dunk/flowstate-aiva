@@ -104,9 +104,9 @@ export default async function CounterPage({ params }: { params: Promise<{ shop: 
     <>
       {ctx.actor.role === "platform_admin" && ctx.shop !== shop.id && <OpenShop shop={shop.id} />}
       <p className="mb-3 text-[15px]">
-        {ctx.actor.role === "platform_admin" && <><Link href="/admin/shops" className="font-semibold underline">Shops</Link><span className="text-[#5B6270]"> › </span></>}
+        {ctx.actor.role === "platform_admin" && <><Link href="/admin/shops" className="font-semibold underline">Shops</Link><span className="text-muted-foreground"> › </span></>}
         <Link href={`/admin/shops/${encodeURIComponent(shop.id)}`} className="font-semibold underline">{shop.name}</Link>
-        <span className="text-[#5B6270]"> › {kiosk.name}</span>
+        <span className="text-muted-foreground"> › {kiosk.name}</span>
       </p>
       <PageHeader scope="shop" scopeDetail="This counter only" title={kiosk.name} subtitle={`${manifest.name}. Save a draft, preview it, then publish it for this counter's next customer.`} />
       <CounterForm

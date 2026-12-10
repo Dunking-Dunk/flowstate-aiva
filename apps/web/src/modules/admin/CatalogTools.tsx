@@ -1,5 +1,10 @@
 "use client";
 
+import { buttonVariants } from "@/components/ui/button";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { api, look } from "./client";
@@ -15,7 +20,7 @@ interface Plan { added: Item[]; changed: { before: Item; after: Item }[]; remove
 interface Template { have: number; latest: number; changes: boolean; add: Item[]; update: { before: Item; after: Item }[]; kept: { id: string; reason: string }[] }
 interface Hist { id: number; itemId: string; change: string; oldPrice: number | null; newPrice: number | null; by: string; at: string }
 
-const box = "rounded-[18px] border-[1.5px] border-[#D5D8DE] bg-white p-5";
+const box = "rounded-[18px] border border-border bg-card p-5";
 
 export default function CatalogTools({ pack, hasTemplate }: { pack: string; hasTemplate: boolean }) {
   const [open, setOpen] = useState<"sheet" | "photo" | "history" | null>(null);
@@ -23,11 +28,11 @@ export default function CatalogTools({ pack, hasTemplate }: { pack: string; hasT
     <div className="flex flex-col gap-3">
       {hasTemplate && <TemplateOffer />}
       <div className="flex flex-wrap gap-2">
-        <a href={`/api/admin/catalog/export?pack=${encodeURIComponent(pack)}`} className={`${look.secondary} inline-flex items-center`}>Download as a spreadsheet</a>
+        <a href={`/api/admin/catalog/export?pack=${encodeURIComponent(pack)}`} className={buttonVariants({ variant: "outline" })}>Download as a spreadsheet</a>
         {(["sheet", "photo", "history"] as const).map((k) => (
-          <button key={k} type="button" aria-expanded={open === k} onClick={() => setOpen(open === k ? null : k)} className={open === k ? look.primary : look.secondary}>
+          <Button key={k} type="button" aria-expanded={open === k} onClick={() => setOpen(open === k ? null : k)} variant={open === k ? "default" : "outline"}>
             {{ sheet: "Bring a spreadsheet back", photo: "Read a menu photo", history: "History of changes" }[k]}
-          </button>
+          </Button>
         ))}
       </div>
       {open === "sheet" && <Sheet pack={pack} />}
@@ -41,7 +46,7 @@ function PlanView({ plan }: { plan: Plan }) {
   return (
     <div className="flex flex-col gap-2 text-[15px]">
       {plan.problems.length > 0 && (
-        <ul role="alert" className="list-disc rounded-lg bg-[#FBEAEA] p-3 pl-7 text-sm font-medium">
+        <ul role="alert" className="list-disc rounded-lg bg-destructive/10 p-3 pl-7 text-sm font-medium">
           {plan.problems.map((p) => <li key={p}>{p}</li>)}
         </ul>
       )}
@@ -81,16 +86,16 @@ function TemplateOffer() {
   return (
     <section className={`${box} border-blue-600`} aria-label="A newer menu is available">
       <p className="text-[15px] font-semibold">A newer version of the standard menu is available.</p>
-      <p className="text-sm text-[#5B6270]">{plan.add.length} new, {plan.update.length} updated{plan.kept.length ? `, ${plan.kept.length} left alone because you changed them` : ""}.</p>
+      <p className="text-sm text-muted-foreground">{plan.add.length} new, {plan.update.length} updated{plan.kept.length ? `, ${plan.kept.length} left alone because you changed them` : ""}.</p>
       <div className="mt-2 flex gap-3">
-        <button type="button" onClick={() => setShow(!show)} className={look.link}>{show ? "Hide the list" : "See what changes"}</button>
-        <button type="button" disabled={busy} onClick={() => void accept()} className={look.primary}>{busy ? "Updating..." : "Update my menu"}</button>
+        <Button type="button" onClick={() => setShow(!show)} variant="link" className="h-auto p-0">{show ? "Hide the list" : "See what changes"}</Button>
+        <Button type="button" disabled={busy} onClick={() => void accept()} >{busy ? "Updating..." : "Update my menu"}</Button>
       </div>
       {show && (
         <ul className="mt-3 list-disc pl-5 text-[15px]">
           {plan.add.map((i) => <li key={i.id}>New: {i.label} {inr(i.price)}</li>)}
           {plan.update.map((u) => <li key={u.before.id}>{u.after.label}: {u.before.price !== u.after.price ? `${inr(u.before.price)} to ${inr(u.after.price)}` : "details change"}</li>)}
-          {plan.kept.map((k) => <li key={k.id} className="text-[#5B6270]">{k.id}: left as you have it ({k.reason === "deleted_by_shop" ? "you removed it" : "you changed it"})</li>)}
+          {plan.kept.map((k) => <li key={k.id} className="text-muted-foreground">{k.id}: left as you have it ({k.reason === "deleted_by_shop" ? "you removed it" : "you changed it"})</li>)}
         </ul>
       )}
       <div className="mt-2"><Notice note={note} /></div>
@@ -139,25 +144,25 @@ function Sheet({ pack }: { pack: string }) {
     <section className={box} aria-label="Bring a spreadsheet back">
       <p className="text-[15px]">Download the menu, change it in Excel or Google Sheets (keep the id column; a row with no id is a new item), save it as CSV, and choose it here. You see what would change before anything is saved.</p>
       <div className="mt-3 flex flex-wrap items-center gap-3">
-        <label className={`${look.secondary} inline-flex cursor-pointer items-center`}>
+        <label className={buttonVariants({ variant: "outline", className: "cursor-pointer" })}>
           Choose a file
           <input type="file" accept=".csv,text/csv" className="sr-only" onChange={(e) => void pick(e.target.files?.[0])} />
         </label>
-        {fileName && <span className="text-[15px] text-[#5B6270]">{fileName}</span>}
+        {fileName && <span className="text-[15px] text-muted-foreground">{fileName}</span>}
         <label className="flex items-center gap-2 text-[15px] font-medium">
-          <select aria-label="How to bring it in" value={mode} onChange={(e) => { const m = e.target.value as "merge" | "replace"; setMode(m); if (csv) void preview(csv, m); }} className={`${look.field} w-72`}>
+          <NativeSelect aria-label="How to bring it in" value={mode} onChange={(e) => { const m = e.target.value as "merge" | "replace"; setMode(m); if (csv) void preview(csv, m); }} className="w-72">
             <option value="merge">Add and update. Keep what is not in the file.</option>
             <option value="replace">Make the menu exactly the file.</option>
-          </select>
+          </NativeSelect>
         </label>
       </div>
       <div className="mt-3 flex flex-col gap-3">
         <Notice note={note} />
         {plan && <PlanView plan={plan} />}
         {plan && !nothing && plan.problems.length === 0 && (
-          <div><button type="button" disabled={busy} onClick={() => void confirm()} className={look.primary}>{busy ? "Saving..." : "Save these changes"}</button></div>
+          <div><Button type="button" disabled={busy} onClick={() => void confirm()} >{busy ? "Saving..." : "Save these changes"}</Button></div>
         )}
-        {nothing && plan.problems.length === 0 && <p className="text-[15px] text-[#5B6270]">The file matches your menu. Nothing to change.</p>}
+        {nothing && plan.problems.length === 0 && <p className="text-[15px] text-muted-foreground">The file matches your menu. Nothing to change.</p>}
       </div>
     </section>
   );
@@ -227,7 +232,7 @@ function Photo({ pack }: { pack: string }) {
       <p className="text-[15px]">Take a clear photo of the menu board or printed menu. It is read into a draft below: nothing reaches customers until you have corrected it and saved it.</p>
       <p className={look.hint}>The photo is sent to a language-model service to be read, and is not kept.</p>
       <div className="mt-3">
-        <label className={`${look.secondary} inline-flex cursor-pointer items-center`}>
+        <label className={buttonVariants({ variant: "outline", className: "cursor-pointer" })}>
           {busy && !rows ? "Reading..." : "Choose a photo"}
           <input type="file" accept="image/png,image/jpeg,image/webp" capture="environment" className="sr-only" onChange={(e) => void read(e.target.files?.[0])} />
         </label>
@@ -238,25 +243,25 @@ function Photo({ pack }: { pack: string }) {
           <>
             <p className="text-[15px] font-semibold">Check every name and price against the menu. Fix or remove what is wrong.</p>
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[520px] border-collapse text-left text-[15px]">
-                <thead><tr className="text-[#5B6270]">{["Name", "Price", "Category", ""].map((h) => <th key={h} scope="col" className="border-b border-[#E4E6EB] px-2 py-2 font-semibold">{h}</th>)}</tr></thead>
-                <tbody>
+              <Table className="w-full min-w-[520px] text-[15px]">
+                <TableHeader><TableRow className="text-muted-foreground">{["Name", "Price", "Category", ""].map((h) => <TableHead key={h} scope="col" className="border-b border-border px-2 py-2 font-semibold">{h}</TableHead>)}</TableRow></TableHeader>
+                <TableBody>
                   {rows.map((r, i) => (
-                    <tr key={r.id}>
-                      <td className="border-b border-[#E4E6EB] px-2 py-1.5"><input aria-label={`Name of ${r.label}`} value={r.label} onChange={(e) => edit(i, { label: e.target.value })} className={`${look.field} w-full`} /></td>
-                      <td className="border-b border-[#E4E6EB] px-2 py-1.5"><input aria-label={`Price of ${r.label}`} inputMode="numeric" value={r.price} onChange={(e) => edit(i, { price: Math.max(0, Math.round(Number(e.target.value.replace(/\D/g, "")))) })} className={`${look.field} w-28`} /></td>
-                      <td className="border-b border-[#E4E6EB] px-2 py-1.5"><input aria-label={`Category of ${r.label}`} value={String(r.attrs.category ?? "")} onChange={(e) => edit(i, { attrs: { ...r.attrs, category: e.target.value.toLowerCase() } })} className={`${look.field} w-36`} /></td>
-                      <td className="border-b border-[#E4E6EB] px-2 py-1.5 text-right"><button type="button" onClick={() => { setRows(rows.filter((_, j) => j !== i)); setPlan(null); }} className="font-semibold text-[#5B6270] underline">Remove</button></td>
-                    </tr>
+                    <TableRow key={r.id}>
+                      <TableCell className="border-b border-border px-2 py-1.5"><Input aria-label={`Name of ${r.label}`} value={r.label} onChange={(e) => edit(i, { label: e.target.value })} className="w-full" /></TableCell>
+                      <TableCell className="border-b border-border px-2 py-1.5"><Input aria-label={`Price of ${r.label}`} inputMode="numeric" value={r.price} onChange={(e) => edit(i, { price: Math.max(0, Math.round(Number(e.target.value.replace(/\D/g, "")))) })} className="w-28" /></TableCell>
+                      <TableCell className="border-b border-border px-2 py-1.5"><Input aria-label={`Category of ${r.label}`} value={String(r.attrs.category ?? "")} onChange={(e) => edit(i, { attrs: { ...r.attrs, category: e.target.value.toLowerCase() } })} className="w-36" /></TableCell>
+                      <TableCell className="border-b border-border px-2 py-1.5 text-right"><Button type="button" onClick={() => { setRows(rows.filter((_, j) => j !== i)); setPlan(null); }} variant="link" className="h-auto p-0 text-muted-foreground">Remove</Button></TableCell>
+                    </TableRow>
                   ))}
-                </tbody>
-              </table>
+                </TableBody>
+              </Table>
             </div>
-            {skipped.length > 0 && <p className="text-sm text-[#5B6270]">Not used: {skipped.join(" ")}</p>}
+            {skipped.length > 0 && <p className="text-sm text-muted-foreground">Not used: {skipped.join(" ")}</p>}
             {plan ? <PlanView plan={plan} /> : null}
             <div className="flex gap-3">
-              <button type="button" disabled={busy || rows.length === 0} onClick={() => void check(rows)} className={look.secondary}>See what it would change</button>
-              {plan && plan.problems.length === 0 && <button type="button" disabled={busy} onClick={() => void save()} className={look.primary}>{busy ? "Saving..." : "Add to my menu"}</button>}
+              <Button type="button" disabled={busy || rows.length === 0} onClick={() => void check(rows)} variant="outline">See what it would change</Button>
+              {plan && plan.problems.length === 0 && <Button type="button" disabled={busy} onClick={() => void save()} >{busy ? "Saving..." : "Add to my menu"}</Button>}
             </div>
           </>
         )}
@@ -285,16 +290,16 @@ function History({ pack }: { pack: string }) {
   return (
     <section className={box} aria-label="History of changes">
       <Notice note={note} />
-      {!rows && !note && <p className="text-[15px] text-[#5B6270]">Loading...</p>}
-      {rows && rows.length === 0 && <p className="text-[15px] text-[#5B6270]">No changes yet.</p>}
+      {!rows && !note && <p className="text-[15px] text-muted-foreground">Loading...</p>}
+      {rows && rows.length === 0 && <p className="text-[15px] text-muted-foreground">No changes yet.</p>}
       {rows && rows.length > 0 && (
         <ul className="mt-2 flex max-h-96 flex-col overflow-y-auto">
           {rows.map((h) => (
-            <li key={h.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-[#E4E6EB] py-2 text-[15px]">
+            <li key={h.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border py-2 text-[15px]">
               <span className="min-w-[130px] font-semibold">{h.itemId}</span>
               <span>{words(h)}</span>
-              <span className="text-sm text-[#5B6270]">{when(new Date(h.at).getTime())} by {h.by}</span>
-              <button type="button" disabled={busy} onClick={() => void undo(h.id)} className={`${look.link} ml-auto`}>Undo</button>
+              <span className="text-sm text-muted-foreground">{when(new Date(h.at).getTime())} by {h.by}</span>
+              <Button type="button" disabled={busy} onClick={() => void undo(h.id)} variant="link" className="h-auto p-0 ml-auto">Undo</Button>
             </li>
           ))}
         </ul>

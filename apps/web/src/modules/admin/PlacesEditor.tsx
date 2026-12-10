@@ -1,5 +1,9 @@
 "use client";
 
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
@@ -23,9 +27,8 @@ interface Group {
 }
 type Draft = { slot: string; isNew: boolean; id: string; label: string; hi: string; ta: string; aliases: string };
 
-const field = "h-11 rounded-xl border-[1.5px] border-[#D5D8DE] bg-white px-3 text-[15px]";
 const label = "mb-1 block text-sm font-semibold";
-const hint = "mt-1 text-sm text-[#5B6270]";
+const hint = "mt-1 text-sm text-muted-foreground";
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
 
 const NOUN: Record<string, [string, string]> = {
@@ -77,46 +80,46 @@ export default function PlacesEditor({ pack, groups, edited }: { pack: string; g
   return (
     <div className="flex flex-col gap-5">
       {edited && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] bg-[#F4F5F7] p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] bg-muted p-4">
           <p className="font-medium">You have changed these lists. The shipped demo lists are kept aside.</p>
-          <button type="button" disabled={busy} onClick={() => void call("POST", { pack, reset: true }, "Back to the shipped demo lists.")} className="h-11 rounded-xl border-[1.5px] border-[#111111] px-4 text-[15px] font-semibold disabled:opacity-40">
+          <Button type="button" disabled={busy} onClick={() => void call("POST", { pack, reset: true }, "Back to the shipped demo lists.")} variant="outline">
             Back to the demo lists
-          </button>
+          </Button>
         </div>
       )}
 
       {msg && (
-        <p role={msg.ok ? "status" : "alert"} className={`whitespace-pre-wrap rounded-lg p-3 text-sm font-medium ${msg.ok ? "bg-[#EAF5EC]" : "bg-[#FBEAEA]"}`}>
+        <p role={msg.ok ? "status" : "alert"} className={`whitespace-pre-wrap rounded-lg p-3 text-sm font-medium ${msg.ok ? "bg-success text-success-foreground" : "bg-destructive/10"}`}>
           {msg.text}
         </p>
       )}
 
       {draft && (
-        <form onSubmit={save} className="rounded-[18px] border-2 border-blue-600 bg-white p-5">
+        <form onSubmit={save} className="rounded-[18px] border-2 border-blue-600 bg-card p-5">
           <h3 className="text-lg font-bold">{draft.isNew ? "Add one" : `Change ${draft.label}`}</h3>
           <div className="mt-4 grid gap-4 md:grid-cols-3">
             <div>
               <label htmlFor="p-label" className={label}>Name (English)</label>
-              <input id="p-label" required value={draft.label} onChange={(e) => setDraft({ ...draft, label: e.target.value })} className={`${field} w-full`} />
+              <Input id="p-label" required value={draft.label} onChange={(e) => setDraft({ ...draft, label: e.target.value })} className="w-full" />
               {draft.isNew && draft.label && <p className={hint}>Short code: {slug(draft.label) || "(type a name)"}. It cannot be changed later.</p>}
             </div>
             <div>
               <label htmlFor="p-hi" className={label}>In Hindi (optional)</label>
-              <input id="p-hi" value={draft.hi} onChange={(e) => setDraft({ ...draft, hi: e.target.value })} className={`${field} w-full`} />
+              <Input id="p-hi" value={draft.hi} onChange={(e) => setDraft({ ...draft, hi: e.target.value })} className="w-full" />
             </div>
             <div>
               <label htmlFor="p-ta" className={label}>In Tamil (optional)</label>
-              <input id="p-ta" value={draft.ta} onChange={(e) => setDraft({ ...draft, ta: e.target.value })} className={`${field} w-full`} />
+              <Input id="p-ta" value={draft.ta} onChange={(e) => setDraft({ ...draft, ta: e.target.value })} className="w-full" />
             </div>
           </div>
           <div className="mt-4">
             <label htmlFor="p-al" className={label}>Other ways people say it (spellings and nicknames, separated by commas)</label>
-            <textarea id="p-al" rows={2} value={draft.aliases} onChange={(e) => setDraft({ ...draft, aliases: e.target.value })} className="w-full rounded-xl border-[1.5px] border-[#D5D8DE] bg-white p-3 text-[15px]" />
+            <Textarea id="p-al" rows={2} value={draft.aliases} onChange={(e) => setDraft({ ...draft, aliases: e.target.value })} className="w-full" />
             <p className={hint}>Add how it sounds when someone says it, in any language, e.g. “sentral”, “सेंट्रल”, “சென்ட்ரல்”. Spellings that are also everyday words can be mistaken, so keep them specific.</p>
           </div>
           <div className="mt-5 flex gap-3">
-            <button type="submit" disabled={busy} className="h-12 rounded-xl bg-[#111111] px-6 text-base font-semibold text-white disabled:opacity-40">{busy ? "Saving..." : "Save"}</button>
-            <button type="button" onClick={() => setDraft(null)} className="h-12 rounded-xl border-[1.5px] border-[#D5D8DE] px-6 text-base font-semibold">Cancel</button>
+            <Button type="submit" disabled={busy} size="lg">{busy ? "Saving..." : "Save"}</Button>
+            <Button type="button" onClick={() => setDraft(null)} variant="outline" size="lg">Cancel</Button>
           </div>
         </form>
       )}
@@ -124,54 +127,54 @@ export default function PlacesEditor({ pack, groups, edited }: { pack: string; g
       {groups.map((g) => {
         const [noun, heading] = NOUN[g.slot] ?? [g.slot.replace(/_/g, " "), g.title];
         return (
-          <section key={g.slot} className="rounded-[18px] border-[1.5px] border-[#D5D8DE] bg-white p-[22px]">
+          <section key={g.slot} className="rounded-[18px] border border-border bg-card p-[22px]">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="text-lg font-bold">{heading}</h2>
-                <p className="text-sm text-[#5B6270]">{g.values.length} in the list</p>
+                <p className="text-sm text-muted-foreground">{g.values.length} in the list</p>
               </div>
-              <button type="button" disabled={busy} onClick={() => open(g.slot)} className="h-11 rounded-xl bg-[#111111] px-5 text-[15px] font-semibold text-white disabled:opacity-40">
+              <Button type="button" disabled={busy} onClick={() => open(g.slot)} >
                 Add a {noun}
-              </button>
+              </Button>
             </div>
             <div className="mt-3 overflow-x-auto">
-              <table className="w-full min-w-[600px] border-collapse text-left text-[15px]">
-                <thead>
-                  <tr className="text-[#5B6270]">
+              <Table className="w-full min-w-[600px] text-[15px]">
+                <TableHeader>
+                  <TableRow className="text-muted-foreground">
                     {["Name", "Hindi", "Tamil", "Also understood as", ""].map((h) => (
-                      <th key={h} scope="col" className="border-b border-[#E4E6EB] py-3 pr-4 font-semibold">{h}</th>
+                      <TableHead key={h} scope="col" className="border-b border-border py-3 pr-4 font-semibold">{h}</TableHead>
                     ))}
-                  </tr>
-                </thead>
-                <tbody>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
                   {g.values.map((p) => (
-                    <tr key={p.id}>
-                      <td className="border-b border-[#E4E6EB] py-3 pr-4 align-top">
+                    <TableRow key={p.id}>
+                      <TableCell className="border-b border-border py-3 pr-4 align-top">
                         <span className="font-semibold">{p.label}</span>
-                        {p.closed && <span className="ml-2 rounded-md border border-[#111111] px-1.5 text-xs font-semibold uppercase">Not open yet</span>}
-                        <span className="block font-mono text-xs text-[#5B6270]">{p.id}</span>
-                      </td>
-                      <td className="border-b border-[#E4E6EB] py-3 pr-4 align-top">{p.names?.hi ?? "-"}</td>
-                      <td className="border-b border-[#E4E6EB] py-3 pr-4 align-top">{p.names?.ta ?? "-"}</td>
-                      <td className="border-b border-[#E4E6EB] py-3 pr-4 align-top text-sm text-[#5B6270]">{p.aliases.length ? p.aliases.join(", ") : "-"}</td>
-                      <td className="whitespace-nowrap border-b border-[#E4E6EB] py-3 text-right align-top">
+                        {p.closed && <span className="ml-2 rounded-md border border-foreground px-1.5 text-xs font-semibold uppercase">Not open yet</span>}
+                        <span className="block font-mono text-xs text-muted-foreground">{p.id}</span>
+                      </TableCell>
+                      <TableCell className="border-b border-border py-3 pr-4 align-top">{p.names?.hi ?? "-"}</TableCell>
+                      <TableCell className="border-b border-border py-3 pr-4 align-top">{p.names?.ta ?? "-"}</TableCell>
+                      <TableCell className="border-b border-border py-3 pr-4 align-top text-sm text-muted-foreground">{p.aliases.length ? p.aliases.join(", ") : "-"}</TableCell>
+                      <TableCell className="whitespace-nowrap border-b border-border py-3 text-right align-top">
                         {asking === `${g.slot}/${p.id}` ? (
                           <span className="inline-flex items-center gap-2">
                             Remove it?
-                            <button type="button" disabled={busy} onClick={() => void call("DELETE", { pack, slot: g.slot, id: p.id }, "Removed.")} className="rounded-lg bg-[#111111] px-3 py-1.5 font-semibold text-white">Yes</button>
-                            <button type="button" onClick={() => setAsking(null)} className="font-semibold underline">No</button>
+                            <Button type="button" disabled={busy} onClick={() => void call("DELETE", { pack, slot: g.slot, id: p.id }, "Removed.")} size="sm">Yes</Button>
+                            <Button type="button" onClick={() => setAsking(null)} variant="link" className="h-auto p-0">No</Button>
                           </span>
                         ) : (
                           <>
-                            <button type="button" onClick={() => open(g.slot, p)} className="mr-3 font-semibold underline">Change</button>
-                            <button type="button" onClick={() => setAsking(`${g.slot}/${p.id}`)} className="font-semibold text-[#5B6270] underline">Remove</button>
+                            <Button type="button" onClick={() => open(g.slot, p)} variant="link" className="h-auto p-0 mr-3">Change</Button>
+                            <Button type="button" onClick={() => setAsking(`${g.slot}/${p.id}`)} variant="link" className="h-auto p-0 text-muted-foreground">Remove</Button>
                           </>
                         )}
-                      </td>
-                    </tr>
+                      </TableCell>
+                    </TableRow>
                   ))}
-                </tbody>
-              </table>
+                </TableBody>
+              </Table>
             </div>
           </section>
         );

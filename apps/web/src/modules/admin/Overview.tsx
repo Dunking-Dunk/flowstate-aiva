@@ -1,3 +1,4 @@
+import { TableCell, TableRow } from "@/components/ui/table";
 import Link from "next/link";
 import type { Conversation } from "@/modules/analytics/conversations";
 import type { Stats } from "./stats";
@@ -26,8 +27,8 @@ function Funnel({ stats }: { stats: Stats }) {
           );
         })}
       </ol>
-      <div className="mt-4 rounded-[14px] bg-[#EBF1FE] px-[18px] py-3.5">
-        <p className="text-[13px] font-semibold uppercase tracking-wider text-blue-700">Biggest drop</p>
+      <div className="mt-4 rounded-[14px] bg-info text-info-foreground px-[18px] py-3.5">
+        <p className="text-[13px] font-semibold uppercase tracking-wider text-blue-700 dark:text-blue-400">Biggest drop</p>
         <p className="mt-1 text-lg font-medium">
           {drop ? `${drop.from} to ${drop.to}, ${drop.lost} ${drop.lost === 1 ? "shopper" : "shoppers"}.` : "No drop-off recorded."}
         </p>
@@ -104,10 +105,10 @@ export default function Overview({
                   {stats.asked.map((group) => (
                     <Table key={group.title} head={[group.title, "Asked"]}>
                       {group.rows.map((r) => (
-                        <tr key={r.label}>
-                          <td className={cell}>{r.label}</td>
-                          <td className={`${cell} tabular-nums`}>{r.count}</td>
-                        </tr>
+                        <TableRow key={r.label}>
+                          <TableCell className={cell}>{r.label}</TableCell>
+                          <TableCell className={`${cell} tabular-nums`}>{r.count}</TableCell>
+                        </TableRow>
                       ))}
                     </Table>
                   ))}
@@ -120,11 +121,11 @@ export default function Overview({
               {stats.struggled.length ? (
                 <Table head={["Detail", "Needed buttons", "Corrected"]}>
                   {stats.struggled.map((s) => (
-                    <tr key={s.detail}>
-                      <td className={cell}>{s.detail}</td>
-                      <td className={`${cell} tabular-nums`}>{s.tapOptions}</td>
-                      <td className={`${cell} tabular-nums`}>{s.corrected}</td>
-                    </tr>
+                    <TableRow key={s.detail}>
+                      <TableCell className={cell}>{s.detail}</TableCell>
+                      <TableCell className={`${cell} tabular-nums`}>{s.tapOptions}</TableCell>
+                      <TableCell className={`${cell} tabular-nums`}>{s.corrected}</TableCell>
+                    </TableRow>
                   ))}
                 </Table>
               ) : (
@@ -142,19 +143,19 @@ export default function Overview({
           <>
             <Table head={["When (IST)", "Language", "Started with", "Turns", "Outcome"]}>
               {recent.map((c) => (
-                <tr key={c.id}>
-                  <td className={`${cell} whitespace-nowrap tabular-nums`}>{when(c.lastAt)}</td>
-                  <td className={cell}>{LANGUAGE[c.lang] ?? c.lang}</td>
-                  <td className={cell}>
+                <TableRow key={c.id}>
+                  <TableCell className={`${cell} whitespace-nowrap tabular-nums`}>{when(c.lastAt)}</TableCell>
+                  <TableCell className={cell}>{LANGUAGE[c.lang] ?? c.lang}</TableCell>
+                  <TableCell className={cell}>
                     <Link href={`/admin/conversations/${encodeURIComponent(c.id)}`} className="font-semibold underline">
                       {c.firstSaid || "(no words)"}
                     </Link>
-                  </td>
-                  <td className={`${cell} tabular-nums`}>{c.turns.length}</td>
-                  <td className={cell}>
+                  </TableCell>
+                  <TableCell className={`${cell} tabular-nums`}>{c.turns.length}</TableCell>
+                  <TableCell className={cell}>
                     <Badge tone={OUTCOME_TONE[c.outcome] ?? "soft"}>{c.outcome}</Badge>
-                  </td>
-                </tr>
+                  </TableCell>
+                </TableRow>
               ))}
             </Table>
             <p className="mt-3">

@@ -1,5 +1,8 @@
 "use client";
 
+import ModeToggle from "@/modules/admin/ModeToggle";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { useState } from "react";
 
 /** Asks who is signing in: a person (email and password) or, for the platform's own bootstrap, the admin PIN. The secret goes to /api/admin/login once; after that a signed cookie is used. */
@@ -35,40 +38,40 @@ export default function LoginForm({ pin: pinOn, accounts }: { pin: boolean; acco
     }
   }
 
-  const field = "mb-4 h-12 w-full rounded-xl border-[1.5px] border-[#D5D8DE] px-4 text-lg";
   return (
-    <div className="flex min-h-screen items-center justify-center bg-white px-6 text-[#111111]">
-      <form onSubmit={submit} className="w-full max-w-[380px] rounded-[18px] border-[1.5px] border-[#D5D8DE] p-8">
+    <div className="relative flex min-h-screen items-center justify-center bg-background px-6 text-foreground">
+      <ModeToggle className="absolute right-4 top-4" />
+      <form onSubmit={submit} className="w-full max-w-[380px] rounded-xl border bg-card p-8 shadow-sm">
         <div className="mb-1 text-[22px] font-bold tracking-wide">AIVA</div>
-        <h1 className="mb-6 text-base text-[#5B6270]">Sign in</h1>
+        <h1 className="mb-6 text-base text-muted-foreground">Sign in</h1>
         {mode === "person" && (
           <>
             <label htmlFor="email" className="mb-2 block text-sm font-semibold">
               Email
             </label>
-            <input id="email" type="email" autoComplete="username" autoFocus value={email} onChange={(e) => setEmail(e.target.value)} className={field} />
+            <Input id="email" type="email" autoComplete="username" autoFocus value={email} onChange={(e) => setEmail(e.target.value)} className="mb-4 h-12 w-full text-lg" />
           </>
         )}
         <label htmlFor="secret" className="mb-2 block text-sm font-semibold">
           {mode === "person" ? "Password" : "Admin PIN"}
         </label>
-        <input id="secret" type="password" autoComplete="current-password" autoFocus={mode === "pin"} value={secret} onChange={(e) => setSecret(e.target.value)} className={field} />
+        <Input id="secret" type="password" autoComplete="current-password" autoFocus={mode === "pin"} value={secret} onChange={(e) => setSecret(e.target.value)} className="mb-4 h-12 w-full text-lg" />
         {error && (
-          <p role="alert" className="mb-4 rounded-lg bg-[#F4F5F7] p-3 text-sm font-medium">
+          <p role="alert" className="mb-4 rounded-lg bg-muted p-3 text-sm font-medium">
             {error}
           </p>
         )}
-        <button
+        <Button
           type="submit"
           disabled={busy || secret.length === 0 || (mode === "person" && email.length === 0)}
-          className="h-12 w-full rounded-xl bg-[#111111] text-base font-semibold text-white disabled:opacity-40"
+          size="lg" className="w-full"
         >
           {busy ? "Checking..." : "Sign in"}
-        </button>
+        </Button>
         {accounts && pinOn && (
-          <button type="button" onClick={() => setMode(mode === "pin" ? "person" : "pin")} className="mt-4 w-full text-center text-sm font-semibold text-[#5B6270] underline">
+          <Button type="button" onClick={() => setMode(mode === "pin" ? "person" : "pin")} variant="link" className="h-auto p-0 mt-4 w-full text-center text-muted-foreground">
             {mode === "pin" ? "Sign in with email instead" : "Use the platform admin PIN instead"}
-          </button>
+          </Button>
         )}
       </form>
     </div>

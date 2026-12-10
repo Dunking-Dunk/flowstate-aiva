@@ -1,3 +1,4 @@
+import { TableCell, TableRow } from "@/components/ui/table";
 import fs from "node:fs";
 import path from "node:path";
 import type { CapabilityName, CapabilityStatus, KeyState } from "@/core/modes";
@@ -94,14 +95,14 @@ export default async function SettingsPage() {
       <PageHeader scope="platform" title="Settings" subtitle="How the kiosk listens, how long it waits, which languages it offers, and what is switched on. A change reaches the next customer; nobody mid-conversation is interrupted." />
 
       {llmLimitedAt() !== undefined && (
-        <p role="alert" className="mb-5 rounded-[14px] border border-[#111111] bg-[#F4F5F7] p-4 font-medium">
+        <p role="alert" className="mb-5 rounded-[14px] border border-foreground bg-muted p-4 font-medium">
           Gemini refused a request at {when(llmLimitedAt()!)} because the key is out of requests (the free tier allows a few hundred a day) or going too fast. While that lasts,
           the assistant answers with its rules only: lists, comparisons and routes will not be chosen by the model. Use a key or model with more room, or wait for the quota to reset.
         </p>
       )}
 
       {problem && (
-        <p role="alert" className="mb-5 rounded-[14px] border border-[#111111] bg-[#F4F5F7] p-4 font-medium">
+        <p role="alert" className="mb-5 rounded-[14px] border border-foreground bg-muted p-4 font-medium">
           {problem}
         </p>
       )}
@@ -110,15 +111,15 @@ export default async function SettingsPage() {
         <Card title="Keys" note="Set in .env, then restart with docker compose --profile voice up --build. Only the names are shown, never the values." className="mb-5">
           <Table head={["Service", "Key", "What it means"]}>
             {modes.setup.keys.map((k) => (
-              <tr key={k.id}>
-                <td className={cell}>
+              <TableRow key={k.id}>
+                <TableCell className={cell}>
                   <span className="font-semibold">{k.name}</span>
-                </td>
-                <td className={cell}>
+                </TableCell>
+                <TableCell className={cell}>
                   <Badge tone={KEY_STATE[k.state].tone}>{KEY_STATE[k.state].text}</Badge>
-                </td>
-                <td className={cell}>{k.note}</td>
-              </tr>
+                </TableCell>
+                <TableCell className={cell}>{k.note}</TableCell>
+              </TableRow>
             ))}
           </Table>
         </Card>
@@ -132,16 +133,16 @@ export default async function SettingsPage() {
               // The 3D assistant (or the photoreal face) is the face and needs nothing; the status field itself follows the keyed vendor avatar.
               const s = STATUS[name === "avatar" && (modes.avatarVideo || modes.avatarCharacter) ? "ok" : c.status];
               return (
-                <tr key={name}>
-                  <td className={cell}>
+                <TableRow key={name}>
+                  <TableCell className={cell}>
                     <span className="font-semibold">{title}</span>
                     <span className={`block text-sm ${quiet}`}>{what}</span>
-                  </td>
-                  <td className={cell}>
+                  </TableCell>
+                  <TableCell className={cell}>
                     <Badge tone={s.tone}>{s.text}</Badge>
-                  </td>
-                  <td className={cell}>{c.using}</td>
-                </tr>
+                  </TableCell>
+                  <TableCell className={cell}>{c.using}</TableCell>
+                </TableRow>
               );
             })}
           </Table>

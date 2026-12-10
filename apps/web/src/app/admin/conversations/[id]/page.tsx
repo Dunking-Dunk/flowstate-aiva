@@ -71,7 +71,7 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
               return (
                 <li key={i} className="flex flex-col gap-2">
                   <div className="flex flex-col items-end gap-1">
-                    <div className={`max-w-[85%] rounded-2xl rounded-br-md px-4 py-2.5 text-[16px] ${t.kind === "system" ? "bg-[#F4F5F7] italic text-[#5B6270]" : t.kind === "tap" ? "border-[1.5px] border-[#D5D8DE]" : "bg-blue-600 text-white"}`}>
+                    <div className={`max-w-[85%] rounded-2xl rounded-br-md px-4 py-2.5 text-[16px] ${t.kind === "system" ? "bg-muted italic text-muted-foreground" : t.kind === "tap" ? "border border-border" : "bg-blue-600 text-white"}`}>
                       {said(t)}
                     </div>
                     <span className={`text-xs ${quiet}`}>
@@ -80,7 +80,7 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
                     </span>
                   </div>
                   <div className="flex flex-col items-start gap-1">
-                    <div className="max-w-[85%] rounded-2xl rounded-bl-md bg-[#F4F5F7] px-4 py-2.5 text-[16px]">{t.reply}</div>
+                    <div className="max-w-[85%] rounded-2xl rounded-bl-md bg-muted px-4 py-2.5 text-[16px]">{t.reply}</div>
                     <span className={`text-xs ${quiet}`}>
                       Kiosk · screen: {STATE_NAME[t.state] ?? t.state}
                       {t.banner === "staff_requested" && " · staff requested"}
@@ -88,13 +88,13 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
                     {(t.cards.length > 0 || t.options.length > 0 || notes.length > 0) && (
                       <div className="flex max-w-[85%] flex-wrap gap-1.5">
                         {t.cards.map((c) => (
-                          <span key={c} className="rounded-md border border-[#D5D8DE] px-2 py-0.5 text-xs">{c}</span>
+                          <span key={c} className="rounded-md border border-border px-2 py-0.5 text-xs">{c}</span>
                         ))}
                         {t.options.map((o) => (
-                          <span key={o} className="rounded-md border border-dashed border-[#5B6270] px-2 py-0.5 text-xs">button: {o}</span>
+                          <span key={o} className="rounded-md border border-dashed border-muted-foreground px-2 py-0.5 text-xs">button: {o}</span>
                         ))}
                         {notes.map((n) => (
-                          <span key={n} className="rounded-md bg-[#EBF1FE] px-2 py-0.5 text-xs text-blue-700">{n}</span>
+                          <span key={n} className="rounded-md bg-info text-info-foreground px-2 py-0.5 text-xs text-blue-700 dark:text-blue-400">{n}</span>
                         ))}
                       </div>
                     )}
