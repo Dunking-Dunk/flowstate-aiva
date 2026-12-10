@@ -470,7 +470,18 @@ Sizes are for one person who knows the code. They are estimates, not promises.
   the catalogue type supports it.
 - **Preview** shows the counter's kiosk screen in this browser for half an hour. Nothing from a preview is recorded.
 - A customer keeps the way the visit started; a saved change reaches the next one.
-- Not yet: draft and publish, "from preset / set here" markers, and the demo run with three people.
+- Not yet: the demo run with three people. (Draft and publish and the markers came with phase 1, below.)
+
+### Phase 1: built on 10 December
+
+- **Stages in a preset:** ask first or show straight away, products shown at once, compare, offers per visit, receipt channels, stage notes, and payment
+  (including nothing to pay: the new office pantry preset). A counter can set each one. Confirmation cannot be switched off.
+- **Where a value comes from:** the counter page says "From preset", "From shop", "Set here" (with Reset) or "Standard".
+- **Draft, publish, put back:** counter changes wait as a draft that Preview shows; every published set is a numbered version.
+- **Pages:** `/admin/shops/<shop>` and `/admin/shops/<shop>/counters/<counter>`; the platform admin's menu is split between running the platform and being inside a shop.
+- Not built: drafts for shop settings (they are live on save, and kept as versions), locking a field from above, the "Try it" box beside the editor,
+  the stage strip, breadcrumbs on the other admin pages, counter location and devices. Presets are still files, not editable in the admin.
+- In a preview, the live voice reads the published manner and notes; the screen and typed turns read the draft.
 
 ### Phase 2: partly built on 10 December
 

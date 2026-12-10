@@ -242,7 +242,8 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
 
   // --- helpers ---------------------------------------------------------------------------------
   // "1 tickets" reads badly: a template may have a `<key>_one` variant, used when the count is one.
-  const say = (key: string, vars: Record<string, string | number> = {}) =>
+  // Where a counter does not compare, the list is not introduced with "say compare the first two".
+  const say = (name: string, vars: Record<string, string | number> = {}, key = name === "results" && !stages.compare ? "results_plain" : name) =>
     renderReply(replies, vars.n === 1 && hasReply(replies, `${key}_one`) ? `${key}_one` : key, lang, vars);
   const go = (event: string): boolean => {
     const next = nextState(machine, s.state, event);

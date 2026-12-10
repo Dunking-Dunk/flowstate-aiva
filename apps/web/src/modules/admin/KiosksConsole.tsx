@@ -126,7 +126,7 @@ export default function KiosksConsole({ shopId, shopName, kiosks, kinds, vertica
           <li key={k.id} className="rounded-[18px] border-[1.5px] border-[#D5D8DE] bg-white p-4">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <Link href={`/admin/kiosks/${encodeURIComponent(k.id)}`} className="font-semibold underline">{k.name}</Link>
+                <Link href={`/admin/shops/${encodeURIComponent(shopId)}/counters/${encodeURIComponent(k.id)}`} className="font-semibold underline">{k.name}</Link>
                 <span className="block font-mono text-xs text-[#5B6270]">{k.id}</span>
               </div>
               {state(k)}
@@ -150,7 +150,7 @@ export default function KiosksConsole({ shopId, shopName, kiosks, kinds, vertica
             )}
             {kiosks.map((k) => (
               <tr key={k.id}>
-                <td className="border-b border-[#E4E6EB] px-4 py-3"><Link href={`/admin/kiosks/${encodeURIComponent(k.id)}`} className="font-semibold underline">{k.name}</Link><span className="block font-mono text-xs text-[#5B6270]">{k.id}</span></td>
+                <td className="border-b border-[#E4E6EB] px-4 py-3"><Link href={`/admin/shops/${encodeURIComponent(shopId)}/counters/${encodeURIComponent(k.id)}`} className="font-semibold underline">{k.name}</Link><span className="block font-mono text-xs text-[#5B6270]">{k.id}</span></td>
                 <td className="border-b border-[#E4E6EB] px-4 py-3">{kindName(k.pack)}</td>
                 <td className="border-b border-[#E4E6EB] px-4 py-3">{state(k)}</td>
                 <td className="whitespace-nowrap border-b border-[#E4E6EB] px-4 py-3 text-right">{actions(k)}</td>
