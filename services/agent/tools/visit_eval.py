@@ -36,6 +36,7 @@ VISITS = {
     ],
     "home-appliances-order": [
         (A, "show me your mixer grinders"),
+        (A, "what is special about the Orbit 1000, and who is it good for?"),
         (A, "I will take the Zest 750"),
         (A, "no thanks"),
         (A, "I also want a fridge, show me"),

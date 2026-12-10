@@ -104,6 +104,11 @@ export function comboIds(attrs: Attrs): string[] {
 }
 
 /** Why an item's rule keys are wrong, in words for the manager; an empty list when they are fine. */
+const PICTURE = /^\/(api\/pictures\/[a-f0-9]{32}\.(png|jpg|webp)|products\/[a-z0-9-]+\/[a-z0-9_-]+\.svg)$/;
+
+/** The selling points of an item: written as one line, separated by |. */
+export const sellingPoints = (attrs: Attrs): string[] => String(attrs.points ?? "").split("|").map((p) => p.trim()).filter(Boolean);
+
 export function ruleProblems(id: string, attrs: Attrs, known: (id: string) => Attrs | undefined): string[] {
   const out: string[] = [];
   const has = (k: string) => attrs[k] !== undefined;
@@ -116,6 +121,12 @@ export function ruleProblems(id: string, attrs: Attrs, known: (id: string) => At
       else if (typeof value !== "number" || !Number.isInteger(value) || Math.abs(value) > 5000) out.push(`"${id}": ${key} must be a whole number of rupees`);
     }
   }
+  // What the screen shows about a product (docs/PRODUCT-CONTEXT-PLAN.md 3.3). A picture is one of ours: shipped, or uploaded here; never an address elsewhere.
+  for (const [k, max] of [["description", 400], ["good_for", 80], ["points", 320]] as const) {
+    if (has(k) && (typeof attrs[k] !== "string" || String(attrs[k]).length > max)) out.push(`"${id}": ${k} must be text of at most ${max} characters`);
+  }
+  if (has("points") && typeof attrs.points === "string" && sellingPoints(attrs).length > 5) out.push(`"${id}": give at most five selling points (separated by |)`);
+  if (has("picture") && !(typeof attrs.picture === "string" && PICTURE.test(attrs.picture))) out.push(`"${id}": picture must be one uploaded here (or empty)`);
   if (has("includes")) {
     const parts = comboIds(attrs);
     if (parts.length < 2) out.push(`"${id}": a combo includes at least two items (includes: "latte,brownie")`);

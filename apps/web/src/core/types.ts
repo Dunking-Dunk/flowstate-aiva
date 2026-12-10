@@ -33,6 +33,7 @@ export interface CartLine {
   qty: number;
   /** Which line this is, when the same product can be in the order twice (large and small). Missing means the id. */
   key?: string;
+  picture?: string;
 }
 
 export interface Session {
@@ -94,6 +95,11 @@ export interface Card {
   subtitle?: string;
   price?: number; // from the catalog only
   badges?: string[];
+  picture?: string;
+  /** What the shop wrote about the product, sent when it is the one product on screen. */
+  points?: string[];
+  description?: string;
+  goodFor?: string;
 }
 
 export interface Chip {

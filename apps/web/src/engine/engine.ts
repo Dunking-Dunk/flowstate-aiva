@@ -27,7 +27,7 @@ import {
   type SlotUpdate,
   type Understanding,
 } from "@/nlu";
-import { comboIds, modifierDelta, modifierWords, servedAt } from "@/modules/catalog/rules";
+import { comboIds, modifierDelta, modifierWords, sellingPoints, servedAt } from "@/modules/catalog/rules";
 import { loadPack } from "./pack";
 import { hasReply, inr, limitSentences, renderReply, replyLang } from "./replies";
 import { chipsFor, displayValue, plainValue } from "./view";
@@ -284,6 +284,14 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
   };
 
   // --- catalog ---------------------------------------------------------------------------------
+  const picture = (attrs: Record<string, string | number | boolean>) => (typeof attrs.picture === "string" && attrs.picture ? { picture: attrs.picture } : {});
+  /** Everything the shop wrote about a product, for when it is the one on screen. */
+  const story = (attrs: Record<string, string | number | boolean>) => ({
+    ...(sellingPoints(attrs).length ? { points: sellingPoints(attrs) } : {}),
+    ...(typeof attrs.description === "string" && attrs.description ? { description: attrs.description } : {}),
+    ...(typeof attrs.good_for === "string" && attrs.good_for ? { goodFor: attrs.good_for } : {}),
+  });
+
   const toCard = (item: { id: string; label: string; price: number; attrs: Record<string, string | number | boolean> }, i: number, slots: Record<string, SlotValue>): Card => {
     const n = qtyOf(slots);
     const badges: string[] = [];
@@ -297,6 +305,7 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
       id: item.id, title: item.label,
       subtitle: say("card_sub", { ...item.attrs, unit: inr(item.price), n, price: inr(item.price * n) }),
       price: item.price * n, badges,
+      ...picture(item.attrs),
     };
   };
 
@@ -314,7 +323,8 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
     const rank = flow.catalog.rank;
     const byMotion = rank && when(rank.when, slots);
     items.sort((a, c) => (byMotion ? Number(c.attrs[rank.highest] ?? 0) - Number(a.attrs[rank.highest] ?? 0) : 0) || a.price - c.price);
-    return items.slice(0, flow.catalog.maxCards).map((it, i) => toCard(it, i, slots));
+    const shown = items.slice(0, flow.catalog.maxCards);
+    return shown.map((it, i) => ({ ...toCard(it, i, slots), ...(shown.length === 1 ? story(it.attrs) : {}) })); // the only one that fits is shown large
   };
 
   /** A product as this line has it: its own size or milk when the order holds several, else whatever is chosen now. */
@@ -334,7 +344,7 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
       if (item) {
         const how = modifierWords(item.attrs, l.mods ?? chosen(), (slot, option) => plainValue(specs.slots[slot], option, lang)); // "Latte (large, oat)"
         const qty = several ? (l.qty ?? 1) : l.perUnit ? qtyOf(s.slots) : 1;
-        lines.push({ id: item.id, label: how.length ? `${item.label} (${how.join(", ")})` : item.label, unitPrice: item.price, qty, ...(several ? { key: lineKey(l) } : {}) });
+        lines.push({ id: item.id, label: how.length ? `${item.label} (${how.join(", ")})` : item.label, unitPrice: item.price, qty, ...(several ? { key: lineKey(l) } : {}), ...picture(item.attrs) });
       }
     }
     s.cart = lines;
@@ -405,7 +415,7 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
     const item = await catalog.get(b.offer.id);
     if (!item) { b.offer = undefined; return; }
     const price = b.offer.perUnit ? item.price * qtyOf(s.slots) : item.price;
-    b.offerCard = { id: item.id, title: item.label, price };
+    b.offerCard = { id: item.id, title: item.label, price, ...picture(item.attrs) };
   };
 
   // --- recovery --------------------------------------------------------------------------------
@@ -932,7 +942,7 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
         ? (await Promise.all([...new Set(f.ids)].map(known))).filter((it): it is CatalogItem => it !== null)
         : (await catalog.search({ filters, limit: 30 })).sort((a, c) => a.price - c.price);
       if (unpriced(items)) return needDestination();
-      return showList(plain(items.map((it, i) => toCard(it, i, s.slots))));
+      return showList(plain(items.map((it, i) => ({ ...toCard(it, i, s.slots), ...(items.length === 1 ? story(it.attrs) : {}) }))));
     }
     if (ui.action === "back") {
       if (b.cards.length === 0) {
@@ -948,7 +958,7 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
       toBrowse();
       const card = toCard(item, 0, s.slots);
       const sheet = (await catalog.compare([item.id])).rows.map((r) => `${r.label}: ${r.values[0]}`).join(" · "); // every detail the catalogue has
-      b.cards = plain([{ ...card, subtitle: sheet || card.subtitle }]);
+      b.cards = plain([{ ...card, subtitle: sheet || card.subtitle, ...story(item.attrs) }]);
       return finish(hasReply(replies, "price") ? say("price", { item: item.label, price: inr(item.price) }) : say("results", { ...slotVars(s.slots), count: 1 }));
     }
     if (ui.action === "compare") {

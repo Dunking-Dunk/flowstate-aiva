@@ -1,4 +1,6 @@
 """Plain-Python checks of an order of several products as the sales assistant handles it. Run with `python test_order.py`."""
+from dataclasses import replace
+
 import sales
 import shopper
 from test_shopper import ROLE, SHOP
@@ -47,6 +49,19 @@ def test_words_about_the_order_must_be_true():
     removed = shopper.claims_a_removal_that_did_not_happen
     assert removed("I have removed the jar.", set()) and not removed("I have removed the jar.", {"remove_from_cart"})
     assert not removed("Would you like me to remove it?", set())
+
+
+def test_what_the_shop_wrote_is_fetched_for_one_product_and_kept_out_of_the_list():
+    story = {"good_for": "A large hall", "points": "40 watt sound | 3-year warranty", "description": "A big bright television.", "picture": "/products/tv-retail/nova55.svg"}
+    role = replace(ROLE, items=[{**i, "attrs": {**i["attrs"], **story}} if i["id"] == "nova55" else i for i in ROLE.items])
+    shop = sales.Shop(role)
+    tools = shopper.SalesTools(shop, role)
+    assert "product_details" in names(tools) and "product_details" not in names(shopper.SalesTools(SHOP, ROLE))
+    rows = shop.rows()
+    assert "good for: A large hall" in rows and "bright television" not in rows and ".svg" not in rows
+    told = tools._details({"id": "nova55"}).facts
+    assert told["selling_points"] == ["40 watt sound", "3-year warranty"] and told["description"] == "A big bright television."
+    assert tools._details({"id": "ghost"}).facts["ok"] is False
 
 
 if __name__ == "__main__":

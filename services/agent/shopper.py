@@ -175,6 +175,7 @@ How to work:
 - When they tell you what they need, call set_details with only what they said, and then show what fits so the screen is never empty.
 - Call add_to_cart only when they clearly chose that product ("I'll take it", "add that one"), and add_extra only when they clearly said yes to that extra. A question is never a choice. The store then asks them to confirm.
 - Write every number in digits (750 watt, Rs 4,990), never in words. Of a warranty say only the years in the list, never what it covers.
+- Say of a product only what the list, the screen or a tool result says about it. When they ask why one suits them or what is special about it, use product_details where there is one.
 - While they are looking at one kind of product, "the most expensive", "the cheapest" or "the best one" means of that kind. When they ask about price, say the price.
 - show_extras lists accessories; add_extra adds one to what they already chose.
 - Sell like a person: give the reason that matters for how THEY will use it. When it truly helps, mention one better or cheaper choice, or an extra, once. If you do not know how they will use it, ask, but never ask again something already asked or told earlier in this visit. If they say no, drop it. If the shop has nothing that fits, say so honestly and offer the nearest thing.
@@ -230,6 +231,15 @@ SEVERAL_RULE = """
 This customer can buy SEVERAL things in one order. add_to_cart adds to the order and keeps what is already there; give quantity when they say how many. If one sentence names two or more products, call add_to_cart for every one of them in the same step. Do not call it again for something already in the cart unless they ask for more. To take something out call remove_from_cart; to change how many, set_quantity. "Make that two" is about the product added last: set_quantity, never add_extra. When they say that is all, or want to pay or see the bill, call checkout. Looking at other products does not empty the order."""
 
 
+DETAILS_DECL = _decl(
+    "product_details",
+    "Everything the shop wrote about ONE product: who it is good for, its selling points and description. Use it before telling them why it suits them.",
+    {"id": {"type": "STRING"}},
+    ["id"],
+)
+_STORY = ("good_for", "points", "description")  # what the shop wrote (the admin's product form)
+
+
 def sales_declarations(shop: sales.Shop, details: dict, look_up: bool, several: bool = False) -> list[dict]:
     """The tools, described from what this shop actually sells (its kinds of product and the details the engine accepts)."""
     categories = sorted({str(i["attrs"]["category"]) for i in shop.items.values() if i["attrs"].get("category")})
@@ -262,6 +272,8 @@ def sales_declarations(shop: sales.Shop, details: dict, look_up: bool, several: 
             _decl("set_quantity", "Change how many of a product already in the order.", {"id": {"type": "STRING", "description": "an id from the cart"}, "quantity": {"type": "INTEGER"}}, ["id", "quantity"]),
             _decl("checkout", "They have finished adding: show the whole order and ask them to confirm it."),
         ]
+    if any(i["attrs"].get(k) for i in shop.items.values() for k in _STORY):
+        out.append(DETAILS_DECL)
     if says:
         out.append(_decl("set_details", "Record what the customer said they need. Only include what they actually said.", says))
     return out + ([LOOK_UP_DECL] if look_up else [])
@@ -320,7 +332,7 @@ def screen_facts(result: dict, shop: sales.Shop | None = None) -> dict:
     for c in view.get("cards", []):
         item = shop.items.get(c.get("id")) if shop else None
         a = (item or {}).get("attrs", {})
-        extra = {k: v for k, v in a.items() if k not in ("kind", "stock") and v is not None}  # every detail the catalogue has
+        extra = {k: v for k, v in a.items() if k not in ("kind", "stock", "picture", "points", "description") and v is not None}  # every detail the catalogue has
         if c.get("subtitle") and not extra:
             extra["details"] = c["subtitle"]
         cards.append({"id": c.get("id"), "name": c.get("title"), "price": c.get("price"), **extra})
@@ -403,7 +415,7 @@ class SalesTools:
         words: set[str] = {"inverter", "indian", "chennai", "sir", "madam"}
         for i in [*self.shop.items.values(), *self.extras.values()]:
             words.add(i["label"].lower())
-            for value in [i["label"], *(i.get("attrs") or {}).values()]:
+            for value in [i["label"], *(v for k, v in (i.get("attrs") or {}).items() if k != "picture")]:
                 words |= {w.strip("·,.()").lower() for w in str(value).split()}
         return words
 
@@ -459,6 +471,8 @@ class SalesTools:
     async def call(self, name: str, args: dict, ctx: Ctx) -> Outcome:
         if name == "look_up":
             return await self._look_up(args, ctx)
+        if name == "product_details":
+            return self._details(args)
         if name == "add_to_cart" and (others := self.not_what_they_said(args.get("id"), ctx.said)):
             return Outcome({"ok": False, "store_says": f"They said {', '.join(others[0])}, which that product is not. Products that are: {', '.join(others[1])}. If there is one, add it; if several, show_items them and ask which."})
         result = await _engine(ctx, self.action(name, args))
@@ -474,6 +488,16 @@ class SalesTools:
         if result is None:
             return _refused("nothing was shown")
         return Outcome(screen_facts(result, self.shop), result=result, say=result.get("reply", {}).get("text", ""))
+
+    def _details(self, args: dict) -> Outcome:
+        item = self.shop.items.get(args.get("id")) if isinstance(args.get("id"), str) else None
+        if item is None:
+            return _refused("there is no such product")
+        a = item.get("attrs") or {}
+        points = [p.strip() for p in str(a.get("points") or "").split("|") if p.strip()]
+        told = {"name": item["label"], "price": item["price"], **({"good_for": a["good_for"]} if a.get("good_for") else {}), **({"selling_points": points} if points else {}), **({"description": a["description"]} if a.get("description") else {})}
+        line = f"{item['label']}: {', '.join(points)}." if points else f"{item['label']}, Rs {int(item['price'])}."
+        return Outcome({"ok": True, **told}, say=line, local=True)
 
     def not_what_they_said(self, item_id: object, said: str) -> tuple[list[str], list[str]] | None:
         """"This 750 watt one" must not become the 1000 watt one that is on screen. When the sentence names a spec some product has (a wattage, a size, litres)
@@ -742,7 +766,7 @@ async def run_tools(
     limits = SALES_LIMITS if selling else METRO_LIMITS
     declarations = tools.declarations
     if answer_only:
-        allowed = {"look_up", "add_extra"} if is_adding(text) else {"look_up"}
+        allowed = {"look_up", "product_details", "add_extra"} if is_adding(text) else {"look_up", "product_details"}
         declarations = [d for d in declarations if d["name"] in allowed]
         system += "\n\nThe store is waiting for the customer's answer to its question. Answer what they asked and ask nothing: the store repeats its question itself. Only add an extra if they clearly asked you to."
     if may_stay_silent:

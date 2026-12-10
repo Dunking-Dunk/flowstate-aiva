@@ -12,7 +12,7 @@ from role import Role
 FOCUS = ("size", "panel", "hz", "sound_w", "os", "brand")  # the details a recommendation may point at: facts only, no claims
 DEFAULT_FOCUS = ("size", "panel", "hz")
 SELLABLE = ("tv", "appliance")  # the item kinds the screen-driving assistant sells; cafe and cinema items have priced choices (size, milk) it cannot take yet
-_NOT_DETAILS = ("kind", "stock", "summary")
+_NOT_DETAILS = ("kind", "stock", "summary", "picture", "points", "description")  # the long text is fetched for one product at a time (shopper.product_details)
 
 # "{v}" is filled from the catalog. Words only: the numbers and names are the catalog's.
 ATTR = {

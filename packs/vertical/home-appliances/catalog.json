@@ -18,7 +18,11 @@
         "size": 32,
         "panel": "LED",
         "hz": 60,
-        "os": "Google TV"
+        "os": "Google TV",
+        "picture": "/products/home-appliances/tv-aura-32.svg",
+        "good_for": "A bedroom or a kitchen",
+        "points": "32 inch LED screen | 60 Hz, fine for serials and films | Google TV with apps built in | 1-year warranty",
+        "description": "A 32 inch LED television from Aura. Google TV is built in, so no extra box is needed for apps."
       }
     },
     {
@@ -35,7 +39,11 @@
         "size": 43,
         "panel": "LED",
         "hz": 60,
-        "os": "Google TV"
+        "os": "Google TV",
+        "picture": "/products/home-appliances/tv-aura-43.svg",
+        "good_for": "A small living room",
+        "points": "43 inch LED screen | 60 Hz, fine for serials and films | Google TV with apps built in | 1-year warranty",
+        "description": "A 43 inch LED television from Aura. Google TV is built in, so no extra box is needed for apps."
       }
     },
     {
@@ -52,7 +60,11 @@
         "size": 50,
         "panel": "LED",
         "hz": 60,
-        "os": "Google TV"
+        "os": "Google TV",
+        "picture": "/products/home-appliances/tv-kiran-50.svg",
+        "good_for": "A family living room",
+        "points": "50 inch LED screen | 60 Hz, fine for serials and films | Google TV with apps built in | 2-year warranty",
+        "description": "A 50 inch LED television from Kiran. Google TV is built in, so no extra box is needed for apps."
       }
     },
     {
@@ -69,7 +81,11 @@
         "size": 55,
         "panel": "QLED",
         "hz": 120,
-        "os": "Google TV"
+        "os": "Google TV",
+        "picture": "/products/home-appliances/tv-nova-55.svg",
+        "good_for": "A family living room",
+        "points": "55 inch QLED screen | 120 Hz, so sport and games stay smooth | Google TV with apps built in | 2-year warranty",
+        "description": "A 55 inch QLED television from Nova. Google TV is built in, so no extra box is needed for apps."
       }
     },
     {
@@ -86,7 +102,11 @@
         "size": 65,
         "panel": "OLED",
         "hz": 120,
-        "os": "Google TV"
+        "os": "Google TV",
+        "picture": "/products/home-appliances/tv-nova-65.svg",
+        "good_for": "A large hall",
+        "points": "65 inch OLED screen | 120 Hz, so sport and games stay smooth | Google TV with apps built in | 2-year warranty",
+        "description": "A 65 inch OLED television from Nova. Google TV is built in, so no extra box is needed for apps."
       }
     },
     {
@@ -101,7 +121,11 @@
         "warranty_years": 1,
         "stock": true,
         "watts": 500,
-        "jars": 3
+        "jars": 3,
+        "picture": "/products/home-appliances/mixer-zest-500.svg",
+        "good_for": "Chutneys and small batches",
+        "points": "500 watt motor | 3 jars | 1-year warranty",
+        "description": "A 500 watt mixer grinder from Zest with 3 jars."
       }
     },
     {
@@ -116,7 +140,11 @@
         "warranty_years": 2,
         "stock": true,
         "watts": 750,
-        "jars": 3
+        "jars": 3,
+        "picture": "/products/home-appliances/mixer-zest-750.svg",
+        "good_for": "Daily grinding for four or five people",
+        "points": "750 watt motor | 3 jars | 2-year warranty",
+        "description": "A 750 watt mixer grinder from Zest with 3 jars."
       }
     },
     {
@@ -131,7 +159,11 @@
         "warranty_years": 2,
         "stock": true,
         "watts": 750,
-        "jars": 4
+        "jars": 4,
+        "picture": "/products/home-appliances/mixer-orbit-juicer.svg",
+        "good_for": "Fresh juice as well as daily grinding",
+        "points": "750 watt motor | 4 jars, one of them a juicer | 2-year warranty",
+        "description": "A 750 watt mixer grinder from Orbit with 4 jars."
       }
     },
     {
@@ -146,7 +178,11 @@
         "warranty_years": 2,
         "stock": true,
         "watts": 1000,
-        "jars": 4
+        "jars": 4,
+        "picture": "/products/home-appliances/mixer-orbit-1000.svg",
+        "good_for": "Idli and dosa batter for a large family",
+        "points": "1000 watt motor | 4 jars | 2-year warranty",
+        "description": "A 1000 watt mixer grinder from Orbit with 4 jars."
       }
     },
     {
@@ -162,7 +198,11 @@
         "stock": true,
         "litres": 190,
         "doors": 1,
-        "star": 3
+        "star": 3,
+        "picture": "/products/home-appliances/fridge-zest-190.svg",
+        "good_for": "One or two people",
+        "points": "190 litres | Single door | 3 star energy rating | 1-year warranty",
+        "description": "A 190 litre single door refrigerator from Zest."
       }
     },
     {
@@ -178,7 +218,11 @@
         "stock": true,
         "litres": 260,
         "doors": 2,
-        "star": 3
+        "star": 3,
+        "picture": "/products/home-appliances/fridge-zest-260.svg",
+        "good_for": "A family of three",
+        "points": "260 litres | Double door | 3 star energy rating | 1-year warranty",
+        "description": "A 260 litre double door refrigerator from Zest."
       }
     },
     {
@@ -194,7 +238,11 @@
         "stock": true,
         "litres": 300,
         "doors": 2,
-        "star": 4
+        "star": 4,
+        "picture": "/products/home-appliances/fridge-orbit-300.svg",
+        "good_for": "A family of four",
+        "points": "300 litres | Double door | 4 star energy rating | 1-year warranty",
+        "description": "A 300 litre double door refrigerator from Orbit."
       }
     },
     {
@@ -210,7 +258,11 @@
         "stock": true,
         "litres": 340,
         "doors": 2,
-        "star": 5
+        "star": 5,
+        "picture": "/products/home-appliances/fridge-hearth-340.svg",
+        "good_for": "A family of five or more",
+        "points": "340 litres | Double door | 5 star energy rating | 2-year warranty",
+        "description": "A 340 litre double door refrigerator from Hearth."
       }
     },
     {
@@ -226,7 +278,11 @@
         "stock": true,
         "litres": 450,
         "doors": 2,
-        "star": 3
+        "star": 3,
+        "picture": "/products/home-appliances/fridge-orbit-450.svg",
+        "good_for": "A family of five or more",
+        "points": "450 litres | Side by side | 3 star energy rating | 2-year warranty",
+        "description": "A 450 litre side by side refrigerator from Orbit."
       }
     },
     {
@@ -242,7 +298,11 @@
         "stock": true,
         "kg": 6.5,
         "type": "top load",
-        "star": 3
+        "star": 3,
+        "picture": "/products/home-appliances/wash-zest-65.svg",
+        "good_for": "Two or three people",
+        "points": "6.5 kg per wash | Top load | 3 star energy rating | 2-year warranty",
+        "description": "A 6.5 kg top load washing machine from Zest."
       }
     },
     {
@@ -258,7 +318,11 @@
         "stock": true,
         "kg": 8,
         "type": "top load",
-        "star": 5
+        "star": 5,
+        "picture": "/products/home-appliances/wash-zest-80.svg",
+        "good_for": "A family of five",
+        "points": "8 kg per wash | Top load | 5 star energy rating | 2-year warranty",
+        "description": "A 8 kg top load washing machine from Zest."
       }
     },
     {
@@ -274,7 +338,11 @@
         "stock": true,
         "kg": 7,
         "type": "front load",
-        "star": 5
+        "star": 5,
+        "picture": "/products/home-appliances/wash-orbit-70.svg",
+        "good_for": "A family of four",
+        "points": "7 kg per wash | Front load | 5 star energy rating | 2-year warranty",
+        "description": "A 7 kg front load washing machine from Orbit."
       }
     },
     {
@@ -290,7 +358,11 @@
         "stock": true,
         "kg": 9,
         "type": "front load",
-        "star": 5
+        "star": 5,
+        "picture": "/products/home-appliances/wash-orbit-90.svg",
+        "good_for": "A large family, or blankets",
+        "points": "9 kg per wash | Front load | 5 star energy rating | 3-year warranty",
+        "description": "A 9 kg front load washing machine from Orbit."
       }
     },
     {
@@ -305,7 +377,11 @@
         "warranty_years": 1,
         "stock": true,
         "ton": 1,
-        "star": 3
+        "star": 3,
+        "picture": "/products/home-appliances/ac-zest-1.svg",
+        "good_for": "A small bedroom",
+        "points": "1 ton cooling | Inverter compressor | 3 star energy rating | 1-year warranty",
+        "description": "A 1 ton inverter air conditioner from Zest."
       }
     },
     {
@@ -320,7 +396,11 @@
         "warranty_years": 1,
         "stock": true,
         "ton": 1.5,
-        "star": 3
+        "star": 3,
+        "picture": "/products/home-appliances/ac-zest-15.svg",
+        "good_for": "A bedroom or a mid-sized hall",
+        "points": "1.5 ton cooling | Inverter compressor | 3 star energy rating | 1-year warranty",
+        "description": "A 1.5 ton inverter air conditioner from Zest."
       }
     },
     {
@@ -335,7 +415,11 @@
         "warranty_years": 1,
         "stock": true,
         "ton": 1.5,
-        "star": 5
+        "star": 5,
+        "picture": "/products/home-appliances/ac-orbit-15.svg",
+        "good_for": "A bedroom or a mid-sized hall",
+        "points": "1.5 ton cooling | Inverter compressor | 5 star energy rating | 1-year warranty",
+        "description": "A 1.5 ton inverter air conditioner from Orbit."
       }
     },
     {
@@ -350,7 +434,11 @@
         "warranty_years": 1,
         "stock": true,
         "ton": 2,
-        "star": 3
+        "star": 3,
+        "picture": "/products/home-appliances/ac-orbit-2.svg",
+        "good_for": "A large hall",
+        "points": "2 ton cooling | Inverter compressor | 3 star energy rating | 1-year warranty",
+        "description": "A 2 ton inverter air conditioner from Orbit."
       }
     },
     {
