@@ -307,6 +307,7 @@ class BrainAgent(Agent):
             or fields.get("partial")
             or view.get("banner") == "staff_requested"  # calling a person is never reworded
             or view.get("state") == "PAY"  # nor is the payment step
+            or fields.get("system") == "greet"  # the hello must be quick: someone has just stopped and is waiting
         )
         if not skip:
             wording, why = await phrasing.rephrase(self.http, canonical, str(fields.get("text") or ""), self.memory, self.lang, self.brain.pack, role=self.role)
