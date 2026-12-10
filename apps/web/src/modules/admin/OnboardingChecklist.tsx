@@ -1,5 +1,8 @@
 "use client";
 
+import { cn } from "@/lib/utils";
+import { buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -22,27 +25,27 @@ export default function OnboardingChecklist({ list }: { list: Checklist }) {
   }
 
   return (
-    <section aria-label="Getting this shop ready" className="mb-6 rounded-[18px] border-2 border-blue-600 bg-white p-5">
+    <section aria-label="Getting this shop ready" className="mb-6 rounded-[18px] border-2 border-blue-600 bg-card p-5">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="text-lg font-bold">Getting this shop ready</h2>
-        <p className="text-[15px] font-semibold text-[#5B6270]">{list.done} of {list.total} done</p>
+        <p className="text-[15px] font-semibold text-muted-foreground">{list.done} of {list.total} done</p>
       </div>
-      <div className="mt-2 h-2 rounded-full bg-[#E4E6EB]" role="progressbar" aria-valuenow={list.done} aria-valuemin={0} aria-valuemax={list.total}>
+      <div className="mt-2 h-2 rounded-full bg-border" role="progressbar" aria-valuenow={list.done} aria-valuemin={0} aria-valuemax={list.total}>
         <div className="h-2 rounded-full bg-blue-600" style={{ width: `${(list.done / list.total) * 100}%` }} />
       </div>
       <ol className="mt-4 flex flex-col gap-3">
         {list.steps.map((s) => (
           <li key={s.id} className="flex items-start gap-3">
-            <span aria-hidden className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-sm font-bold ${s.done ? "bg-blue-600 text-white" : "border-[1.5px] border-[#D5D8DE]"}`}>{s.done ? "✓" : ""}</span>
+            <span aria-hidden className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-sm font-bold ${s.done ? "bg-blue-600 text-white" : "border border-border"}`}>{s.done ? "✓" : ""}</span>
             <div className="min-w-0">
-              <p className={`text-[15px] font-semibold ${s.done ? "text-[#5B6270] line-through" : ""}`}>{s.label}</p>
-              {!s.done && <p className="text-sm text-[#5B6270]">{s.hint}</p>}
+              <p className={`text-[15px] font-semibold ${s.done ? "text-muted-foreground line-through" : ""}`}>{s.label}</p>
+              {!s.done && <p className="text-sm text-muted-foreground">{s.hint}</p>}
               <div className="mt-1 flex flex-wrap items-center gap-3">
-                {!s.done && <Link href={s.href} className={look.link}>Go there</Link>}
+                {!s.done && <Link href={s.href} className={cn(buttonVariants({ variant: "link" }), "h-auto p-0")}>Go there</Link>}
                 {s.id === "menu" && (
-                  <button type="button" disabled={busy} onClick={() => void toggleMenu(!s.done)} className={look.link}>
+                  <Button type="button" disabled={busy} onClick={() => void toggleMenu(!s.done)} variant="link" className="h-auto p-0">
                     {s.done ? "Not checked after all" : "I have checked it"}
-                  </button>
+                  </Button>
                 )}
               </div>
             </div>

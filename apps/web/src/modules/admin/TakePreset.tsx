@@ -1,5 +1,6 @@
 "use client";
 
+import { Button } from "@/components/ui/button";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { api, look } from "./client";
@@ -18,8 +19,8 @@ export default function TakePreset({ preset }: { preset: string }) {
   }
   return (
     <>
-      <button type="button" disabled={busy} onClick={() => void take()} className={look.secondary}>{busy ? "Updating..." : "Use the update"}</button>
-      {problem && <p role="alert" className="mt-2 text-sm text-red-700">{problem}</p>}
+      <Button type="button" disabled={busy} onClick={() => void take()} variant="outline">{busy ? "Updating..." : "Use the update"}</Button>
+      {problem && <p role="alert" className="mt-2 text-sm text-destructive">{problem}</p>}
     </>
   );
 }

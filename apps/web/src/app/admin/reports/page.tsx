@@ -1,3 +1,4 @@
+import { TableCell, TableHead, TableRow } from "@/components/ui/table";
 import Link from "next/link";
 import { adminContext } from "@/core/adminPage";
 import { Card, Empty, PageHeader, Table, cell, inr } from "@/modules/admin/ui";
@@ -38,7 +39,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
       <nav className="mb-4 flex flex-wrap gap-2" aria-label="Period">
         {PERIODS.map((p) => (
           <Link key={p.days} href={`/admin/reports?days=${p.days}`} aria-current={p.days === period.days ? "page" : undefined}
-            className={`rounded-full border-[1.5px] px-4 py-2 text-[15px] font-semibold ${p.days === period.days ? "border-[#111111] bg-[#111111] text-white" : "border-[#D5D8DE] bg-white"}`}>
+            className={`rounded-full border px-4 py-2 text-[15px] font-semibold ${p.days === period.days ? "border-foreground bg-primary text-primary-foreground" : "border-border bg-card"}`}>
             {p.label}
           </Link>
         ))}
@@ -49,29 +50,29 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
         <Card title={period.label} className="mb-5">
           <Table head={["Counter", ...COLUMNS.map(([, label]) => label)]}>
             {report.counters.map((c) => (
-              <tr key={c.kioskId ?? "none"}>
-                <th scope="row" className={`${cell} font-semibold`}>{c.name ?? (c.kioskId ? c.kioskId : "No counter (an unpaired screen)")}</th>
-                {COLUMNS.map(([key, , show]) => <td key={key} className={`${cell} tabular-nums`}>{show(c[key])}</td>)}
-              </tr>
+              <TableRow key={c.kioskId ?? "none"}>
+                <TableHead scope="row" className={`${cell} font-semibold text-foreground`}>{c.name ?? (c.kioskId ? c.kioskId : "No counter (an unpaired screen)")}</TableHead>
+                {COLUMNS.map(([key, , show]) => <TableCell key={key} className={`${cell} tabular-nums`}>{show(c[key])}</TableCell>)}
+              </TableRow>
             ))}
-            <tr className="font-bold">
-              <th scope="row" className={cell}>Whole shop</th>
-              {COLUMNS.map(([key, , show]) => <td key={key} className={`${cell} tabular-nums`}>{show(total(key))}</td>)}
-            </tr>
+            <TableRow className="font-bold">
+              <TableHead scope="row" className={`${cell} text-foreground`}>Whole shop</TableHead>
+              {COLUMNS.map(([key, , show]) => <TableCell key={key} className={`${cell} tabular-nums`}>{show(total(key))}</TableCell>)}
+            </TableRow>
           </Table>
         </Card>
       )}
       <Card title="What sells" note="Paid orders only.">
         {report.items.length === 0 ? (
-          <p className="text-[15px] text-[#5B6270]">Nothing has been paid for in this time.</p>
+          <p className="text-[15px] text-muted-foreground">Nothing has been paid for in this time.</p>
         ) : (
           <Table head={["Product", "Sold", "Money taken"]}>
             {report.items.map((i) => (
-              <tr key={i.label}>
-                <th scope="row" className={`${cell} font-semibold`}>{i.label}</th>
-                <td className={`${cell} tabular-nums`}>{i.qty}</td>
-                <td className={`${cell} tabular-nums`}>{inr(i.taken)}</td>
-              </tr>
+              <TableRow key={i.label}>
+                <TableHead scope="row" className={`${cell} font-semibold text-foreground`}>{i.label}</TableHead>
+                <TableCell className={`${cell} tabular-nums`}>{i.qty}</TableCell>
+                <TableCell className={`${cell} tabular-nums`}>{inr(i.taken)}</TableCell>
+              </TableRow>
             ))}
           </Table>
         )}

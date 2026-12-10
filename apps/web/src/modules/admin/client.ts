@@ -1,6 +1,6 @@
 "use client";
 
-/** What the admin's screens share: one way to call the admin's API, and the looks of a form. A refused call comes back with the reason, never thrown. */
+/** What the admin's screens share: one way to call the admin's API, and how a form words its labels (the controls are shadcn/ui's, in components/ui). A refused call comes back with the reason, never thrown. */
 export interface Reply<T = Record<string, any>> {
   ok: boolean;
   status: number;
@@ -32,12 +32,8 @@ const REASONS: Record<string, string> = {
 };
 
 export const look = {
-  field: "h-11 rounded-xl border-[1.5px] border-[#D5D8DE] bg-white px-3 text-[15px]",
   label: "mb-1 block text-sm font-semibold",
-  hint: "mt-1 text-sm text-[#5B6270]",
-  primary: "h-11 rounded-xl bg-[#111111] px-5 text-[15px] font-semibold text-white disabled:opacity-40",
-  secondary: "h-11 rounded-xl border-[1.5px] border-[#D5D8DE] px-4 text-[15px] font-semibold disabled:opacity-40",
-  link: "text-[15px] font-semibold underline disabled:opacity-40",
+  hint: "mt-1 text-sm text-muted-foreground",
 };
 
 export const slugOf = (s: string) => s.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);

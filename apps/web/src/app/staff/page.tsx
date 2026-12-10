@@ -15,7 +15,7 @@ export const metadata = { title: "AIVA Staff" };
 export default async function StaffPage() {
   const jar = await cookies();
   const who = await resolveActor({ pin: jar.get(ADMIN_COOKIE)?.value, session: jar.get(SESSION_COOKIE)?.value });
-  const say = (text: string) => <p role="alert" className="m-6 rounded-2xl border border-[#111111] bg-[#F4F5F7] p-4 font-medium text-[#111111]">{text}</p>;
+  const say = (text: string) => <p role="alert" className="m-6 rounded-2xl border border-foreground bg-muted p-4 font-medium text-foreground">{text}</p>;
   if (!who.ok) {
     if (who.error === "login_required") return <LoginForm pin={adminProtected()} accounts={dbEnabled()} />;
     return say(who.error === "shop_suspended" ? "This shop is switched off." : "The database is not answering. Try again in a moment.");

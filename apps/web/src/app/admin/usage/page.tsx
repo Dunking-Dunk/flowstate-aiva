@@ -1,3 +1,4 @@
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { adminContext } from "@/core/adminPage";
 import { usageOf } from "@/core/usage";
 import { Card, Empty, PageHeader, Tile, inr } from "@/modules/admin/ui";
@@ -25,26 +26,26 @@ export default async function UsagePage() {
       </div>
       <Card title="By period" note={month.estimate.assumptions}>
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[560px] border-collapse text-left text-[15px]">
-            <thead>
-              <tr className="text-[#5B6270]">
-                {["", "Chats", "Orders", "Hearing", "Speaking", "Language model", "Estimated cost"].map((h, i) => <th key={i} scope="col" className="border-b border-[#E4E6EB] px-3 py-2 font-semibold">{h}</th>)}
-              </tr>
-            </thead>
-            <tbody>
+          <Table className="w-full min-w-[560px] text-[15px]">
+            <TableHeader>
+              <TableRow className="text-muted-foreground">
+                {["", "Chats", "Orders", "Hearing", "Speaking", "Language model", "Estimated cost"].map((h, i) => <TableHead key={i} scope="col" className="border-b border-border px-3 py-2 font-semibold">{h}</TableHead>)}
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {rows.map((r) => (
-                <tr key={r.days}>
-                  <th scope="row" className="border-b border-[#E4E6EB] px-3 py-2 font-semibold">{r.label}</th>
-                  <td className="border-b border-[#E4E6EB] px-3 py-2 tabular-nums">{r.usage?.conversations ?? "-"}</td>
-                  <td className="border-b border-[#E4E6EB] px-3 py-2 tabular-nums">{r.usage?.orders ?? "-"}</td>
-                  <td className="border-b border-[#E4E6EB] px-3 py-2 tabular-nums">{r.usage ? inr(r.usage.estimate.speechIn) : "-"}</td>
-                  <td className="border-b border-[#E4E6EB] px-3 py-2 tabular-nums">{r.usage ? inr(r.usage.estimate.speechOut) : "-"}</td>
-                  <td className="border-b border-[#E4E6EB] px-3 py-2 tabular-nums">{r.usage ? inr(r.usage.estimate.model) : "-"}</td>
-                  <td className="border-b border-[#E4E6EB] px-3 py-2 font-semibold tabular-nums">{r.usage ? inr(r.usage.estimate.total) : "-"}</td>
-                </tr>
+                <TableRow key={r.days}>
+                  <TableHead scope="row" className="border-b border-border px-3 py-2 font-semibold text-foreground">{r.label}</TableHead>
+                  <TableCell className="border-b border-border px-3 py-2 tabular-nums">{r.usage?.conversations ?? "-"}</TableCell>
+                  <TableCell className="border-b border-border px-3 py-2 tabular-nums">{r.usage?.orders ?? "-"}</TableCell>
+                  <TableCell className="border-b border-border px-3 py-2 tabular-nums">{r.usage ? inr(r.usage.estimate.speechIn) : "-"}</TableCell>
+                  <TableCell className="border-b border-border px-3 py-2 tabular-nums">{r.usage ? inr(r.usage.estimate.speechOut) : "-"}</TableCell>
+                  <TableCell className="border-b border-border px-3 py-2 tabular-nums">{r.usage ? inr(r.usage.estimate.model) : "-"}</TableCell>
+                  <TableCell className="border-b border-border px-3 py-2 font-semibold tabular-nums">{r.usage ? inr(r.usage.estimate.total) : "-"}</TableCell>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
         </div>
       </Card>
     </>

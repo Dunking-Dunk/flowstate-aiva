@@ -1,8 +1,11 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { Badge as UiBadge } from "@/components/ui/badge";
+import { Card as UiCard } from "@/components/ui/card";
+import { TableBody, TableHead, TableHeader, TableRow, Table as UiTable } from "@/components/ui/table";
 import type { LangCode } from "@/core/types";
 
-/** Shared pieces of the admin pages, in the kiosk's look (white, black, one blue). Server-safe: no hooks. */
+/** Shared pieces of the admin pages, built on shadcn/ui (components/ui), in light and dark. Server-safe: no hooks. */
 
 export const LANGUAGE: Record<LangCode, string> = {
   en: "English",
@@ -24,8 +27,8 @@ export const PACKS = [
 ] as const;
 export const packName = (id: string) => PACKS.find((p) => p.id === id)?.label ?? id;
 
-export const quiet = "text-[#5B6270]";
-export const cell = "border-b border-[#E4E6EB] py-3 pr-4 align-top";
+export const quiet = "text-muted-foreground";
+export const cell = "px-0 py-3 pr-4 align-top";
 export const inr = (n: number) => `₹${n.toLocaleString("en-IN")}`;
 export const percent = (part: number, whole: number) => (whole ? `${Math.round((part / whole) * 100)}%` : "-");
 
@@ -39,9 +42,9 @@ export const span = (ms: number) => (ms < 60_000 ? `${Math.max(1, Math.round(ms 
 /** What a page changes: only the shop that is open, every shop of its kind (the template), or the whole install. Shown above the title so it is never a guess. */
 export type Scope = "shop" | "shared" | "platform";
 const SCOPES: Record<Scope, { label: string; look: string }> = {
-  shop: { label: "This shop only", look: "bg-[#111111] text-white" },
-  shared: { label: "Shared by every shop of this kind", look: "bg-[#FFE9A8] text-[#5A4300]" },
-  platform: { label: "Whole platform", look: "bg-[#DCE6FF] text-[#1B3A8A]" },
+  shop: { label: "This shop only", look: "bg-primary text-primary-foreground" },
+  shared: { label: "Shared by every shop of this kind", look: "bg-warning text-warning-foreground" },
+  platform: { label: "Whole platform", look: "bg-info text-info-foreground" },
 };
 
 export function ScopeBadge({ scope, detail }: { scope: Scope; detail?: string }) {
@@ -69,36 +72,36 @@ export function PageHeader({ title, subtitle, actions, scope, scopeDetail }: { t
 
 export function Card({ title, note, children, className = "" }: { title?: string; note?: string; children: ReactNode; className?: string }) {
   return (
-    <section className={`min-w-0 rounded-[18px] border-[1.5px] border-[#D5D8DE] bg-white p-[22px] ${className}`}>
-      {title && <h2 className="text-[13px] font-semibold uppercase tracking-wider text-[#5B6270]">{title}</h2>}
+    <UiCard className={`min-w-0 p-[22px] shadow-sm ${className}`}>
+      {title && <h2 className="text-[13px] font-semibold uppercase tracking-wider text-muted-foreground">{title}</h2>}
       {note && <p className={`mt-1 text-sm ${quiet}`}>{note}</p>}
       <div className={title || note ? "mt-3" : ""}>{children}</div>
-    </section>
+    </UiCard>
   );
 }
 
 export function Tile({ label, value, note, strong }: { label: string; value: string; note?: string; strong?: boolean }) {
   return (
-    <div className={`rounded-[18px] bg-white p-5 ${strong ? "border-2 border-blue-600" : "border-[1.5px] border-[#D5D8DE]"}`}>
+    <UiCard className={`p-5 shadow-sm ${strong ? "border-2 border-blue-600 dark:border-blue-500" : ""}`}>
       <p className={quiet}>{label}</p>
       <p className="mt-1 text-3xl font-bold md:text-[38px] md:leading-tight">{value}</p>
       {note && <p className={`mt-1 text-sm ${quiet}`}>{note}</p>}
-    </div>
+    </UiCard>
   );
 }
 
 export function Badge({ children, tone = "plain" }: { children: ReactNode; tone?: "plain" | "blue" | "dark" | "soft" }) {
-  const style = {
-    plain: "border border-[#111111]",
-    blue: "bg-blue-600 text-white",
-    dark: "bg-[#111111] text-white",
-    soft: "bg-[#F4F5F7]",
-  }[tone];
-  return <span className={`inline-block whitespace-nowrap rounded-md px-2.5 py-1 text-sm font-semibold ${style}`}>{children}</span>;
+  const variant = ({ plain: "outline", blue: "default", dark: "default", soft: "secondary" } as const)[tone];
+  const extra = tone === "blue" ? "bg-blue-600 text-white hover:bg-blue-600" : tone === "plain" ? "border-foreground" : "";
+  return (
+    <UiBadge variant={variant} className={`whitespace-nowrap text-sm shadow-none ${extra}`}>
+      {children}
+    </UiBadge>
+  );
 }
 
 export function Empty({ children }: { children: ReactNode }) {
-  return <p className="rounded-[14px] border-[1.5px] border-dashed border-[#D5D8DE] p-6 text-center text-[#5B6270]">{children}</p>;
+  return <p className="rounded-xl border border-dashed p-6 text-center text-muted-foreground">{children}</p>;
 }
 
 /** Links that switch the pack, keeping the page. */
@@ -106,13 +109,13 @@ export function PackTabs({ base, current, all, packs }: { base: string; current?
   const ids = packs ?? PACKS.map((p) => p.id);
   const items = [...(all ? [{ id: undefined as string | undefined, label: "All" }] : []), ...ids.map((id) => ({ id: id as string | undefined, label: packName(id) }))];
   return (
-    <nav aria-label="Pack" className="inline-flex gap-1 rounded-full bg-[#F4F5F7] p-1">
+    <nav aria-label="Pack" className="inline-flex gap-1 rounded-full bg-muted p-1">
       {items.map((p) => (
         <Link
           key={p.label}
           href={p.id ? `${base}?pack=${p.id}` : base}
           aria-current={current === p.id ? "page" : undefined}
-          className={`flex h-10 items-center rounded-full px-4 text-[15px] font-semibold ${current === p.id ? "bg-[#111111] text-white" : "text-[#111111]"}`}
+          className={`flex h-10 items-center rounded-full px-4 text-[15px] font-semibold ${current === p.id ? "bg-primary text-primary-foreground" : "text-foreground"}`}
         >
           {p.label}
         </Link>
@@ -123,20 +126,19 @@ export function PackTabs({ base, current, all, packs }: { base: string; current?
 
 export function Table({ head, children }: { head: string[]; children: ReactNode }) {
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full min-w-[520px] border-collapse text-left text-[15px]">
-        <thead>
-          <tr>
-            {head.map((h) => (
-              <th key={h} scope="col" className={`${cell} font-semibold ${quiet}`}>
-                {h}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>{children}</tbody>
-      </table>
-    </div>
+    <UiTable className="min-w-[520px] text-[15px]">
+      <TableHeader>
+        <TableRow className="hover:bg-transparent">
+          {head.map((h) => (
+            <TableHead key={h} scope="col" className="h-auto px-0 py-3 pr-4 align-top font-semibold">
+              {h}
+            </TableHead>
+          ))}
+        </TableRow>
+      </TableHeader>
+      {/* The rows are the caller's own <tr>s: each gets the table's line and hover. */}
+      <TableBody className="[&_tr]:border-b [&_tr]:transition-colors [&_tr:hover]:bg-muted/50">{children}</TableBody>
+    </UiTable>
   );
 }
 

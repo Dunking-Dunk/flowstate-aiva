@@ -1,5 +1,10 @@
 "use client";
 
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
+import { Textarea } from "@/components/ui/textarea";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { AppConfig } from "@/core/config";
@@ -51,9 +56,8 @@ const TOOL_NOTE: Record<string, string> = {
 const toggleValue = (v: Toggle | undefined): string => (v === true ? "on" : v === false ? "off" : "auto");
 const fromToggle = (s: string): Toggle => (s === "on" ? true : s === "off" ? false : "auto");
 
-const field = "h-11 rounded-xl border-[1.5px] border-[#D5D8DE] bg-white px-3 text-[15px]";
 const label = "mb-1 block text-sm font-semibold";
-const hint = "mt-1 text-sm text-[#5B6270]";
+const hint = "mt-1 text-sm text-muted-foreground";
 
 export default function ConfigEditor({
   initial,
@@ -181,8 +185,8 @@ export default function ConfigEditor({
   };
 
   return (
-    <section className="rounded-[18px] border-[1.5px] border-[#D5D8DE] p-6" aria-labelledby="edit-title">
-      <h2 id="edit-title" className="text-[13px] font-semibold uppercase tracking-wider text-[#5B6270]">
+    <section className="rounded-[18px] border border-border p-6" aria-labelledby="edit-title">
+      <h2 id="edit-title" className="text-[13px] font-semibold uppercase tracking-wider text-muted-foreground">
         Change settings
       </h2>
       <p className={hint}>
@@ -195,13 +199,13 @@ export default function ConfigEditor({
           <label htmlFor="pack" className={label}>
             Active assistant
           </label>
-          <select id="pack" value={pack} onChange={(e) => setPack(e.target.value as typeof pack)} className={`${field} w-full`}>
+          <NativeSelect id="pack" value={pack} onChange={(e) => setPack(e.target.value as typeof pack)} className="w-full">
             {(assistants.length ? assistants : [{ id: "ticketing", name: "Ticketing" }, { id: "tv-retail", name: "TV retail" }]).map((a) => (
               <option key={a.id} value={a.id}>
                 {a.name}
               </option>
             ))}
-          </select>
+          </NativeSelect>
           <p className={hint}>Each assistant is an add-on pack with its own data, tools and manner (below). A shopper already in a session keeps the one they started with.</p>
         </div>
 
@@ -210,9 +214,9 @@ export default function ConfigEditor({
           {LANGUAGES.map((l) => (
             <div key={l.code} className="mb-1.5">
               <label className="flex items-center gap-2 text-[15px]">
-                <input type="checkbox" checked={languages.includes(l.code)} onChange={() => toggleLang(l.code)} className="h-5 w-5" />
+                <Checkbox checked={languages.includes(l.code)} onCheckedChange={() => toggleLang(l.code)} />
                 {l.label}
-                {l.draft && <span className="rounded-md border border-[#111111] px-1.5 text-xs font-semibold uppercase">draft</span>}
+                {l.draft && <span className="rounded-md border border-foreground px-1.5 text-xs font-semibold uppercase">draft</span>}
               </label>
               {l.draft && languages.includes(l.code) && <p className={hint}>{l.draft}</p>}
             </div>
@@ -223,7 +227,7 @@ export default function ConfigEditor({
           <label htmlFor="conf" className={label}>
             Ask to confirm below this speech confidence (0 to 1)
           </label>
-          <input id="conf" inputMode="decimal" value={confidence} onChange={(e) => setConfidence(e.target.value)} className={`${field} w-32`} />
+          <Input id="conf" inputMode="decimal" value={confidence} onChange={(e) => setConfidence(e.target.value)} className="w-32" />
           <p className={hint}>Higher asks more often. 0.7 is the default.</p>
         </div>
 
@@ -231,21 +235,21 @@ export default function ConfigEditor({
           <label htmlFor="maxq" className={label}>
             Most questions before showing buttons
           </label>
-          <input id="maxq" inputMode="numeric" value={maxQ} onChange={(e) => setMaxQ(e.target.value)} className={`${field} w-32`} />
+          <Input id="maxq" inputMode="numeric" value={maxQ} onChange={(e) => setMaxQ(e.target.value)} className="w-32" />
         </div>
 
         <div>
           <label htmlFor="rep" className={label}>
             Ask again after (seconds of silence)
           </label>
-          <input id="rep" inputMode="numeric" value={repromptS} onChange={(e) => setRepromptS(e.target.value)} className={`${field} w-32`} />
+          <Input id="rep" inputMode="numeric" value={repromptS} onChange={(e) => setRepromptS(e.target.value)} className="w-32" />
         </div>
 
         <div>
           <label htmlFor="reset" className={label}>
             Clear the session after (seconds of silence)
           </label>
-          <input id="reset" inputMode="numeric" value={resetS} onChange={(e) => setResetS(e.target.value)} className={`${field} w-32`} />
+          <Input id="reset" inputMode="numeric" value={resetS} onChange={(e) => setResetS(e.target.value)} className="w-32" />
           <p className={hint}>Must be longer than the time above.</p>
         </div>
 
@@ -254,13 +258,13 @@ export default function ConfigEditor({
             <label htmlFor="station" className={label}>
               Station of the demo kiosk
             </label>
-            <select id="station" value={kioskStation} onChange={(e) => setKioskStation(e.target.value)} className={`${field} w-full`}>
+            <NativeSelect id="station" value={kioskStation} onChange={(e) => setKioskStation(e.target.value)} className="w-full">
               {stations.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.name}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
             <p className={hint}>Routes and fares are worked out from here. A shop's counter sets its own, on its Counters page.</p>
           </div>
         )}
@@ -274,47 +278,46 @@ export default function ConfigEditor({
             </p>
             <div className="mt-3 grid gap-4">
               {assistants.map((a) => (
-                <div key={a.id} className="rounded-xl bg-[#F4F5F7] p-4">
+                <div key={a.id} className="rounded-xl bg-muted p-4">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-[15px] font-semibold">{a.name}</span>
-                    <span className="rounded-md border border-[#111111] px-1.5 text-xs font-semibold uppercase">{a.role === "sales" ? "Sales agent" : "Guide"}</span>
-                    {a.id === pack && <span className="rounded-md bg-[#111111] px-1.5 text-xs font-semibold uppercase text-white">Active</span>}
+                    <span className="rounded-md border border-foreground px-1.5 text-xs font-semibold uppercase">{a.role === "sales" ? "Sales agent" : "Guide"}</span>
+                    {a.id === pack && <span className="rounded-md bg-primary px-1.5 text-xs font-semibold uppercase text-primary-foreground">Active</span>}
                   </div>
-                  <p className="mt-1 text-sm text-[#5B6270]">{a.summary}</p>
-                  <p className="mt-1 text-sm text-[#5B6270]">Tools: {a.tools.map((t) => TOOL_NOTE[t] ?? t).join("; ") || "none"}.</p>
+                  <p className="mt-1 text-sm text-muted-foreground">{a.summary}</p>
+                  <p className="mt-1 text-sm text-muted-foreground">Tools: {a.tools.map((t) => TOOL_NOTE[t] ?? t).join("; ") || "none"}.</p>
                   <label htmlFor={`prompt-${a.id}`} className={`${label} mt-3`}>
                     How it behaves
                   </label>
-                  <textarea
+                  <Textarea
                     id={`prompt-${a.id}`}
                     value={prompts[a.id]}
                     maxLength={800}
                     rows={5}
                     onChange={(e) => setPrompts((p) => ({ ...p, [a.id]: e.target.value }))}
-                    className="w-full rounded-xl border-[1.5px] border-[#D5D8DE] bg-white p-3 text-[15px]"
+                    className="w-full"
                   />
                   <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-sm text-[#5B6270]">{prompts[a.id].length} / 800</span>
-                    <button
+                    <span className="text-sm text-muted-foreground">{prompts[a.id].length} / 800</span>
+                    <Button
                       type="button"
                       disabled={prompts[a.id].trim() === a.prompt}
                       onClick={() => setPrompts((p) => ({ ...p, [a.id]: a.prompt }))}
-                      className="h-9 rounded-lg border-[1.5px] border-[#111111] px-3 text-sm font-semibold disabled:opacity-40"
+                      variant="outline" size="sm"
                     >
                       Use the default
-                    </button>
+                    </Button>
                   </div>
                   {a.webSources.length > 0 && (
                     <label className="mt-3 flex items-start gap-2 text-[15px]">
-                      <input
-                        type="checkbox"
+                      <Checkbox
                         checked={webOn[a.id]}
-                        onChange={(e) => setWebOn((w) => ({ ...w, [a.id]: e.target.checked }))}
-                        className="mt-0.5 h-5 w-5"
+                        onCheckedChange={(checked) => setWebOn((w) => ({ ...w, [a.id]: checked === true }))}
+                        className="mt-0.5"
                       />
                       <span>
                         <span className="font-semibold">May look terms up on trusted websites</span>
-                        <span className="block text-sm text-[#5B6270]">
+                        <span className="block text-sm text-muted-foreground">
                           Only these sources count, and the answer names the site: {a.webSources.join(", ")}. Prices and offers always come from the store, never the web. Searches through OpenRouter when that is set up (a small charge per lookup), otherwise needs a Gemini plan that includes Google Search.
                         </span>
                       </span>
@@ -333,11 +336,11 @@ export default function ConfigEditor({
               <label htmlFor="hearing" className={label}>
                 Hearing (speech to text)
               </label>
-              <select id="hearing" value={hearing} onChange={(e) => setHearing(e.target.value as typeof hearing)} className={`${field} w-full`}>
+              <NativeSelect id="hearing" value={hearing} onChange={(e) => setHearing(e.target.value as typeof hearing)} className="w-full">
                 <option value="sarvam">Sarvam for every language (default)</option>
                 <option value="auto">Mixed: Deepgram for English, Sarvam for Hindi, Tamil and Auto language</option>
                 <option value="deepgram">Deepgram for every language</option>
-              </select>
+              </NativeSelect>
               <p className={hint}>
                 Sarvam is built for Indian languages and detects the language itself (needed for Auto); your store names are passed to it as key terms. Deepgram is faster to tune for English and gives a confidence score. A missing key falls back to the other provider.
               </p>
@@ -346,11 +349,11 @@ export default function ConfigEditor({
               <label htmlFor="voice" className={label}>
                 Voice (text to speech)
               </label>
-              <select id="voice" value={voice} onChange={(e) => setVoice(e.target.value as typeof voice)} className={`${field} w-full`}>
+              <NativeSelect id="voice" value={voice} onChange={(e) => setVoice(e.target.value as typeof voice)} className="w-full">
                 <option value="sarvam">Sarvam for every language: one voice for all (default)</option>
                 <option value="auto">Mixed: Deepgram for English, Sarvam for Hindi and Tamil</option>
                 <option value="deepgram">Deepgram for English only</option>
-              </select>
+              </NativeSelect>
               <p className={hint}>
                 Deepgram has no Hindi or Tamil voices. "Sarvam for every language" keeps the same voice when the customer switches language. Gemini (if open conversation is on) is the backup.
               </p>
@@ -361,24 +364,24 @@ export default function ConfigEditor({
         <fieldset className="md:col-span-2">
           <legend className={label}>Kiosk behaviour</legend>
           <label className="mb-2 flex items-start gap-2 text-[15px]">
-            <input type="checkbox" checked={handsFree} onChange={(e) => setHandsFree(e.target.checked)} className="mt-0.5 h-5 w-5" />
+            <Checkbox checked={handsFree} onCheckedChange={(checked) => setHandsFree(checked === true)} className="mt-0.5" />
             <span>
               <span className="font-semibold">Keep listening (hands-free)</span>
-              <span className="block text-sm text-[#5B6270]">After the first tap on the microphone the kiosk listens again by itself after each answer, so customers just talk.</span>
+              <span className="block text-sm text-muted-foreground">After the first tap on the microphone the kiosk listens again by itself after each answer, so customers just talk.</span>
             </span>
           </label>
           <label className="mb-2 flex items-start gap-2 text-[15px]">
-            <input type="checkbox" checked={camera} onChange={(e) => setCamera(e.target.checked)} className="mt-0.5 h-5 w-5" />
+            <Checkbox checked={camera} onCheckedChange={(checked) => setCamera(checked === true)} className="mt-0.5" />
             <span>
               <span className="font-semibold">Camera presence</span>
-              <span className="block text-sm text-[#5B6270]">Greets a customer who stops and starts over when they leave. The video stays in the counter's browser. Tell customers a camera is in use.</span>
+              <span className="block text-sm text-muted-foreground">Greets a customer who stops and starts over when they leave. The video stays in the counter's browser. Tell customers a camera is in use.</span>
             </span>
           </label>
           <label className="flex items-start gap-2 text-[15px]">
-            <input type="checkbox" checked={saveConvos} onChange={(e) => setSaveConvos(e.target.checked)} className="mt-0.5 h-5 w-5" />
+            <Checkbox checked={saveConvos} onCheckedChange={(checked) => setSaveConvos(checked === true)} className="mt-0.5" />
             <span>
               <span className="font-semibold">Save conversations</span>
-              <span className="block text-sm text-[#5B6270]">Keeps what customers say (phone numbers and emails hidden) for the Conversations page. Switch off to stop recording.</span>
+              <span className="block text-sm text-muted-foreground">Keeps what customers say (phone numbers and emails hidden) for the Conversations page. Switch off to stop recording.</span>
             </span>
           </label>
         </fieldset>
@@ -387,52 +390,52 @@ export default function ConfigEditor({
           <label htmlFor="turn" className={label}>
             Turn mode (live voice only)
           </label>
-          <select id="turn" value={turnMode} onChange={(e) => setTurnMode(e.target.value as typeof turnMode)} className={`${field} w-48`}>
+          <NativeSelect id="turn" value={turnMode} onChange={(e) => setTurnMode(e.target.value as typeof turnMode)} className="w-48">
             <option value="manual">Tap to speak</option>
             <option value="stt">Detect end of speech</option>
-          </select>
+          </NativeSelect>
         </div>
 
         <fieldset className="md:col-span-2">
           <legend className={label}>Optional features (they also need their keys)</legend>
           <div className="grid gap-3 md:grid-cols-2">
             {KEYED.map((k) => (
-              <div key={k.id} className="flex items-start justify-between gap-3 rounded-xl bg-[#F4F5F7] p-3">
+              <div key={k.id} className="flex items-start justify-between gap-3 rounded-xl bg-muted p-3">
                 <div>
                   <label htmlFor={k.id} className="text-[15px] font-semibold">
                     {k.label}
                   </label>
-                  <p className="text-sm text-[#5B6270]">{k.note}</p>
+                  <p className="text-sm text-muted-foreground">{k.note}</p>
                 </div>
-                <select
+                <NativeSelect
                   id={k.id}
                   value={mods[k.id]}
                   onChange={(e) => setMods((m) => ({ ...m, [k.id]: e.target.value }))}
-                  className={`${field} shrink-0`}
+                  className="shrink-0"
                 >
                   <option value="auto">Auto (on with keys)</option>
                   <option value="on">On</option>
                   <option value="off">Off</option>
-                </select>
+                </NativeSelect>
               </div>
             ))}
           </div>
         </fieldset>
 
         <div className="flex flex-wrap items-center gap-3 md:col-span-2">
-          <button type="submit" disabled={busy} className="h-12 rounded-xl bg-[#111111] px-6 text-base font-semibold text-white disabled:opacity-40">
+          <Button type="submit" disabled={busy} size="lg">
             {busy ? "Saving..." : "Save settings"}
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
             disabled={busy || !isOverridden}
             onClick={() => void call("DELETE")}
-            className="h-12 rounded-xl border-[1.5px] border-[#111111] px-6 text-base font-semibold disabled:opacity-40"
+            variant="outline" size="lg"
           >
             Back to defaults
-          </button>
+          </Button>
           {msg && (
-            <p role={msg.ok ? "status" : "alert"} className={`max-w-full whitespace-pre-wrap rounded-lg p-3 text-sm font-medium ${msg.ok ? "bg-[#EAF5EC]" : "bg-[#FBEAEA]"}`}>
+            <p role={msg.ok ? "status" : "alert"} className={`max-w-full whitespace-pre-wrap rounded-lg p-3 text-sm font-medium ${msg.ok ? "bg-success text-success-foreground" : "bg-destructive/10"}`}>
               {msg.text}
             </p>
           )}

@@ -37,12 +37,12 @@ export default async function ShopsPage() {
         </Card>
         <Card title="Counters online">
           <p className="text-3xl font-bold">
-            {data.totals.online} <span className="text-lg font-medium text-[#5B6270]">of {data.totals.kiosks}</span>
+            {data.totals.online} <span className="text-lg font-medium text-muted-foreground">of {data.totals.kiosks}</span>
           </p>
         </Card>
         <Card title="Estimated cost, 30 days">
           <p className="text-3xl font-bold">₹{Math.round(data.totals.cost30d).toLocaleString("en-IN")}</p>
-          <p className="mt-1 text-sm text-[#5B6270]">{data.totals.conversations30d} {data.totals.conversations30d === 1 ? "chat" : "chats"}</p>
+          <p className="mt-1 text-sm text-muted-foreground">{data.totals.conversations30d} {data.totals.conversations30d === 1 ? "chat" : "chats"}</p>
         </Card>
       </div>
       <ShopsConsole shops={data.shops} kinds={kinds} tags={tags} />

@@ -1,5 +1,7 @@
 "use client";
 
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { useState } from "react";
 
 /** Where a new kiosk enters its pairing code (eight digits, made by the shop's manager or the platform admin). After that this device is that counter. */
@@ -18,11 +20,11 @@ export default function PairPage() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-slate-50 p-6">
-      <form onSubmit={submit} className="w-full max-w-md rounded-3xl bg-white p-8 shadow-lg">
-        <h1 className="text-2xl font-bold text-slate-900">Set up this kiosk</h1>
-        <p className="mt-2 text-slate-600">Enter the eight-digit code from your manager. It works once, for ten minutes.</p>
-        <input
+    <main className="flex min-h-screen items-center justify-center bg-background p-6">
+      <form onSubmit={submit} className="w-full max-w-md rounded-3xl bg-card p-8 shadow-lg">
+        <h1 className="text-2xl font-bold text-foreground">Set up this kiosk</h1>
+        <p className="mt-2 text-foreground">Enter the eight-digit code from your manager. It works once, for ten minutes.</p>
+        <Input
           value={code}
           onChange={(e) => setCode(e.target.value.replace(/[^\d ]/g, "").slice(0, 10))}
           inputMode="numeric"
@@ -30,17 +32,17 @@ export default function PairPage() {
           autoFocus
           aria-label="Pairing code"
           placeholder="1234 5678"
-          className="mt-6 w-full rounded-2xl border border-slate-300 px-4 py-4 text-center text-3xl tracking-widest text-slate-900"
+          className="mt-6 w-full text-center text-3xl tracking-widest"
         />
-        <button
+        <Button
           type="submit"
           disabled={state === "busy" || code.replace(/\s/g, "").length !== 8}
-          className="mt-4 w-full rounded-2xl bg-slate-900 px-4 py-4 text-lg font-semibold text-white disabled:opacity-40"
+          size="lg" className="mt-4 w-full"
         >
           {state === "busy" ? "Checking…" : "Pair this kiosk"}
-        </button>
-        {state === "bad" && <p className="mt-3 text-red-700">That code did not work. Check it, or ask for a new one.</p>}
-        {state === "slow" && <p className="mt-3 text-red-700">Too many tries. Wait a minute.</p>}
+        </Button>
+        {state === "bad" && <p className="mt-3 text-destructive">That code did not work. Check it, or ask for a new one.</p>}
+        {state === "slow" && <p className="mt-3 text-destructive">Too many tries. Wait a minute.</p>}
       </form>
     </main>
   );

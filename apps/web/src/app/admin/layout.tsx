@@ -35,7 +35,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
   if (!who.ok) {
     if (who.error === "login_required") return <LoginForm pin={adminProtected()} accounts={dbEnabled()} />;
     return (
-      <p role="alert" className="m-10 rounded-[14px] border border-[#111111] bg-[#F4F5F7] p-4 font-medium">
+      <p role="alert" className="m-10 rounded-[14px] border border-foreground bg-muted p-4 font-medium">
         {who.error === "shop_suspended" ? "This shop is switched off. Ask the platform admin." : "The database is not answering. Try again in a moment."}
       </p>
     );
@@ -66,22 +66,22 @@ export default async function AdminLayout({ children }: { children: ReactNode })
   }
 
   return (
-    <div className="min-h-screen bg-[#FAFAFB] text-[#111111] md:flex">
+    <div className="min-h-screen bg-background text-foreground md:flex">
       <Sidebar signedIn={protectedAdmin} role={actor.role} email={actor.email} shopId={shopId} shopName={shopName} shops={shops} database={!!pool} kind={kind} />
       <div className="min-w-0 flex-1">
         {!protectedAdmin && (
-          <p role="alert" className="border-b border-[#111111] bg-[#F4F5F7] px-6 py-3 text-[15px] font-medium md:px-10">
+          <p role="alert" className="border-b border-foreground bg-muted px-6 py-3 text-[15px] font-medium md:px-10">
             No ADMIN_PIN is set, so anyone who can open this page can change the settings. Fine on this computer. Set ADMIN_PIN before
             sharing a link.
           </p>
         )}
         {actor.role === "platform_admin" && shopId !== "demo" && (
-          <p role="status" className="border-b border-[#D5D8DE] bg-[#FFF8E1] px-6 py-3 text-[15px] md:px-10">
+          <p role="status" className="border-b border-border bg-warning text-warning-foreground px-6 py-3 text-[15px] md:px-10">
             You opened <span className="font-semibold">{shopName}</span> as the platform admin. What you change here is recorded under your name.
           </p>
         )}
         {setup?.attention && (
-          <p role="status" className="border-b border-[#D5D8DE] bg-[#F4F5F7] px-6 py-3 text-[15px] md:px-10">
+          <p role="status" className="border-b border-border bg-muted px-6 py-3 text-[15px] md:px-10">
             <span className="font-semibold">{setup.summary}</span> {setup.line}{" "}
             <Link href="/admin/settings" className="underline">
               See keys

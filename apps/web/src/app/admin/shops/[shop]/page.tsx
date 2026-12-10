@@ -41,7 +41,7 @@ export default async function ShopPage({ params }: { params: Promise<{ shop: str
       {ctx.actor.role === "platform_admin" && (
         <p className="mb-3 text-[15px]">
           <Link href="/admin/shops" className="font-semibold underline">Shops</Link>
-          <span className="text-[#5B6270]"> › {shop.name}</span>
+          <span className="text-muted-foreground"> › {shop.name}</span>
         </p>
       )}
       <PageHeader scope="shop" title={shop.name} subtitle={`${packName(shop.vertical)}. ${kiosks.length} ${kiosks.length === 1 ? "counter" : "counters"}.`} />
@@ -50,7 +50,7 @@ export default async function ShopPage({ params }: { params: Promise<{ shop: str
           <Card key={k.id}>
             <p className="text-lg font-bold">{k.name}</p>
             <p className="text-[15px]">{presetName(shop, k)}</p>
-            <p className="text-sm text-[#5B6270]">{!k.paired ? "Not paired yet" : k.lastSeenAt ? `Last used ${when(new Date(k.lastSeenAt).getTime())}` : "Paired, not used yet"}{k.draft ? " · has a draft" : ""}</p>
+            <p className="text-sm text-muted-foreground">{!k.paired ? "Not paired yet" : k.lastSeenAt ? `Last used ${when(new Date(k.lastSeenAt).getTime())}` : "Paired, not used yet"}{k.draft ? " · has a draft" : ""}</p>
             <p className="mt-3">
               <Link href={`/admin/shops/${encodeURIComponent(shop.id)}/counters/${encodeURIComponent(k.id)}`} className="font-semibold underline">Open</Link>
             </p>

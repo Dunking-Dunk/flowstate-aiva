@@ -1,5 +1,8 @@
 "use client";
 
+import ModeToggle from "@/modules/admin/ModeToggle";
+import { Button } from "@/components/ui/button";
+import { NativeSelect } from "@/components/ui/native-select";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
@@ -78,22 +81,23 @@ export default function Sidebar({
   }
 
   return (
-    <aside className="border-b border-[#E4E6EB] bg-white md:sticky md:top-0 md:flex md:h-screen md:w-[264px] md:shrink-0 md:flex-col md:border-b-0 md:border-r">
+    <aside className="border-b border-border bg-card md:sticky md:top-0 md:flex md:h-screen md:w-[264px] md:shrink-0 md:flex-col md:border-b-0 md:border-r">
       <div className="flex flex-col gap-1 px-6 py-5">
         <div className="flex items-center gap-3">
           <span className="text-[22px] font-bold tracking-wide">AIVA</span>
-          <span className="text-base text-[#5B6270]">{platform ? "Platform" : "Shop manager"}</span>
+          <span className="mr-auto text-base text-muted-foreground">{platform ? "Platform" : "Shop manager"}</span>
+          <ModeToggle />
         </div>
         <span className="truncate text-[15px] font-semibold" title={shopName}>
           {shopName}
         </span>
         {platform && shops.length > 0 && (
-          <label className="mt-1 block text-[13px] text-[#5B6270]">
+          <label className="mt-1 block text-[13px] text-muted-foreground">
             Open a shop
-            <select
+            <NativeSelect
               value={shopId}
               onChange={(e) => void open(e.target.value)}
-              className="mt-1 block h-10 w-full rounded-lg border-[1.5px] border-[#D5D8DE] bg-white px-2 text-[15px] text-[#111111]"
+              className="mt-1 block h-10 w-full"
             >
               <option value="demo">Demo shop (this install)</option>
               {shops
@@ -103,20 +107,20 @@ export default function Sidebar({
                     {s.name}
                   </option>
                 ))}
-            </select>
+            </NativeSelect>
           </label>
         )}
       </div>
       <nav aria-label="Admin" className="flex gap-1 overflow-x-auto px-3 pb-3 md:flex-1 md:flex-col md:overflow-y-auto md:overflow-x-visible">
         {onPlatform && (
-          <Link href="/admin" className="shrink-0 rounded-xl border-[1.5px] border-[#D5D8DE] px-3.5 py-2.5 text-[15px] font-semibold">
+          <Link href="/admin" className="shrink-0 rounded-xl border border-border px-3.5 py-2.5 text-[15px] font-semibold">
             Inside {shopName} →
           </Link>
         )}
         {groups.map((g) => (
           <div key={g.group} className="flex shrink-0 gap-1 md:flex-col" role="group" aria-label={g.title}>
             {showHeadings && (
-              <span className={`shrink-0 self-center whitespace-nowrap px-2 text-[11px] font-semibold uppercase tracking-[0.14em] md:self-auto md:whitespace-normal md:px-3.5 md:pb-1 md:pt-3 ${g.group === "shop" ? "text-[#111111]" : g.group === "shared" ? "text-[#8A6A00]" : "text-[#1B3A8A]"}`}>
+              <span className={`shrink-0 self-center whitespace-nowrap px-2 text-[11px] font-semibold uppercase tracking-[0.14em] md:self-auto md:whitespace-normal md:px-3.5 md:pb-1 md:pt-3 ${g.group === "shop" ? "text-foreground" : g.group === "shared" ? "text-warning-foreground" : "text-info-foreground"}`}>
                 <span className="md:hidden">{g.short}</span>
                 <span className="hidden md:inline">{g.title}</span>
               </span>
@@ -126,24 +130,24 @@ export default function Sidebar({
                 key={item.href}
                 href={item.href}
                 aria-current={current(item.href) ? "page" : undefined}
-                className={`shrink-0 rounded-xl px-3.5 py-2.5 ${g.group !== "shop" ? "border-l-4 " + (g.group === "shared" ? "border-l-[#FFD45E]" : "border-l-[#9DB8FF]") : ""} ${current(item.href) ? "bg-[#111111] text-white" : "text-[#111111] hover:bg-[#F4F5F7]"}`}
+                className={`shrink-0 rounded-xl px-3.5 py-2.5 ${g.group !== "shop" ? "border-l-4 " + (g.group === "shared" ? "border-l-amber-400" : "border-l-blue-400") : ""} ${current(item.href) ? "bg-primary text-primary-foreground" : "text-foreground hover:bg-muted"}`}
               >
                 <span className="block text-[15px] font-semibold">{item.label}</span>
-                <span className={`hidden text-[13px] md:block ${current(item.href) ? "text-white/70" : "text-[#5B6270]"}`}>{item.hint}</span>
+                <span className={`hidden text-[13px] md:block ${current(item.href) ? "text-primary-foreground/70" : "text-muted-foreground"}`}>{item.hint}</span>
               </Link>
             ))}
           </div>
         ))}
       </nav>
-      <div className="hidden flex-col gap-2 border-t border-[#E4E6EB] p-4 md:flex">
-        {email && <span className="truncate px-1 text-[13px] text-[#5B6270]">{email}</span>}
-        <a href="/" target="_blank" rel="noreferrer" className="rounded-xl border-[1.5px] border-[#D5D8DE] px-3.5 py-2.5 text-center text-[15px] font-semibold">
+      <div className="hidden flex-col gap-2 border-t border-border p-4 md:flex">
+        {email && <span className="truncate px-1 text-[13px] text-muted-foreground">{email}</span>}
+        <a href="/" target="_blank" rel="noreferrer" className="rounded-xl border border-border px-3.5 py-2.5 text-center text-[15px] font-semibold">
           Open the kiosk
         </a>
         {signedIn && (
-          <button type="button" onClick={() => void signOut()} className="rounded-xl px-3.5 py-2.5 text-center text-[15px] font-semibold text-[#5B6270] underline">
+          <Button type="button" onClick={() => void signOut()} variant="link" className="h-auto p-0 text-center text-muted-foreground">
             Sign out
-          </button>
+          </Button>
         )}
       </div>
     </aside>

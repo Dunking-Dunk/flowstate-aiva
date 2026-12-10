@@ -2,6 +2,74 @@
 @tailwind components;
 @tailwind utilities;
 
+/* shadcn/ui's tokens: neutral, with AIVA's rounder corners. success, warning and info are ours, for notices and the "what does this change reach" badges. */
+@layer base {
+  :root {
+    --background: 0 0% 98%;
+    --foreground: 0 0% 6%;
+    --card: 0 0% 100%;
+    --card-foreground: 0 0% 6%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 0 0% 6%;
+    --primary: 0 0% 7%;
+    --primary-foreground: 0 0% 98%;
+    --secondary: 220 14% 96%;
+    --secondary-foreground: 0 0% 9%;
+    --muted: 220 14% 96%;
+    --muted-foreground: 220 9% 39%;
+    --accent: 220 14% 94%;
+    --accent-foreground: 0 0% 9%;
+    --destructive: 0 72% 45%;
+    --destructive-foreground: 0 0% 98%;
+    --success: 132 38% 94%;
+    --success-foreground: 140 60% 20%;
+    --warning: 46 100% 91%;
+    --warning-foreground: 46 100% 18%;
+    --info: 222 100% 93%;
+    --info-foreground: 224 64% 33%;
+    --border: 220 12% 88%;
+    --input: 220 12% 85%;
+    --ring: 221 83% 53%;
+    --radius: 0.75rem;
+  }
+
+  .dark {
+    --background: 0 0% 5%;
+    --foreground: 0 0% 96%;
+    --card: 0 0% 8%;
+    --card-foreground: 0 0% 96%;
+    --popover: 0 0% 9%;
+    --popover-foreground: 0 0% 96%;
+    --primary: 0 0% 96%;
+    --primary-foreground: 0 0% 8%;
+    --secondary: 0 0% 15%;
+    --secondary-foreground: 0 0% 96%;
+    --muted: 0 0% 14%;
+    --muted-foreground: 0 0% 66%;
+    --accent: 0 0% 17%;
+    --accent-foreground: 0 0% 96%;
+    --destructive: 0 70% 58%;
+    --destructive-foreground: 0 0% 8%;
+    --success: 140 35% 13%;
+    --success-foreground: 132 45% 78%;
+    --warning: 44 60% 13%;
+    --warning-foreground: 46 90% 74%;
+    --info: 222 45% 17%;
+    --info-foreground: 218 100% 82%;
+    --border: 0 0% 18%;
+    --input: 0 0% 24%;
+    --ring: 217 91% 65%;
+  }
+
+  /* A bare "border" takes the theme's line colour in the dark. Not in the light, so the kiosk keeps Tailwind's own. */
+  .dark *,
+  .dark ::before,
+  .dark ::after {
+    border-color: hsl(var(--border));
+  }
+}
+
+
 html,
 body {
   height: 100%;

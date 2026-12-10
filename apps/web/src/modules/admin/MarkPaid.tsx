@@ -1,5 +1,6 @@
 "use client";
 
+import { Button } from "@/components/ui/button";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { api, look } from "./client";
@@ -22,8 +23,8 @@ export default function MarkPaid({ orderId, amount }: { orderId: string; amount:
 
   return (
     <span className="flex flex-wrap items-center gap-2">
-      <button type="button" onClick={() => void mark()} disabled={busy} className={look.secondary}>{busy ? "Saving..." : "Mark paid"}</button>
-      {error && <span role="alert" className="text-sm text-red-700">{error}</span>}
+      <Button type="button" onClick={() => void mark()} disabled={busy} variant="outline">{busy ? "Saving..." : "Mark paid"}</Button>
+      {error && <span role="alert" className="text-sm text-destructive">{error}</span>}
     </span>
   );
 }

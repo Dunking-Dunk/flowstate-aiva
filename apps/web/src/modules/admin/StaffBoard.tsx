@@ -1,5 +1,7 @@
 "use client";
 
+import ModeToggle from "@/modules/admin/ModeToggle";
+import { Button } from "@/components/ui/button";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "./client";
 import type { StaffBoard as Board } from "@/modules/postgres/data.mjs";
@@ -45,27 +47,26 @@ export default function StaffBoard({ shopName, who }: { shopName: string; who: s
     window.location.reload();
   }
 
-  const card = "rounded-2xl border-[1.5px] border-[#D5D8DE] bg-white p-4";
-  const big = "h-12 w-full rounded-xl bg-[#111111] text-base font-semibold text-white disabled:opacity-40";
-  const quiet = "h-12 w-full rounded-xl border-[1.5px] border-[#D5D8DE] bg-white text-base font-semibold disabled:opacity-40";
+  const card = "rounded-2xl border border-border bg-card p-4";
   const waiting = board ? board.calls.length + board.orders.length : 0;
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-[560px] flex-col gap-3 bg-[#FAFAFB] p-4 text-[#111111]">
-      <header className="flex items-baseline justify-between gap-3">
-        <h1 className="text-2xl font-bold">{shopName}</h1>
-        <span className="text-sm font-semibold text-[#5B6270]" role="status">{board ? (waiting ? `${waiting} waiting` : "Nothing waiting") : "Loading..."}</span>
+    <main className="mx-auto flex min-h-screen max-w-[560px] flex-col gap-3 bg-background p-4 text-foreground">
+      <header className="flex items-center justify-between gap-3">
+        <h1 className="mr-auto text-2xl font-bold">{shopName}</h1>
+        <span className="text-sm font-semibold text-muted-foreground" role="status">{board ? (waiting ? `${waiting} waiting` : "Nothing waiting") : "Loading..."}</span>
+        <ModeToggle />
       </header>
-      {error && <p role="alert" className="rounded-xl bg-[#FFF8E1] p-3 text-sm font-semibold">{error}</p>}
+      {error && <p role="alert" className="rounded-xl bg-warning text-warning-foreground p-3 text-sm font-semibold">{error}</p>}
 
       {board?.calls.map((c) => (
-        <section key={c.id} className={`${card} border-2 border-[#C79A00]`}>
+        <section key={c.id} className={`${card} border-2 border-amber-500`}>
           <p className="text-lg font-bold">{c.counter ?? "A counter"} asks for help</p>
-          <p className="mb-3 text-sm text-[#5B6270]">{time(c.at)} · customer speaks {LANGUAGE[c.lang] ?? c.lang}{c.claimedBy ? ` · ${c.claimedBy.replace(/^\w+:/, "")} is coming` : ""}</p>
+          <p className="mb-3 text-sm text-muted-foreground">{time(c.at)} · customer speaks {LANGUAGE[c.lang] ?? c.lang}{c.claimedBy ? ` · ${c.claimedBy.replace(/^\w+:/, "")} is coming` : ""}</p>
           {c.claimedBy ? (
-            <button disabled={busy === `c${c.id}`} onClick={() => void act(`c${c.id}`, { action: "done", call: c.id })} className={quiet}>Done</button>
+            <Button disabled={busy === `c${c.id}`} onClick={() => void act(`c${c.id}`, { action: "done", call: c.id })} variant="outline" className="h-12 w-full text-base">Done</Button>
           ) : (
-            <button disabled={busy === `c${c.id}`} onClick={() => void act(`c${c.id}`, { action: "coming", call: c.id })} className={big}>I&apos;m coming</button>
+            <Button disabled={busy === `c${c.id}`} onClick={() => void act(`c${c.id}`, { action: "coming", call: c.id })} className="h-12 w-full text-base">I&apos;m coming</Button>
           )}
         </section>
       ))}
@@ -81,16 +82,16 @@ export default function StaffBoard({ shopName, who }: { shopName: string; who: s
             <ul className="my-1 text-base">
               {o.lines.map((l, i) => <li key={i}>{l.qty > 1 ? `${l.qty} × ` : ""}{l.label}</li>)}
             </ul>
-            <p className="mb-3 text-sm text-[#5B6270]">{time(o.at)}{o.counter ? ` · ${o.counter}` : ""} · {toPay ? "to pay here" : o.payMethod === "none" ? "nothing to pay" : "paid"}</p>
+            <p className="mb-3 text-sm text-muted-foreground">{time(o.at)}{o.counter ? ` · ${o.counter}` : ""} · {toPay ? "to pay here" : o.payMethod === "none" ? "nothing to pay" : "paid"}</p>
             {toPay && asking === o.orderId ? (
               <div className="flex gap-2">
-                <button disabled={busy === o.orderId} onClick={() => void act(o.orderId, { action: "paid", order: o.orderId })} className={big}>Yes, I got {rupees(o.total)}</button>
-                <button onClick={() => setAsking("")} className={quiet}>No</button>
+                <Button disabled={busy === o.orderId} onClick={() => void act(o.orderId, { action: "paid", order: o.orderId })} className="h-12 w-full text-base">Yes, I got {rupees(o.total)}</Button>
+                <Button onClick={() => setAsking("")} variant="outline" className="h-12 w-full text-base">No</Button>
               </div>
             ) : toPay ? (
-              <button onClick={() => setAsking(o.orderId)} className={big}>Mark paid</button>
+              <Button onClick={() => setAsking(o.orderId)} className="h-12 w-full text-base">Mark paid</Button>
             ) : (
-              <button disabled={busy === o.orderId} onClick={() => void act(o.orderId, { action: "handed", order: o.orderId })} className={quiet}>Handed over</button>
+              <Button disabled={busy === o.orderId} onClick={() => void act(o.orderId, { action: "handed", order: o.orderId })} variant="outline" className="h-12 w-full text-base">Handed over</Button>
             )}
           </section>
         );
@@ -98,7 +99,7 @@ export default function StaffBoard({ shopName, who }: { shopName: string; who: s
 
       {board && board.failed.length > 0 && (
         <section className={card}>
-          <p className="text-sm font-semibold uppercase tracking-wider text-[#5B6270]">Receipts that did not get through</p>
+          <p className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">Receipts that did not get through</p>
           <ul className="mt-1 text-base">
             {board.failed.map((m) => <li key={m.id}>{m.orderId} · {m.channel === "email" ? "email" : `${m.channel === "sms" ? "SMS" : "WhatsApp"}, number ending ${m.last2}`} · {time(m.at)}</li>)}
           </ul>
@@ -106,9 +107,9 @@ export default function StaffBoard({ shopName, who }: { shopName: string; who: s
       )}
 
       {who && (
-        <footer className="mt-auto flex items-center justify-between gap-3 pt-3 text-sm text-[#5B6270]">
+        <footer className="mt-auto flex items-center justify-between gap-3 pt-3 text-sm text-muted-foreground">
           <span className="truncate">{who}</span>
-          <button onClick={() => void signOut()} className="font-semibold underline">Sign out</button>
+          <Button onClick={() => void signOut()} variant="link" className="h-auto p-0">Sign out</Button>
         </footer>
       )}
     </main>
