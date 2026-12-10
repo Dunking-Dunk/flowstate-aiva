@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { FleetRow } from "@/core/fleet";
@@ -70,7 +71,7 @@ export default function ShopsConsole({ shops, kinds, tags }: { shops: FleetRow[]
         {shown.length === 0 && <li className="rounded-[18px] border-[1.5px] border-[#D5D8DE] bg-white px-4 py-8 text-center text-[#5B6270]">No shops here yet.</li>}
         {shown.map((s) => (
           <li key={s.id} className={`rounded-[18px] border-[1.5px] border-[#D5D8DE] bg-white p-4 ${s.status === "suspended" ? "opacity-60" : ""}`}>
-            <span className="font-semibold">{s.name}</span>
+            <Link href={`/admin/shops/${encodeURIComponent(s.id)}`} className="font-semibold underline">{s.name}</Link>
             <span className="block font-mono text-xs text-[#5B6270]">{s.id} · {kinds.find((k) => k.id === s.vertical)?.name ?? s.vertical}</span>
             <span className="mt-1 flex flex-wrap gap-1">
               {s.status === "suspended" && <Badge tone="dark">Switched off</Badge>}
@@ -110,7 +111,7 @@ export default function ShopsConsole({ shops, kinds, tags }: { shops: FleetRow[]
             {shown.map((s) => (
               <tr key={s.id} className={s.status === "suspended" ? "opacity-60" : ""}>
                 <td className="border-b border-[#E4E6EB] px-4 py-3">
-                  <span className="font-semibold">{s.name}</span>
+                  <Link href={`/admin/shops/${encodeURIComponent(s.id)}`} className="font-semibold underline">{s.name}</Link>
                   <span className="block font-mono text-xs text-[#5B6270]">
                     {s.id} · {kinds.find((k) => k.id === s.vertical)?.name ?? s.vertical}
                   </span>

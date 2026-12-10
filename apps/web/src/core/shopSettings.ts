@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { LangSchema } from "./config";
-import { PresetIdSchema, SellingSchema } from "./presets";
+import { PresetIdSchema, NotesSchema, PaymentSchema, SellingSchema, StagesSchema } from "./presets";
 import { VerticalSchema } from "./verticals";
 
 /**
@@ -18,7 +18,11 @@ export const ShopSettingsSchema = z.strictObject({
   /** How this counter sells (packs/presets), and the switches changed from it. */
   preset: PresetIdSchema,
   /** "online": the customer pays on the screen (Stripe when its key is set, else the demo). "counter": staff take the money. */
-  payment: z.enum(["online", "counter"]).optional(),
+  payment: PaymentSchema.optional(),
+  stages: StagesSchema.optional(),
+  notes: NotesSchema.optional(),
+  tone: z.string().max(400).optional(),
+  note: z.string().max(200).optional(),
   selling: SellingSchema,
   /** Where this counter stands (a metro station id): the guide gives routes and fares from here. */
   kioskStation: z.string().trim().min(1).max(60),

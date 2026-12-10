@@ -30,6 +30,8 @@ class Role:
     items: list = field(default_factory=list)  # sales: the catalog to recommend from (the app's own data, with its prices)
     details: dict = field(default_factory=dict)  # sales: what the assistant may set (sizes allowed, minimum budget, uses)
     upsell: bool = True  # whether this counter offers add-ons on its own
+    needs: str = "ask"  # "skip": show products without asking about them first
+    notes: dict = field(default_factory=dict)  # wording for one point of the sale: "finding", "offering"
 
     def has(self, tool: str) -> bool:
         return tool in self.tools
@@ -45,10 +47,12 @@ def from_json(data: dict) -> Role | None:
             name=str(data.get("name", "")),
             kind="sales" if data.get("role") == "sales" else "guide",
             place=str(data.get("place", ""))[:200],
-            prompt=str(data.get("prompt", "")).strip()[:1500],  # the pack's or the shop's words (800), and a preset's manner
+            prompt=str(data.get("prompt", "")).strip()[:2200],  # the catalogue type's words, a preset's manner, the shop's tone and a counter's note
             tools=tools,
             web_enabled=bool(web.get("enabled")),
             sources=[s for s in web.get("sources", []) if isinstance(s, str)],
+            needs="skip" if data.get("needs") == "skip" else "ask",
+            notes={k: str(v).strip()[:200] for k, v in (data.get("notes") or {}).items() if k in ("finding", "offering") and str(v).strip()},
             items=[i for i in data.get("items", []) if isinstance(i, dict) and "id" in i and "price" in i],
             details=data.get("details") if isinstance(data.get("details"), dict) else {},
             upsell=data.get("upsell") is not False,

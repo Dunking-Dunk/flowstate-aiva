@@ -3,6 +3,16 @@
   "name": "Cafe or canteen",
   "summary": "Short and warm: what they want, the size, the milk, and one light add-on.",
   "manner": "Be a friendly counter hand: ask nothing beyond what the order needs, and mention one add-on lightly.",
-  "packs": ["cafe"],
-  "selling": { "severalProducts": true, "upsell": true, "pictures": false }
+  "packs": [
+    "cafe"
+  ],
+  "selling": {
+    "severalProducts": true,
+    "upsell": true,
+    "pictures": false
+  },
+  "stages": {
+    "compare": false,
+    "offers": 1
+  }
 }

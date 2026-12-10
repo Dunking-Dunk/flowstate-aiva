@@ -705,7 +705,7 @@ export function BillScreen({ view, t, orderId, onTap }: { view: ViewModel; t: St
           <span>00AAAAA0000A0Z0</span>
         </div>
         <div className="flex justify-between border-t border-gray-200 pt-3 text-2xl font-bold">
-          <span>{view.receipt?.unpaid ? t.toBePaid : t.totalPaid}</span>
+          <span>{view.receipt?.free ? t.nothingToPay : view.receipt?.unpaid ? t.toBePaid : t.totalPaid}</span>
           <span>{inr(view.total)}</span>
         </div>
         {view.receipt?.url && (
@@ -723,6 +723,8 @@ export function BillScreen({ view, t, orderId, onTap }: { view: ViewModel; t: St
         {view.receipt?.failed && <p role="alert" className="font-semibold text-red-700 portrait:text-xl">{t.sendFailed}</p>}
         {byEmail && view.receipt?.email ? (
           <EmailPad t={t} onSend={(address) => onTap("button", emailTap(address))} onSkip={() => onTap("button", TAP.skipBill)} />
+        ) : view.receipt?.noPhone ? (
+          <button onClick={() => onTap("button", TAP.done)} className={`${primary} h-14 text-lg portrait:h-20 portrait:text-2xl`}>{t.gotIt}</button>
         ) : (
           <>
         <label className="flex flex-col gap-1.5">
@@ -776,7 +778,9 @@ export function BillScreen({ view, t, orderId, onTap }: { view: ViewModel; t: St
             {byEmail ? t.phoneReceipt : t.emailReceipt}
           </button>
         )}
-        <span className="text-sm text-gray-500 portrait:text-lg">{view.receipt?.whatsapp || (byEmail && view.receipt?.email) ? t.sendingReal : t.sendingSimulated}</span>
+        {(!view.receipt?.noPhone || (byEmail && view.receipt?.email)) && (
+          <span className="text-sm text-gray-500 portrait:text-lg">{view.receipt?.whatsapp || (byEmail && view.receipt?.email) ? t.sendingReal : t.sendingSimulated}</span>
+        )}
       </section>
     </div>
   );
@@ -892,7 +896,7 @@ export function PrintReceipt({ view, t, orderId }: { view: ViewModel; t: Strings
             <td className="py-2 text-right">00AAAAA0000A0Z0</td>
           </tr>
           <tr className="border-t-2 border-black font-bold">
-            <td className="py-2">{view.receipt?.unpaid ? t.toBePaid : t.totalPaid}</td>
+            <td className="py-2">{view.receipt?.free ? t.nothingToPay : view.receipt?.unpaid ? t.toBePaid : t.totalPaid}</td>
             <td className="py-2 text-right">{inr(view.total)}</td>
           </tr>
         </tbody>

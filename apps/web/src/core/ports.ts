@@ -37,9 +37,11 @@ export type NotifyPort = NotificationModule;
 
 /** Where a receipt can be sent for real, and an address to read it at. */
 export interface ReceiptPort {
+  /** false: this counter takes no phone numbers. */
+  phone?: boolean;
   channels(): { whatsapp: boolean; email: boolean };
   /** Keeps the receipt and gives its address; undefined when a customer's phone could not reach it. */
-  save(receipt: { orderId: string; lines: { label: string; qty: number; unitPrice: number }[]; total: number; unpaid: boolean }): Promise<string | undefined>;
+  save(receipt: { orderId: string; lines: { label: string; qty: number; unitPrice: number }[]; total: number; unpaid: boolean; free?: boolean }): Promise<string | undefined>;
 }
 
 export interface Ports {

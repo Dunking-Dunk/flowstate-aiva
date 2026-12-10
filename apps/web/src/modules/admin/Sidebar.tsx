@@ -51,11 +51,15 @@ export default function Sidebar({
   kind: string;
 }) {
   const path = usePathname() ?? "/admin";
-  const current = (href: string) => (href === "/admin" ? path === "/admin" : path.startsWith(href));
+  // A counter's page lives under its shop's address, and belongs to "Counters" in the menu.
+  const here = /^\/admin\/shops\/[^/]+/.test(path) ? "/admin/kiosks" : path;
+  const current = (href: string) => (href === "/admin" ? here === "/admin" : here === href || here.startsWith(`${href}/`));
   const platform = role === "platform_admin";
   const ctx = { platform, ownShop: shopId !== "demo", database };
 
-  const visible = ITEMS.filter((item) => item.show(ctx));
+  // Two menus for the platform admin: running the platform, or inside one shop. Which one follows from the address; one link crosses over.
+  const onPlatform = platform && database && (path === "/admin/shops" || path.startsWith("/admin/settings") || path.startsWith("/admin/places"));
+  const visible = ITEMS.filter((item) => item.show(ctx) && (!platform || !database || (onPlatform ? item.group !== "shop" : item.group === "shop" || item.href === "/admin/shops")));
   const TITLES: Record<Group, string> = { shop: platform ? "This shop" : "Your shop", shared: `Shared by every ${kind} shop`, platform: "Whole platform" };
   const SHORT: Record<Group, string> = { shop: "Shop", shared: "Shared", platform: "Platform" }; // the heading on a phone, where the menu is one row
   const groups = (["shop", "shared", "platform"] as Group[]).map((group) => ({ group, title: TITLES[group], short: SHORT[group], items: visible.filter((i) => i.group === group) })).filter((g) => g.items.length > 0);
@@ -102,6 +106,11 @@ export default function Sidebar({
         )}
       </div>
       <nav aria-label="Admin" className="flex gap-1 overflow-x-auto px-3 pb-3 md:flex-1 md:flex-col md:overflow-y-auto md:overflow-x-visible">
+        {onPlatform && (
+          <Link href="/admin" className="shrink-0 rounded-xl border-[1.5px] border-[#D5D8DE] px-3.5 py-2.5 text-[15px] font-semibold">
+            Inside {shopName} →
+          </Link>
+        )}
         {groups.map((g) => (
           <div key={g.group} className="flex shrink-0 gap-1 md:flex-col" role="group" aria-label={g.title}>
             {showHeadings && (

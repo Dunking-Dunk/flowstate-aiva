@@ -39,6 +39,27 @@ export const SHARED_REPLIES: Replies = {
     ta: "தற்போது தொலைபேசி கட்டணம் வேலை செய்யவில்லை. கவுண்டரில் ₹{total} செலுத்துங்கள்.",
     thanglish: "Ippo phone payment velai seiyala. Counter-la ₹{total} pay pannunga.",
   },
+  results_plain: {
+    en: "Here are {count} to pick from. Say which one, or tap it.",
+    hi: "ये {count} हैं। बताइए कौन सा, या छू लीजिए।",
+    hinglish: "Ye {count} hain. Bataiye kaunsa, ya tap kijiye.",
+    ta: "இதோ {count} வகைகள். எது வேண்டும் என்று சொல்லுங்கள், அல்லது தொடுங்கள்.",
+    thanglish: "Itho {count} vagai. Edhu venum nu sollunga, illa thodunga.",
+  },
+  results_plain_one: {
+    en: "Here is the one that fits. Tap it if you want it.",
+    hi: "यह एक सही है। चाहिए तो इसे छू लीजिए।",
+    hinglish: "Ye ek fit hai. Chahiye to ise tap kijiye.",
+    ta: "பொருந்தும் ஒன்று இதோ. வேண்டுமென்றால் தொடுங்கள்.",
+    thanglish: "Porundhura onnu itho. Venumna thodunga.",
+  },
+  bill_none: {
+    en: "Done! Your order number is {order}.",
+    hi: "हो गया! आपका ऑर्डर नंबर {order} है।",
+    hinglish: "Ho gaya! Aapka order number {order} hai.",
+    ta: "முடிந்தது! உங்கள் ஆர்டர் எண் {order}.",
+    thanglish: "Mudinjuchu! Unga order number {order}.",
+  },
   bill_unpaid: {
     en: "Please pay at the counter. Say or type your phone number if you would like the receipt.",
     hi: "कृपया काउंटर पर भुगतान करें। रसीद चाहिए तो अपना फ़ोन नंबर बोलिए या टाइप कीजिए।",

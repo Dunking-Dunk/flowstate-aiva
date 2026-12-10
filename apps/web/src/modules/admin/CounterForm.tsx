@@ -1,61 +1,105 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { api, look } from "./client";
 import Notice from "./Notice";
 import type { Integrations } from "@/core/integrations";
 
-/** One counter's choices: the preset, its three switches, the assistant's words, and (metro) the station it stands in. Only what was changed is saved. */
-type Switches = { severalProducts: boolean; upsell: boolean; pictures: boolean };
-type PresetView = { id: string; name: string; summary: string; manner: string; selling: Switches };
-export type CounterSettings = Switches & { preset: string; manner: string; station: string; payment: "online" | "counter" };
+/**
+ * One counter's choices, from the preset down to a note about where it stands. Saving makes a draft; the preview shows the draft; publishing makes it live
+ * for the next customer. Each choice says where its value comes from, and one set here can be handed back.
+ * The keys of `Values` are the settings' own paths, so what changed is what gets saved.
+ */
+export type Values = Record<string, string | number | boolean>;
+export type Source = "here" | "shop" | "preset" | "standard";
+export interface PresetView {
+  id: string;
+  name: string;
+  summary: string;
+  manner: string;
+  /** What choosing it sets, by the same paths. */
+  sets: Values;
+}
 
 const STANDARD = "standard";
+const SOURCES: Record<Source, string> = { here: "Set here", shop: "From shop", preset: "From preset", standard: "Standard" };
 const ONLINE: Record<Integrations["online"], string> = { demo: "On the screen (demo, no money)", stripe_test: "By phone with Stripe (test, no money)", stripe_live: "By phone with Stripe (real money)" };
-const SWITCHES: { key: keyof Switches; label: string; hint: string }[] = [
-  { key: "severalProducts", label: "Several products in one order", hint: "“Add a mixer too”, “make that two”. Off: choosing a product replaces the last one." },
-  { key: "upsell", label: "Offer an add-on", hint: "After a choice, once. Off: never offered, still added if the customer asks." },
-  { key: "pictures", label: "Pictures and product details", hint: "Product pictures, selling points and descriptions on the screen." },
-];
 
-export default function CounterForm({ id, pack, presets, canHoldSeveral, standardManner, saved, stations, services }: { id: string; pack: string; presets: PresetView[]; canHoldSeveral: boolean; standardManner: string; saved: CounterSettings; stations: { id: string; name: string }[]; services: Integrations }) {
+function nest(values: Values, pack: string): Record<string, unknown> {
+  const out: Record<string, any> = {};
+  for (const [path, value] of Object.entries(values)) {
+    if (path === "roles") {
+      out.roles = { [pack]: { prompt: String(value).trim() } };
+      continue;
+    }
+    const keys = path.split(".");
+    let at = out;
+    for (const key of keys.slice(0, -1)) at = at[key] ??= {};
+    at[keys.at(-1)!] = typeof value === "string" ? value.trim() : value;
+  }
+  return out;
+}
+
+export default function CounterForm({
+  id, pack, presets, canHoldSeveral, standardManner, standard, saved, sources, stations, services, draft,
+}: {
+  id: string;
+  pack: string;
+  presets: PresetView[];
+  canHoldSeveral: boolean;
+  standardManner: string;
+  /** What the catalogue type does with no preset. */
+  standard: Values;
+  saved: Values;
+  sources: Record<string, Source>;
+  stations: { id: string; name: string }[];
+  services: Integrations;
+  draft: boolean;
+}) {
   const router = useRouter();
-  const [form, setForm] = useState<CounterSettings>(saved);
+  const url = `/api/admin/kiosks/${encodeURIComponent(id)}`;
+  const [form, setForm] = useState<Values>(saved);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
   const preset = presets.find((p) => p.id === form.preset);
-  const changed = (Object.keys(saved) as (keyof CounterSettings)[]).filter((k) => saved[k] !== form[k]);
+  const changed = Object.keys(saved).filter((k) => saved[k] !== form[k]);
+  const set = (key: string, value: string | number | boolean) => setForm((f) => ({ ...f, [key]: value }));
 
-  /** Choosing a preset sets its three switches; each can still be changed afterwards. */
+  /** Choosing a preset shows what it sets; anything can still be changed afterwards. */
   const pickPreset = (next: string) => {
-    const s = presets.find((p) => p.id === next)?.selling ?? { severalProducts: true, upsell: true, pictures: true };
-    setForm({ ...form, preset: next, severalProducts: canHoldSeveral && s.severalProducts, upsell: s.upsell, pictures: s.pictures });
+    const sets = presets.find((p) => p.id === next)?.sets ?? {};
+    setForm((f) => ({ ...f, ...standard, ...sets, preset: next }));
   };
+
+  async function send(body: unknown, done: string) {
+    setBusy(true);
+    setNote(null);
+    const r = await api(url, "PATCH", body);
+    setBusy(false);
+    setNote(r.ok ? { ok: true, text: done } : { ok: false, text: r.message });
+    if (r.ok) router.refresh();
+  }
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
     if (changed.length === 0) return setNote({ ok: true, text: "Nothing was changed." });
-    setBusy(true);
-    setNote(null);
-    const settings: Record<string, unknown> = {};
-    if (changed.some((k) => k === "preset" || k === "severalProducts" || k === "upsell" || k === "pictures")) {
-      settings.preset = form.preset;
-      settings.selling = { ...(canHoldSeveral ? { severalProducts: form.severalProducts } : {}), upsell: form.upsell, pictures: form.pictures };
+    let keys = changed;
+    let reset: string[] = [];
+    if (changed.includes("preset")) {
+      // A new preset brings its own values: only what was then changed from them is kept as set here.
+      const sets = { ...standard, ...(presets.find((p) => p.id === form.preset)?.sets ?? {}) };
+      const own = Object.keys(sets).filter((k) => k !== "payment" || sets.payment !== standard.payment);
+      keys = [...new Set([...changed.filter((k) => !own.includes(k)), ...own.filter((k) => form[k] !== sets[k])])];
+      reset = own.filter((k) => !keys.includes(k));
     }
-    if (changed.includes("manner")) settings.roles = { [pack]: { prompt: form.manner.trim() } };
-    if (changed.includes("station")) settings.kioskStation = form.station;
-    if (changed.includes("payment")) settings.payment = form.payment;
-    const r = await api(`/api/admin/kiosks/${encodeURIComponent(id)}`, "PATCH", { settings });
-    setBusy(false);
-    setNote(r.ok ? { ok: true, text: "Saved. The next customer at this counter gets it." } : { ok: false, text: r.message });
-    if (r.ok) router.refresh();
+    await send({ draft: nest(Object.fromEntries(keys.map((k) => [k, form[k]])), pack), reset }, "Saved as a draft. Preview it, then publish.");
   }
 
   async function preview() {
     setNote(null);
     const tab = window.open("", "_blank"); // opened on the click itself, so it is not blocked as a pop-up
-    const r = await api(`/api/admin/kiosks/${encodeURIComponent(id)}/preview`, "POST", {});
+    const r = await api(`${url}/preview`, "POST", {});
     if (!r.ok) {
       tab?.close();
       return setNote({ ok: false, text: r.message });
@@ -66,58 +110,108 @@ export default function CounterForm({ id, pack, presets, canHoldSeveral, standar
 
   const card = "rounded-[18px] border-[1.5px] border-[#D5D8DE] bg-white p-5";
   const legend = "px-1 text-[13px] font-semibold uppercase tracking-wider text-[#5B6270]";
+  const area = "w-full rounded-xl border-[1.5px] border-[#D5D8DE] p-3 text-[15px]";
+
+  const from = (key: string) => {
+    const source = sources[key] ?? "standard";
+    return (
+      <span className="ml-2 inline-flex items-center gap-2 align-middle text-xs font-normal">
+        <span className={`rounded-full px-2 py-0.5 ${source === "here" ? "bg-[#111111] text-white" : "bg-[#F4F5F7] text-[#5B6270]"}`}>{SOURCES[source]}</span>
+        {source === "here" && (
+          <button type="button" disabled={busy} onClick={() => void send({ reset: [key] }, "Handed back, as a draft.")} className="font-semibold underline">Reset</button>
+        )}
+      </span>
+    );
+  };
+  const check = (key: string, label: string, hint?: string) => (
+    <div className="mt-3 flex items-start gap-2 text-[15px] font-medium">
+      <input id={key} type="checkbox" checked={!!form[key]} onChange={(e) => set(key, e.target.checked)} className="mt-0.5 h-5 w-5" />
+      <span>
+        <label htmlFor={key}>{label}</label>
+        {from(key)}
+        {hint && <span className={`block ${look.hint}`}>{hint}</span>}
+      </span>
+    </div>
+  );
+  const pick = (key: string, label: string, options: [string | number, string][], hint?: ReactNode) => (
+    <div className="mt-4">
+      <span className={look.label}><label htmlFor={key}>{label}</label>{from(key)}</span>
+      <select id={key} value={String(form[key])} onChange={(e) => set(key, typeof saved[key] === "number" ? Number(e.target.value) : e.target.value)} className={`${look.field} w-full max-w-[420px]`}>
+        {options.map(([value, text]) => <option key={value} value={value}>{text}</option>)}
+      </select>
+      {hint && <p className={look.hint}>{hint}</p>}
+    </div>
+  );
+  const words = (key: string, label: string, max: number, placeholder: string, hint?: string) => (
+    <div className="mt-4">
+      <span className={look.label}><label htmlFor={key}>{label}</label>{from(key)}</span>
+      <textarea id={key} rows={2} maxLength={max} value={String(form[key])} onChange={(e) => set(key, e.target.value)} placeholder={placeholder} className={area} />
+      {hint && <p className={look.hint}>{hint}</p>}
+    </div>
+  );
+
   return (
     <form onSubmit={save} className="flex flex-col gap-5">
+      {draft && (
+        <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-[18px] border-[1.5px] border-[#C79A00] bg-[#FFF8E1] p-4">
+          <span className="text-[15px] font-semibold">There is a draft. Customers still get the published version.</span>
+          <span className="flex flex-wrap gap-2">
+            <button type="button" disabled={busy} onClick={() => void preview()} className={look.secondary}>Preview draft</button>
+            <button type="button" disabled={busy || changed.length > 0} onClick={() => void send({ publish: true }, "Published. The next customer at this counter gets it.")} className={look.primary}>Publish</button>
+            <button type="button" disabled={busy} onClick={() => void send({ discard: true }, "Draft discarded.")} className={look.link}>Discard</button>
+          </span>
+        </div>
+      )}
+
       <fieldset className={card}>
-        <legend className={legend}>How it sells</legend>
-        <label htmlFor="c-preset" className={look.label}>Preset</label>
-        <select id="c-preset" value={form.preset} onChange={(e) => pickPreset(e.target.value)} className={`${look.field} w-full max-w-[420px]`}>
+        <legend className={legend}>The sale</legend>
+        <span className={look.label}><label htmlFor="preset">Preset</label>{from("preset")}</span>
+        <select id="preset" value={String(form.preset)} onChange={(e) => pickPreset(e.target.value)} className={`${look.field} w-full max-w-[420px]`}>
           <option value={STANDARD}>Standard for this kind of counter</option>
           {presets.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
         </select>
         <p className={look.hint}>{preset ? preset.summary : "Behaves the way this kind of counter ships."}</p>
-        {SWITCHES.filter((s) => s.key !== "severalProducts" || canHoldSeveral).map((s) => (
-          <label key={s.key} className="mt-3 flex items-start gap-2 text-[15px] font-medium">
-            <input type="checkbox" checked={form[s.key]} onChange={(e) => setForm({ ...form, [s.key]: e.target.checked })} className="mt-0.5 h-5 w-5" />
-            <span>{s.label}<span className={`block ${look.hint}`}>{s.hint}</span></span>
-          </label>
-        ))}
-        <div className="mt-4">
-          <label htmlFor="c-manner" className={look.label}>How the assistant talks here (optional)</label>
-          <textarea id="c-manner" rows={3} maxLength={800} value={form.manner} onChange={(e) => setForm({ ...form, manner: e.target.value })} placeholder={preset?.manner ?? standardManner} className="w-full rounded-xl border-[1.5px] border-[#D5D8DE] p-3 text-[15px]" />
-          <p className={look.hint}>Leave empty to use the preset&apos;s manner (shown faintly). It shapes how it talks, never prices or offers. Mostly felt in open conversation with the live voice.</p>
-        </div>
+        {canHoldSeveral && pick("stages.needs", "Finding out what they need", [["ask", "Ask first, then show"], ["skip", "Show products straight away"]])}
+        {pick("stages.cards", "Products shown at once", [[1, "1"], [2, "2"], [3, "3"], [4, "4"]])}
+        {check("stages.compare", "Let customers compare products")}
+        {canHoldSeveral && check("selling.severalProducts", "Several products in one order", "“Add a mixer too”, “make that two”. Off: choosing a product replaces the last one.")}
+        {check("selling.upsell", "Offer an add-on", "Off: never offered, still added if the customer asks.")}
+        {pick("stages.offers", "Most offers in one visit", [[0, "As this kind of counter does"], [1, "1"], [2, "2"], [3, "3"]])}
+        {check("selling.pictures", "Pictures and product details")}
+        <p className={`mt-4 ${look.hint}`}>The customer is always asked to confirm the order. That cannot be switched off.</p>
+      </fieldset>
+
+      <fieldset className={card}>
+        <legend className={legend}>How it talks</legend>
+        {words("roles", "The assistant's manner", 800, preset?.manner ?? standardManner, "Leave empty for the preset's manner (shown faintly). It shapes how it talks, never prices or offers.")}
+        {words("notes.finding", "While finding what they need", 200, "e.g. Ask one question at a time.")}
+        {words("notes.offering", "When offering an add-on", 200, "e.g. Mention the warranty only for fridges.")}
+        {words("note", "About this counter", 200, "e.g. This counter faces the TV wall.")}
       </fieldset>
 
       {stations.length > 0 && (
         <fieldset className={card}>
           <legend className={legend}>Where it stands</legend>
-          <label htmlFor="c-station" className={look.label}>Station</label>
-          <select id="c-station" value={form.station} onChange={(e) => setForm({ ...form, station: e.target.value })} className={`${look.field} w-full max-w-[420px]`}>
-            {stations.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-          </select>
-          <p className={look.hint}>Fares and routes are worked out from here.</p>
+          {pick("kioskStation", "Station", stations.map((s) => [s.id, s.name]), "Fares and routes are worked out from here.")}
         </fieldset>
       )}
 
       <fieldset className={card}>
         <legend className={legend}>Money and receipts</legend>
-        <label htmlFor="c-payment" className={look.label}>How customers pay here</label>
-        <select id="c-payment" value={form.payment} onChange={(e) => setForm({ ...form, payment: e.target.value as CounterSettings["payment"] })} className={`${look.field} w-full max-w-[420px]`}>
-          <option value="online">{ONLINE[services.online]}</option>
-          <option value="counter">At the counter, to staff</option>
-        </select>
-        <p className={look.hint}>{form.payment === "counter" ? "The screen shows an order number. Mark it paid on the Orders page." : services.online === "demo" ? "No money moves. Set STRIPE_SECRET_KEY on the server for real payments." : "The customer pays on their phone; the order is paid only when Stripe says so."}</p>
-        <ul className={`mt-3 flex flex-col gap-1 ${look.hint}`}>
-          <li>WhatsApp receipts: {services.whatsapp ? "sent for real" : "pretend (no WhatsApp keys on the server)"}</li>
-          <li>Email receipts: {services.email ? "offered" : "not offered (no email keys on the server)"}</li>
-          <li>Receipt on the customer's phone: {services.publicAddress ? "offered" : "not offered (PUBLIC_URL is not set)"}</li>
-        </ul>
+        {pick(
+          "payment",
+          "How customers pay here",
+          [["online", ONLINE[services.online]], ["counter", "At the counter, to staff"], ["none", "Nothing to pay (the order is only recorded)"]],
+          form.payment === "counter" ? "The screen shows an order number. Mark it paid on the Orders page." : form.payment === "none" ? "For a pantry or a free counter." : services.online === "demo" ? "No money moves. Set STRIPE_SECRET_KEY on the server for real payments." : "The customer pays on their phone; the order is paid only when Stripe says so.",
+        )}
+        {check("stages.receipt.qr", "Receipt on the customer's phone", services.publicAddress ? "A code on the screen opens it." : "Needs PUBLIC_URL on the server; not offered until then.")}
+        {check("stages.receipt.whatsapp", "Receipt by WhatsApp", services.whatsapp ? "Sent for real." : "Pretend: no WhatsApp keys on the server.")}
+        {check("stages.receipt.email", "Receipt by email", services.email ? "Offered." : "No email keys on the server; not offered until then.")}
       </fieldset>
 
       <Notice note={note} />
       <div className="flex flex-wrap items-center gap-3">
-        <button type="submit" disabled={busy} className={look.primary}>{busy ? "Saving..." : "Save"}</button>
+        <button type="submit" disabled={busy} className={look.primary}>{busy ? "Saving..." : "Save draft"}</button>
         <button type="button" onClick={() => void preview()} className={look.secondary}>Preview this counter</button>
         {changed.length > 0 && <span className={look.hint}>Not saved yet: the preview shows what is saved.</span>}
       </div>

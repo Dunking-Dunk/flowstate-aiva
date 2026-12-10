@@ -21,6 +21,28 @@ const switches = {
 export const SellingSchema = z.strictObject(switches).partial();
 export type Selling = z.infer<typeof SellingSchema>;
 
+/** The stages of a sale a counter may change (docs/MARKET-KIOSK-PLAN.md section 5). Confirmation is not one of them: it is never skipped. */
+export const StagesSchema = z
+  .strictObject({
+    /** "ask": find out what they need first. "skip": show products straight away (only where the catalogue type holds several products). */
+    needs: z.enum(["ask", "skip"]),
+    /** How many products are shown at once. */
+    cards: z.number().int().min(1).max(4),
+    compare: z.boolean(),
+    /** Add-on offers in one visit; 0 means as many as the catalogue type makes. */
+    offers: z.number().int().min(0).max(5),
+    /** Where this counter's receipts can go. A channel also needs its keys on the server. */
+    receipt: z.strictObject({ qr: z.boolean(), whatsapp: z.boolean(), email: z.boolean() }).partial(),
+  })
+  .partial();
+export type Stages = z.infer<typeof StagesSchema>;
+
+/** Told to the assistant only at that point of a sale. Wording and emphasis, never prices or offers. */
+export const NotesSchema = z.strictObject({ finding: z.string().max(200), offering: z.string().max(200) }).partial();
+export type Notes = z.infer<typeof NotesSchema>;
+
+export const PaymentSchema = z.enum(["online", "counter", "none"]);
+
 const PresetSchema = z.strictObject({
   id: z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/),
   name: z.string().min(1),
@@ -29,6 +51,10 @@ const PresetSchema = z.strictObject({
   /** The catalogue types it fits. */
   packs: z.array(z.string()).min(1),
   selling: z.strictObject(switches),
+  stages: StagesSchema.optional(),
+  notes: NotesSchema.optional(),
+  /** "none": nothing is paid (an office pantry). A counter's own choice wins. */
+  payment: PaymentSchema.optional(),
 });
 export type Preset = z.infer<typeof PresetSchema>;
 
@@ -49,5 +75,12 @@ export const presetOf = (config: { preset?: string }, pack: string): Preset | un
 
 /** What a counter does differently from its catalogue type: the preset's switches, then the counter's own. Only what is set. */
 export const sellingFor = (config: { preset?: string; selling?: Selling }, pack: string): Selling => ({ ...presetOf(config, pack)?.selling, ...config.selling });
+
+export const stagesFor = (config: { preset?: string; stages?: Stages }, pack: string): Stages => {
+  const own = presetOf(config, pack)?.stages;
+  return { ...own, ...config.stages, receipt: { ...own?.receipt, ...config.stages?.receipt } };
+};
+export const notesFor = (config: { preset?: string; notes?: Notes }, pack: string): Notes => ({ ...presetOf(config, pack)?.notes, ...config.notes });
+export const paymentFor = (config: { preset?: string; payment?: z.infer<typeof PaymentSchema> }, pack: string) => config.payment ?? presetOf(config, pack)?.payment ?? "online";
 
 export const PresetIdSchema = z.string().max(60).refine((id) => id === STANDARD || listPresets().some((p) => p.id === id), "there is no such preset");

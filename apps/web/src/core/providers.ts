@@ -57,8 +57,8 @@ export interface AvatarModule {
   setSpeaking(on: boolean, level?: number): void;
 }
 
-/** "demo": a button, no money. "stripe": paid on the customer's phone. "counter": staff take the money and mark the order. */
-export type PayMethod = "demo" | "stripe" | "counter";
+/** "demo": a button, no money. "stripe": paid on the customer's phone. "counter": staff take the money and mark the order. "none": nothing is paid. */
+export type PayMethod = "demo" | "stripe" | "counter" | "none";
 export type PaymentState = "waiting" | "paid" | "failed" | "expired";
 
 export interface PaymentStart {

@@ -2,13 +2,22 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { authorize } from "@/core/adminAccess";
 import { failure, readBody } from "@/core/adminGuard";
+import { discardDraft, publishDraft, restoreVersion, saveDraft } from "@/core/publish";
 import { newPairingCode, removeKiosk, saveSettings } from "@/core/shops";
 import { getKiosk } from "@/modules/postgres/data.mjs";
 import { getPool } from "@/modules/postgres/pool";
 
 export const dynamic = "force-dynamic";
 
-const Change = z.strictObject({ repair: z.literal(true).optional(), settings: z.record(z.string(), z.unknown()).optional() });
+const Change = z.strictObject({
+  repair: z.literal(true).optional(),
+  settings: z.record(z.string(), z.unknown()).optional(),
+  draft: z.record(z.string(), z.unknown()).optional(),
+  reset: z.array(z.string().max(60)).max(30).optional(),
+  publish: z.literal(true).optional(),
+  discard: z.literal(true).optional(),
+  restore: z.number().int().positive().optional(),
+});
 
 /** A manager reaches only their own shop's counters; another shop's counter is "not found", the same as one that does not exist. */
 async function counter(req: Request, id: string) {
@@ -21,7 +30,10 @@ async function counter(req: Request, id: string) {
   return { ok: true as const, access, pool, kiosk };
 }
 
-/** PATCH { repair: true }: sign the device out and make a new pairing code. PATCH { settings }: this counter's own settings. DELETE: remove the counter. */
+/**
+ * PATCH { repair: true }: sign the device out and make a new pairing code. { settings }: this counter's own settings, live at once. { draft, reset }: changes
+ * kept until { publish: true } (or dropped by { discard: true }). { restore: versionId }: an earlier version put back. DELETE: remove the counter.
+ */
 export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params;
   const got = await counter(req, id);
@@ -31,7 +43,13 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
   const parsed = Change.safeParse(read.body);
   if (!parsed.success) return NextResponse.json({ error: "invalid", message: z.prettifyError(parsed.error) }, { status: 400 });
   try {
-    if (parsed.data.settings) await saveSettings({ shopId: got.kiosk.shopId, kioskId: id }, parsed.data.settings, got.access.actor.role, got.access.who);
+    const target = { shopId: got.kiosk.shopId, kioskId: id };
+    const { settings, draft, reset, publish, discard, restore } = parsed.data;
+    if (settings) await saveSettings(target, settings, got.access.actor.role, got.access.who);
+    if (draft || reset) await saveDraft(target, draft ?? {}, reset ?? [], got.access.actor.role);
+    if (publish) await publishDraft(target, got.access.who);
+    if (discard) await discardDraft(target);
+    if (restore) await restoreVersion(target, restore, got.access.actor.role, got.access.who);
     const code = parsed.data.repair ? await newPairingCode(id, got.access.who) : null;
     return NextResponse.json({ ok: true, kiosk: await getKiosk(got.pool, id), ...(code ? { pairingCode: code.code, expiresAt: code.expiresAt } : {}) });
   } catch (err) {

@@ -31,8 +31,8 @@ export default async function OrdersPage() {
                   <td className="border-b border-[#E4E6EB] px-4 py-3">{o.lines.map((l) => `${l.qty > 1 ? `${l.qty} × ` : ""}${l.label}`).join(", ") || "-"}</td>
                   <td className="border-b border-[#E4E6EB] px-4 py-3 tabular-nums">{inr(o.total)}</td>
                   <td className="border-b border-[#E4E6EB] px-4 py-3">
-                    {o.paidAt ? <Badge tone="blue">Paid</Badge> : <Badge tone="soft">Not paid</Badge>}
-                    {o.payMethod && <span className="ml-2 text-xs text-[#5B6270]">{o.payMethod === "stripe" ? "by phone" : o.payMethod === "counter" ? "at the counter" : "demo"}</span>}
+                    {o.payMethod === "none" ? <Badge tone="soft">Nothing to pay</Badge> : o.paidAt ? <Badge tone="blue">Paid</Badge> : <Badge tone="soft">Not paid</Badge>}
+                    {o.payMethod && o.payMethod !== "none" && <span className="ml-2 text-xs text-[#5B6270]">{o.payMethod === "stripe" ? "by phone" : o.payMethod === "counter" ? "at the counter" : "demo"}</span>}
                     {!o.paidAt && o.payMethod === "counter" && <div className="mt-2"><MarkPaid orderId={o.orderId} amount={inr(o.total)} /></div>}
                   </td>
                 </tr>

@@ -18,7 +18,7 @@ import { Payments } from "@/modules/payment/payments";
 import { publicBase, saveReceipt } from "@/modules/payment/receipts";
 import { stripeConfig } from "@/modules/payment/stripe";
 import crypto from "node:crypto";
-import { sellingFor } from "./presets";
+import { paymentFor, stagesFor, sellingFor } from "./presets";
 import { bus } from "./events";
 import { MemorySessionStore } from "./sessionStore";
 import { ShopMismatch, ShopUnavailable, configFor, identityFor, shopKey, type Identity } from "./shops";
@@ -131,7 +131,10 @@ export function runTurn(input: TurnInput, resolved?: Identity): Promise<TurnResu
     // How this counter takes money, and where receipts go. A preview never reaches Stripe, WhatsApp or email.
     const preview = identity.preview === true;
     const online = integrations();
-    const method = preview ? "demo" : config.payment === "counter" ? "counter" : online.online === "demo" ? "demo" : "stripe";
+    const chosen = paymentFor(config, pack);
+    const method = chosen === "none" ? "none" : preview ? "demo" : chosen === "counter" ? "counter" : online.online === "demo" ? "demo" : "stripe";
+    const stages = stagesFor(config, pack);
+    const channel = { qr: stages.receipt?.qr !== false, whatsapp: stages.receipt?.whatsapp !== false, email: stages.receipt?.email !== false };
     const base = publicBase();
     const payments = new Payments(method, payment, preview ? null : stripeConfig(), `${base ?? "http://localhost:3000"}/pay/done`);
     const real = !preview && (online.whatsapp || online.email);
@@ -139,14 +142,19 @@ export function runTurn(input: TurnInput, resolved?: Identity): Promise<TurnResu
       severalProducts: selling.severalProducts === false ? false : undefined, // it can only switch off: the pack says whether it can at all
       upsell: selling.upsell,
       pictures: selling.pictures,
+      needs: stages.needs,
+      cards: stages.cards,
+      compare: stages.compare,
+      offers: stages.offers,
       ports: {
         catalog: await catalogFor(pack, shop.shopId),
         payment: payments,
         notify: real ? new ReceiptNotify(whatsappConfig(), emailConfig()) : notify,
         sessions,
         receipts: {
-          channels: () => ({ whatsapp: !preview && online.whatsapp, email: !preview && online.email }),
-          save: async (receipt) => (preview || !base ? undefined : saveReceipt({ ...receipt, shopId: shop.shopId, shopName: identity.shop?.name, createdAt: Date.now() }, base)),
+          phone: channel.whatsapp,
+          channels: () => ({ whatsapp: !preview && channel.whatsapp && online.whatsapp, email: !preview && channel.email && online.email }),
+          save: async (receipt) => (preview || !base || !channel.qr ? undefined : saveReceipt({ ...receipt, shopId: shop.shopId, shopName: identity.shop?.name, createdAt: Date.now() }, base)),
         },
       },
       // An order staff must find again, or Stripe must name, gets a number that does not come round again soon.

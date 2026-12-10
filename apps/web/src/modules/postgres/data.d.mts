@@ -47,6 +47,8 @@ export interface ShopRow {
   timezone: string;
   currency: string;
   settings: Record<string, unknown>;
+  /** Changes not published yet. */
+  draft?: Record<string, unknown> | null;
   templateVersion: number;
   tags: string[];
   onboarding: Record<string, boolean>;
@@ -64,6 +66,8 @@ export interface KioskRow {
   name: string;
   pack: string;
   settings: Record<string, unknown>;
+  /** Changes not published yet. */
+  draft?: Record<string, unknown> | null;
   paired: boolean;
   pairedAt: Date | null;
   lastSeenAt: Date | null;
@@ -162,3 +166,17 @@ export interface OrderView {
   lines: { label: string; qty: number; unitPrice: number }[];
 }
 export function listOrders(db: Db, shop: string, limit?: number): Promise<OrderView[]>;
+
+export interface VersionRow {
+  id: number;
+  shopId: string;
+  kioskId: string | null;
+  version: number;
+  settings: Record<string, unknown>;
+  publishedAt: Date;
+  publishedBy: string;
+}
+export function setDraft(db: Queryable, table: "shops" | "kiosks", id: string, draft: Record<string, unknown> | null): Promise<void>;
+export function addVersion(db: Queryable, shopId: string, kioskId: string | null, settings: Record<string, unknown>, by: string): Promise<void>;
+export function listVersions(db: Queryable, shopId: string, kioskId: string | null, limit?: number): Promise<VersionRow[]>;
+export function getVersion(db: Queryable, id: number): Promise<VersionRow | null>;

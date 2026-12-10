@@ -6,13 +6,14 @@ import { cookieFromHeader, overHttps } from "./adminAuth";
 import { ConfigError, deepMerge, loadConfig, parseConfig, type AppConfig } from "./config";
 import { createRegistry } from "./builtins";
 import { PACKS_DIR } from "./paths";
+import { recordVersion } from "./publish";
 import { sharedMap } from "./shared";
 import { settingsSchemaFor, ShopSettingsSchema, type SettingsActor } from "./shopSettings";
 import { isVertical } from "./verticals";
 import { CatalogFileSchema } from "@/modules/catalog/schema";
 import { mirrorAudit } from "@/modules/postgres/mirror";
 import {
-  DEFAULT_SHOP, createKiosk, createShop, deleteKiosk, getKiosk, getShop, kioskByToken, pairKiosk, repairKiosk, setKioskSettings, setShopSettings, syncCatalog,
+  DEFAULT_SHOP, createKiosk, createShop, deleteKiosk, getKiosk, getShop, kioskByToken, pairKiosk, repairKiosk, setKioskSettings, setShopSettings, setDraft, syncCatalog,
   touchKiosk, type KioskRow, type ShopRow,
 } from "@/modules/postgres/data.mjs";
 import { getPool, inBackground, readOrNull } from "@/modules/postgres/pool";
@@ -344,6 +345,9 @@ export async function saveSettings(target: { shopId: string; kioskId?: string },
   try {
     if (kiosk) await setKioskSettings(pool, kiosk.id, next);
     else await setShopSettings(pool, shop.id, next);
+    const draft = (kiosk ?? shop).draft;
+    if (draft) await setDraft(pool, kiosk ? "kiosks" : "shops", kiosk?.id ?? shop.id, deepMerge(draft, parsed.data) as Record<string, unknown>);
+    await recordVersion(pool, target, (kiosk ?? shop).settings, next, by);
   } catch (err) {
     return failed(err);
   }
@@ -365,6 +369,8 @@ export async function replaceSettings(shopId: string, settings: Record<string, u
   composeConfig(loadConfig(undefined, undefined, (c) => void createRegistry().resolve(c)), { ...shop, settings: checked.data as Record<string, unknown> });
   try {
     await setShopSettings(pool, shop.id, checked.data as Record<string, unknown>);
+    await setDraft(pool, "shops", shop.id, null);
+    await recordVersion(pool, { shopId }, shop.settings, checked.data as Record<string, unknown>, by);
   } catch (err) {
     return failed(err);
   }
@@ -376,5 +382,8 @@ export async function replaceSettings(shopId: string, settings: Record<string, u
 export function configFor(identity: Identity, platform: () => AppConfig): AppConfig {
   const base = platform();
   if (!identity.shop) return base;
-  return composeConfig(base, identity.shop, identity.kiosk);
+  if (!identity.preview) return composeConfig(base, identity.shop, identity.kiosk);
+  // A preview shows what is waiting to be published.
+  const { shop, kiosk } = identity;
+  return composeConfig(base, { ...shop, settings: shop.draft ?? shop.settings }, kiosk && { ...kiosk, settings: kiosk.draft ?? kiosk.settings });
 }
