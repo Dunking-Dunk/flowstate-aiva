@@ -43,8 +43,11 @@ export interface TurnRecord {
   banner?: string;
 }
 
-const describeTap = (tap: NonNullable<TurnInput["tap"]>): string =>
-  tap.kind === "button" && tap.value.startsWith("phone:") ? "button: [receipt number]" : `${tap.kind}: ${tap.value}`;
+const describeTap = (tap: NonNullable<TurnInput["tap"]>): string => {
+  if (tap.kind === "button" && tap.value.startsWith("phone:")) return "button: [receipt number]";
+  if (tap.kind === "button" && tap.value.startsWith("email:")) return "button: [receipt email]";
+  return `${tap.kind}: ${tap.value}`;
+};
 
 /** Builds the line for one turn. Live partial transcripts are not conversations and return null. */
 export function turnRecord(

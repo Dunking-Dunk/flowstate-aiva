@@ -4,20 +4,22 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { api, look } from "./client";
 import Notice from "./Notice";
+import type { Integrations } from "@/core/integrations";
 
 /** One counter's choices: the preset, its three switches, the assistant's words, and (metro) the station it stands in. Only what was changed is saved. */
 type Switches = { severalProducts: boolean; upsell: boolean; pictures: boolean };
 type PresetView = { id: string; name: string; summary: string; manner: string; selling: Switches };
-export type CounterSettings = Switches & { preset: string; manner: string; station: string };
+export type CounterSettings = Switches & { preset: string; manner: string; station: string; payment: "online" | "counter" };
 
 const STANDARD = "standard";
+const ONLINE: Record<Integrations["online"], string> = { demo: "On the screen (demo, no money)", stripe_test: "By phone with Stripe (test, no money)", stripe_live: "By phone with Stripe (real money)" };
 const SWITCHES: { key: keyof Switches; label: string; hint: string }[] = [
   { key: "severalProducts", label: "Several products in one order", hint: "“Add a mixer too”, “make that two”. Off: choosing a product replaces the last one." },
   { key: "upsell", label: "Offer an add-on", hint: "After a choice, once. Off: never offered, still added if the customer asks." },
   { key: "pictures", label: "Pictures and product details", hint: "Product pictures, selling points and descriptions on the screen." },
 ];
 
-export default function CounterForm({ id, pack, presets, canHoldSeveral, standardManner, saved, stations }: { id: string; pack: string; presets: PresetView[]; canHoldSeveral: boolean; standardManner: string; saved: CounterSettings; stations: { id: string; name: string }[] }) {
+export default function CounterForm({ id, pack, presets, canHoldSeveral, standardManner, saved, stations, services }: { id: string; pack: string; presets: PresetView[]; canHoldSeveral: boolean; standardManner: string; saved: CounterSettings; stations: { id: string; name: string }[]; services: Integrations }) {
   const router = useRouter();
   const [form, setForm] = useState<CounterSettings>(saved);
   const [busy, setBusy] = useState(false);
@@ -43,6 +45,7 @@ export default function CounterForm({ id, pack, presets, canHoldSeveral, standar
     }
     if (changed.includes("manner")) settings.roles = { [pack]: { prompt: form.manner.trim() } };
     if (changed.includes("station")) settings.kioskStation = form.station;
+    if (changed.includes("payment")) settings.payment = form.payment;
     const r = await api(`/api/admin/kiosks/${encodeURIComponent(id)}`, "PATCH", { settings });
     setBusy(false);
     setNote(r.ok ? { ok: true, text: "Saved. The next customer at this counter gets it." } : { ok: false, text: r.message });
@@ -96,6 +99,21 @@ export default function CounterForm({ id, pack, presets, canHoldSeveral, standar
           <p className={look.hint}>Fares and routes are worked out from here.</p>
         </fieldset>
       )}
+
+      <fieldset className={card}>
+        <legend className={legend}>Money and receipts</legend>
+        <label htmlFor="c-payment" className={look.label}>How customers pay here</label>
+        <select id="c-payment" value={form.payment} onChange={(e) => setForm({ ...form, payment: e.target.value as CounterSettings["payment"] })} className={`${look.field} w-full max-w-[420px]`}>
+          <option value="online">{ONLINE[services.online]}</option>
+          <option value="counter">At the counter, to staff</option>
+        </select>
+        <p className={look.hint}>{form.payment === "counter" ? "The screen shows an order number. Mark it paid on the Orders page." : services.online === "demo" ? "No money moves. Set STRIPE_SECRET_KEY on the server for real payments." : "The customer pays on their phone; the order is paid only when Stripe says so."}</p>
+        <ul className={`mt-3 flex flex-col gap-1 ${look.hint}`}>
+          <li>WhatsApp receipts: {services.whatsapp ? "sent for real" : "pretend (no WhatsApp keys on the server)"}</li>
+          <li>Email receipts: {services.email ? "offered" : "not offered (no email keys on the server)"}</li>
+          <li>Receipt on the customer's phone: {services.publicAddress ? "offered" : "not offered (PUBLIC_URL is not set)"}</li>
+        </ul>
+      </fieldset>
 
       <Notice note={note} />
       <div className="flex flex-wrap items-center gap-3">

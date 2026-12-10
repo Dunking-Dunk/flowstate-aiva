@@ -23,6 +23,8 @@ export const TAP = {
   paySuccess: "pay_success",
   back: "back",
   skipBill: "skip_bill",
+  /** Paying at the counter: the customer has read the order number. */
+  atCounter: "pay_at_counter",
   /** An order of several products: nothing more to add, show it and ask to confirm. */
   checkout: "checkout",
   done: "done",
@@ -43,6 +45,11 @@ export const lineFromTap = (value: string): { change: LineChange; key: string } 
 const PHONE_PREFIX = "phone:";
 
 export const phoneTap = (digits: string) => `${PHONE_PREFIX}${digits}`;
+
+const EMAIL_PREFIX = "email:";
+export const emailTap = (address: string) => `${EMAIL_PREFIX}${address}`;
+/** The address of an `email:<address>` tap, or null for any other value. */
+export const emailFromTap = (value: string): string | null => (value.startsWith(EMAIL_PREFIX) ? value.slice(EMAIL_PREFIX.length).trim().toLowerCase() : null);
 
 /** The digits of a `phone:<digits>` tap, or null for any other value. */
 export const phoneFromTap = (value: string): string | null =>

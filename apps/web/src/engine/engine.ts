@@ -1,5 +1,5 @@
 import type { CatalogItem, Ports } from "@/core/ports";
-import { TAP, lineFromTap, phoneFromTap, type LineChange } from "@/core/taps";
+import { TAP, emailFromTap, lineFromTap, phoneFromTap, type LineChange } from "@/core/taps";
 import { digitsFromSpeech, indianMobile, readable, spoken } from "@/core/phone";
 import type {
   BusEvent,
@@ -118,6 +118,12 @@ interface Brain {
   /** A number heard or typed for the receipt, waiting for the customer's yes (a misheard digit would send it to a stranger). */
   pendingPhone?: string;
   qr?: string;
+  /** How this order is being paid, fixed when it was confirmed. */
+  pay?: { method: "demo" | "stripe" | "counter"; ref?: string; test?: boolean; fallback?: boolean };
+  /** The money is still to be taken at the counter. */
+  unpaid?: boolean;
+  receiptUrl?: string;
+  receiptFailed?: boolean;
   staff?: boolean;
   lastReply?: string;
   reprompt?: boolean;
@@ -184,6 +190,7 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
   };
   s.meta = { ...s.meta, selling };
   const several = selling.several;
+  const startedIn = s.state; // a reset moves the state before the visit is closed
 
   // The catalog as THIS session sees it: a pack may price an item for the customer's situation (the Chennai Metro pack prices a ticket per pair of
   // stations, opts.priceItem). `s.slots` is read when called, so the price follows what the customer has chosen so far.
@@ -243,6 +250,13 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
   const when = (cond: Record<string, string[]> | undefined, slots: Record<string, SlotValue>) =>
     Object.entries(cond ?? {}).every(([slot, list]) => list.includes(String(slots[slot]?.value)));
 
+  /** What the receipt screen needs, only when it differs from the plain demo (simulated WhatsApp, paid). */
+  const receiptView = (): Pick<ViewModel, "receipt"> => {
+    const channels = ports.receipts?.channels() ?? { whatsapp: false, email: false };
+    if (!channels.whatsapp && !channels.email && !b.unpaid && !b.receiptUrl && !b.receiptFailed) return {};
+    return { receipt: { ...channels, ...(b.unpaid ? { unpaid: true } : {}), ...(b.receiptUrl ? { url: b.receiptUrl } : {}), ...(b.receiptFailed ? { failed: true } : {}) } };
+  };
+
   const view = (extra: Partial<ViewModel> = {}): ViewModel => ({
     state: s.state,
     cards:
@@ -257,8 +271,10 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
     options: b.options?.length && !b.asked ? b.options : undefined,
     ask: b.options?.length && b.asked ? b.options : undefined,
     compare: s.state === "COMPARE" ? b.compare : undefined,
-    banner: b.staff ? "staff_requested" : b.reprompt ? "reprompt" : s.state === "PAY" ? "demo_payment" : undefined,
+    banner: b.staff ? "staff_requested" : b.reprompt ? "reprompt" : s.state === "PAY" && (b.pay?.method ?? "demo") === "demo" ? "demo_payment" : undefined,
     paymentQr: s.state === "PAY" ? b.qr : undefined,
+    ...(s.state === "PAY" && b.pay && b.pay.method !== "demo" ? { pay: { method: b.pay.method, ...(b.pay.test ? { test: true } : {}), ...(b.pay.fallback ? { fallback: true } : {}) } } : {}),
+    ...(s.state === "BILL" ? receiptView() : {}),
     ...extra,
   });
 
@@ -286,6 +302,11 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
 
   /** End the session now: wipe its data and say goodbye (or greet the next customer). */
   const close = async (reason: "completed" | "timeout" | "restart" | "staff", reply: string, greet = false) => {
+    if (startedIn === "PAY" && b.pay?.ref && b.orderId) {
+      // Nobody is left to pay it. One paid in the last seconds is still recorded as paid.
+      if ((await ports.payment.status?.(b.pay.ref)) === "paid") events.push({ type: "payment.success", orderId: b.orderId });
+      else await ports.payment.cancel?.(b.pay.ref);
+    }
     events.push({ type: "session.closed", reason });
     await ports.sessions.delete(input.sessionId);
     const v: ViewModel = greet ? { state: "IDLE", cards: [], chips: [], cart: [], total: 0, ...(several ? { several: true } : {}) } : view();
@@ -376,6 +397,13 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
     if (!several) { s.cart = []; b.lines = []; }
     b.offer = undefined;
     b.offerCard = undefined;
+  };
+
+  /** What is said while an order is waiting to be paid. */
+  const payText = (): string => {
+    const method = b.pay?.method ?? "demo";
+    const key = method === "demo" ? "pay" : method === "stripe" ? (b.pay?.test ? "pay_test" : "pay_online") : b.pay?.fallback ? "pay_failed" : "pay_counter";
+    return say(key, { total: inr(total()), order: b.orderId ?? "" });
   };
 
   /** Show the whole order and ask to confirm it (several products: "that's all", or the Pay button). */
@@ -852,6 +880,8 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
     b.reprompt = true;
     return finish(say("reprompt"), false);
   }
+  // The screen asks about a payment only while one is waiting; at any other moment it changes nothing.
+  if (input.system === "payment_check" && s.state !== "PAY") return finish(b.lastReply ?? "", false);
   if (input.system === "idle_30s") {
     s.state = "IDLE";
     return close("timeout", say("greet"), true);
@@ -1196,9 +1226,14 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
         for (const [name, def] of Object.entries(flow.slots)) if (def.critical && s.slots[name]) s.slots[name].confirmed = true;
         go("AFFIRM");
         b.orderId = (opts.newOrderId ?? (() => `AIVA-${String(Math.floor(Math.random() * 9000) + 1000)}`))();
-        b.qr = (await ports.payment.createQr({ orderId: b.orderId, total: total() })).qr;
+        const start = await ports.payment.createQr({ orderId: b.orderId, total: total() });
+        b.qr = start.qr || undefined;
+        b.pay = { method: start.method ?? "demo", ...(start.ref ? { ref: start.ref } : {}), ...(start.test ? { test: true } : {}), ...(start.fallback ? { fallback: true } : {}) };
+        b.unpaid = undefined;
+        b.receiptUrl = undefined;
+        b.receiptFailed = undefined;
         events.push({ type: "order.created", orderId: b.orderId, total: total() });
-        return finish(say("pay", { total: inr(total()) }));
+        return finish(payText());
       }
       if (no) {
         if (several) {
@@ -1220,17 +1255,43 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
     }
 
     case "PAY": {
-      if (button === TAP.paySuccess && b.orderId) {
-        await ports.payment.simulateSuccess(b.orderId);
-        events.push({ type: "payment.success", orderId: b.orderId });
+      const method = b.pay?.method ?? "demo";
+      /** On to the receipt, with an address for it when there is somewhere to keep it. */
+      const toReceipt = async (unpaid: boolean): Promise<TurnResult> => {
+        b.unpaid = unpaid || undefined;
+        b.receiptUrl = await ports.receipts?.save({ orderId: b.orderId!, lines: s.cart.map((l) => ({ label: l.label, qty: l.qty, unitPrice: l.unitPrice })), total: total(), unpaid });
         go("PAID");
-        return finish(say("bill"));
+        return finish(say(unpaid ? "bill_unpaid" : "bill"));
+      };
+      const paid = () => {
+        events.push({ type: "payment.success", orderId: b.orderId! });
+        return toReceipt(false);
+      };
+      // Only the demo has a button that says it was paid. A real payment is what the provider says, nothing the screen or a voice can claim.
+      if (button === TAP.paySuccess && method === "demo" && b.orderId) {
+        await ports.payment.simulateSuccess(b.orderId);
+        return paid();
       }
+      if (input.system === "payment_check" && method === "stripe" && b.pay?.ref && b.orderId) {
+        const state = await ports.payment.status?.(b.pay.ref);
+        if (state === "paid") return paid();
+        if (state === "expired" || state === "failed") {
+          b.pay = { method: "counter", fallback: true };
+          b.qr = undefined;
+          return finish(payText());
+        }
+        return finish(payText(), false);
+      }
+      if (button === TAP.atCounter && method === "counter" && b.orderId) return toReceipt(true);
       if (button === TAP.back) {
+        if (b.pay?.ref && b.orderId) {
+          if ((await ports.payment.status?.(b.pay.ref)) === "paid") return paid(); // paid a moment ago: never lose that
+          await ports.payment.cancel?.(b.pay.ref);
+        }
         go("BACK");
         return finish(confirmText());
       }
-      return finish(say("pay", { total: inr(total()) }));
+      return finish(payText());
     }
 
     case "BILL": {
@@ -1240,16 +1301,29 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
         const lines = s.cart.map((l) => `${l.qty} x ${l.label}: Rs ${inr(l.unitPrice * l.qty)}`);
         // The details (kind, budget) describe the last search, so with several products they would mislabel the order.
         const details = several ? [] : Object.entries(slotVars(s.slots)).filter(([k]) => k !== "n").map(([, v]) => String(v));
-        return [`AIVA receipt ${b.orderId}`, ...lines, ...(details.length ? [details.join(" | ")] : []), `Total: Rs ${inr(total())}`, "Show this message at the gate."].join("\n");
+        return [`AIVA receipt ${b.orderId}`, ...lines, ...(details.length ? [details.join(" | ")] : []), `Total: Rs ${inr(total())}`, b.unpaid ? "Please pay at the counter." : "Show this message at the gate.", ...(b.receiptUrl ? [b.receiptUrl] : [])].join("\n");
       };
-      const sendTo = async (phone: string) => {
-        await ports.notify.send("whatsapp", phone, { orderId: b.orderId!, total: total(), message: receiptText() });
-        events.push({ type: "bill.sent", channel: "whatsapp", simulated: true });
+      const send = async (channel: "whatsapp" | "email", to: string, done: () => string) => {
         b.pendingPhone = undefined;
+        let simulated: boolean;
+        try {
+          ({ simulated } = await ports.notify.send(channel, to, { orderId: b.orderId!, total: total(), message: receiptText() }));
+        } catch (err) {
+          console.error("receipt: not sent:", (err as Error).message);
+          b.receiptFailed = true;
+          return finish(say("bill_failed"));
+        }
+        events.push({ type: "bill.sent", channel, simulated });
         go("DONE");
         s.meta = { ...s.meta, brain: b };
-        return close("completed", say("bill_sent", { last2: phone.slice(-2) }));
+        return close("completed", done());
       };
+      const sendTo = (phone: string) => send("whatsapp", phone, () => say("bill_sent", { last2: phone.slice(-2) }));
+      const email = tap?.kind === "button" ? emailFromTap(tap.value) : null;
+      if (email !== null) {
+        if (!ports.receipts?.channels().email || !b.orderId || !/^[^\s@,;<>]{1,64}@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/.test(email)) return finish(say("bill"));
+        return send("email", email, () => say("email_sent"));
+      }
       const digits = tap?.kind === "button" ? phoneFromTap(tap.value) : null;
       if (digits !== null) {
         if (!/^\d{10}$/.test(digits) || !b.orderId) return finish(say("bill"));

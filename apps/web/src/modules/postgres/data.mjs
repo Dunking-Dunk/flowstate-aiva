@@ -218,8 +218,8 @@ export async function recordOrder(db, o) {
   try {
     await client.query("begin");
     await client.query(
-      "insert into orders (order_id, session_id, pack, total, created_at, shop_id, kiosk_id) values ($1, $2, $3, $4, $5, $6, $7) on conflict (order_id) do nothing",
-      [o.orderId, o.sessionId, o.pack, Math.round(o.total), when(o.ts), shopOf(o.shopId), o.kioskId ?? null],
+      "insert into orders (order_id, session_id, pack, total, created_at, shop_id, kiosk_id, pay_method) values ($1, $2, $3, $4, $5, $6, $7, $8) on conflict (order_id) do nothing",
+      [o.orderId, o.sessionId, o.pack, Math.round(o.total), when(o.ts), shopOf(o.shopId), o.kioskId ?? null, o.payMethod ?? null],
     );
     let i = 0;
     for (const l of o.lines ?? []) {
@@ -239,17 +239,23 @@ export async function recordOrder(db, o) {
 
 /** A shop's newest orders with their lines, for the admin's Orders page. */
 export async function listOrders(db, shop, limit = 100) {
-  const orders = (await db.query("select order_id, session_id, pack, total, created_at, paid_at, kiosk_id from orders where shop_id = $1 order by created_at desc, order_id limit $2", [shopOf(shop), limit])).rows;
+  const orders = (await db.query("select order_id, session_id, pack, total, created_at, paid_at, kiosk_id, pay_method, paid_by from orders where shop_id = $1 order by created_at desc, order_id limit $2", [shopOf(shop), limit])).rows;
   if (!orders.length) return [];
   const lines = (await db.query("select order_id, position, item_label, qty, unit_price from order_lines where order_id = any($1) order by order_id, position", [orders.map((o) => o.order_id)])).rows;
   return orders.map((o) => ({
-    orderId: o.order_id, sessionId: o.session_id, pack: o.pack, total: o.total, createdAt: o.created_at, paidAt: o.paid_at, kioskId: o.kiosk_id,
+    orderId: o.order_id, sessionId: o.session_id, pack: o.pack, total: o.total, createdAt: o.created_at, paidAt: o.paid_at, kioskId: o.kiosk_id, payMethod: o.pay_method, paidBy: o.paid_by,
     lines: lines.filter((l) => l.order_id === o.order_id).map((l) => ({ label: l.item_label, qty: l.qty, unitPrice: l.unit_price })),
   }));
 }
 
 export async function markPaid(db, orderId, ts) {
   await db.query("update orders set paid_at = $2 where order_id = $1 and paid_at is null", [orderId, when(ts)]);
+}
+
+/** Staff took the money. Only a counter order of their own shop that is not yet paid; false when there is no such order. */
+export async function markCounterPaid(db, shop, orderId, who, ts = Date.now()) {
+  const r = await db.query("update orders set paid_at = $3, paid_by = $4 where order_id = $1 and shop_id = $2 and pay_method = 'counter' and paid_at is null", [orderId, shopOf(shop), when(ts), who]);
+  return r.rowCount > 0;
 }
 
 export async function recordHandoff(db, h, { onlyNew = false } = {}) {

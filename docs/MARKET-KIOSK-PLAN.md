@@ -472,6 +472,16 @@ Sizes are for one person who knows the code. They are estimates, not promises.
 - A customer keeps the way the visit started; a saved change reaches the next one.
 - Not yet: draft and publish, "from preset / set here" markers, and the demo run with three people.
 
+### Phase 2: partly built on 10 December
+
+- **Payment:** Stripe Checkout when `STRIPE_SECRET_KEY` is set (the kiosk shows a code, the customer pays on their phone, the order is paid only when Stripe says
+  so), or **pay at the counter** with "Mark paid" on the Orders page. Without keys the demo button is unchanged. A UPI company (Razorpay and the like) is still not built.
+- **Receipts:** a code that opens the receipt on the phone (needs `PUBLIC_URL`), WhatsApp (needs an approved Meta template) and email through Resend.
+  Each is on only when its values are set; see `.env.example`. SMS and printing beyond the browser's are not built.
+- Not tried against the real Stripe, Meta or Resend: no keys here.
+- Not built: sending queued with retries (a send is tried once and the customer is told if it failed), a separate phone-sized staff screen, per-shop accounts
+  (one set of keys serves the whole install, so every shop is paid into the same Stripe account).
+
 ### What I recommend before 12 December
 
 Do **only phase 0**, and do not touch payment. In order:

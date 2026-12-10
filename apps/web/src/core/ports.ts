@@ -35,7 +35,15 @@ export interface SessionStore {
 export type PaymentPort = PaymentModule;
 export type NotifyPort = NotificationModule;
 
+/** Where a receipt can be sent for real, and an address to read it at. */
+export interface ReceiptPort {
+  channels(): { whatsapp: boolean; email: boolean };
+  /** Keeps the receipt and gives its address; undefined when a customer's phone could not reach it. */
+  save(receipt: { orderId: string; lines: { label: string; qty: number; unitPrice: number }[]; total: number; unpaid: boolean }): Promise<string | undefined>;
+}
+
 export interface Ports {
+  receipts?: ReceiptPort;
   catalog: CatalogPort;
   payment: PaymentPort;
   notify: NotifyPort;

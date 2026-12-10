@@ -24,6 +24,7 @@
     "next": "^15.5.29",
     "onnxruntime-web": "^1.31.1",
     "pg": "^8.23.1",
+    "qrcode-generator": "2.0.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "three": "0.186.0",

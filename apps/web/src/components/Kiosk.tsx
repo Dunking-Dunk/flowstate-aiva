@@ -524,6 +524,36 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
   const view = result?.view;
   const state = view?.state ?? "IDLE";
   const onGreeting = !result || state === "IDLE";
+
+  // A payment being made on the customer's phone: ask now and then whether it arrived, and do not give up on someone for looking away from this screen.
+  const awaitingPayment = state === "PAY" && view?.pay?.method === "stripe";
+  const [payTooLong, setPayTooLong] = useState(false);
+  const holdForPayment = awaitingPayment && !payTooLong;
+  const sendRef = useRef<((input: Omit<TurnInput, "sessionId" | "lang">) => Promise<void>) | null>(null);
+  useEffect(() => {
+    sendRef.current = send;
+  }, [send]);
+  useEffect(() => {
+    setPayTooLong(false);
+    if (!awaitingPayment) return;
+    const sid = sessionId.current;
+    let asking = false;
+    let toldAt = 0;
+    const every = window.setInterval(async () => {
+      if (asking || Date.now() - toldAt < 15_000) return;
+      asking = true;
+      const r = (await fetch(`/api/pay/status?sessionId=${encodeURIComponent(sid)}`).then((x) => (x.ok ? x.json() : null)).catch(() => null)) as { state?: string } | null;
+      asking = false;
+      if (sid !== sessionId.current || !r || !["paid", "expired", "failed"].includes(r.state ?? "")) return;
+      toldAt = Date.now();
+      void sendRef.current?.({ source: "tap", system: "payment_check" }); // the engine asks the provider itself before believing it
+    }, 3_000);
+    const limit = window.setTimeout(() => setPayTooLong(true), 5 * 60_000);
+    return () => {
+      window.clearInterval(every);
+      window.clearTimeout(limit);
+    };
+  }, [awaitingPayment]);
   const staff = view?.banner === "staff_requested";
 
   // A last safety net: if "speaking" stays on far longer than any reply could take, the browser lost its end event.
@@ -628,10 +658,10 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
   }, [presence.present, presence.status, view]);
 
   useEffect(() => {
-    if (!steppedAway) return;
+    if (!steppedAway || holdForPayment) return;
     const id = window.setTimeout(() => endVisit.current(), PRESENCE.returnMs);
     return () => window.clearTimeout(id);
-  }, [steppedAway]);
+  }, [steppedAway, holdForPayment]);
 
   // Thank-you screen returns to the greeting by itself.
   useEffect(() => {
@@ -644,7 +674,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
     active: !onGreeting && state !== "END" && !staff,
     // While hands-free keeps the microphone open, "listening" must not stop the idle clock (speech itself restarts it).
     // reading Help is not leaving; and while an order is held for someone who stepped away, that hold decides when it ends
-    paused: steppedAway || talking || (handsFree && keepListening ? false : listening) || speaking || thinking || showSetup,
+    paused: steppedAway || holdForPayment || talking || (handsFree && keepListening ? false : listening) || speaking || thinking || showSetup,
     activityKey: `${customerActs}|${partial}|${typed}|${poke}`,
     repromptMs: cfg?.thresholds.repromptMs,
     resetMs: cfg?.thresholds.resetMs,

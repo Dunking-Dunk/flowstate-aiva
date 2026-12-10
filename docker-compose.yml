@@ -28,6 +28,16 @@ services:
       LIVEKIT_AGENT_NAME: ${LIVEKIT_AGENT_NAME:-aiva}
       AVATAR_PROVIDER: ${AVATAR_PROVIDER:-}
       AVATAR_API_KEY: ${AVATAR_API_KEY:-}
+      # Real payments and receipts, each only when set (see .env.example). Without them the demo runs as before.
+      PUBLIC_URL: ${PUBLIC_URL:-}
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+      WHATSAPP_TOKEN: ${WHATSAPP_TOKEN:-}
+      WHATSAPP_PHONE_NUMBER_ID: ${WHATSAPP_PHONE_NUMBER_ID:-}
+      WHATSAPP_TEMPLATE: ${WHATSAPP_TEMPLATE:-}
+      WHATSAPP_TEMPLATE_LANG: ${WHATSAPP_TEMPLATE_LANG:-}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      EMAIL_FROM: ${EMAIL_FROM:-}
       # Optional Postgres (start it with `make db`). With DATABASE_URL set the app also writes its sessions, turns, events, orders and catalog changes there
       # and creates its tables at start-up; without it nothing changes. Inside Docker the host is `db`:  postgres://aiva:aiva_local_only@db:5432/aiva
       # CATALOG_SOURCE=postgres makes a turn read the catalog from the database (kept in memory); empty reads the files.

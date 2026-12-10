@@ -39,6 +39,7 @@ export const ConfigSchema = z.strictObject({
   /** How this counter sells (packs/presets) and the switches changed from it; set on a shop or a counter. */
   preset: z.string().optional(),
   selling: SellingSchema.optional(),
+  payment: z.enum(["online", "counter"]).optional(),
   /** The station this kiosk stands in (an id from the Chennai Metro dataset): the guide gives routes and fares from here. */
   kioskStation: z.string().min(1).default("central"),
   /**

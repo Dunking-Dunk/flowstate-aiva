@@ -12,6 +12,12 @@ import { dbEnabled } from "@/modules/postgres/pool";
 import { PostgresSessionStore } from "@/modules/postgres/sessions";
 import { createRegistry } from "./builtins";
 import { loadConfig, type AppConfig } from "./config";
+import { integrations } from "./integrations";
+import { ReceiptNotify, emailConfig, whatsappConfig } from "@/modules/notify/providers";
+import { Payments } from "@/modules/payment/payments";
+import { publicBase, saveReceipt } from "@/modules/payment/receipts";
+import { stripeConfig } from "@/modules/payment/stripe";
+import crypto from "node:crypto";
 import { sellingFor } from "./presets";
 import { bus } from "./events";
 import { MemorySessionStore } from "./sessionStore";
@@ -122,11 +128,29 @@ export function runTurn(input: TurnInput, resolved?: Identity): Promise<TurnResu
     const shop = { shopId: identity.shopId, kioskId: identity.kioskId };
     input = { ...input, shopId: shop.shopId, kioskId: shop.kioskId };
     const selling = sellingFor(config, pack); // the counter's preset and switches
+    // How this counter takes money, and where receipts go. A preview never reaches Stripe, WhatsApp or email.
+    const preview = identity.preview === true;
+    const online = integrations();
+    const method = preview ? "demo" : config.payment === "counter" ? "counter" : online.online === "demo" ? "demo" : "stripe";
+    const base = publicBase();
+    const payments = new Payments(method, payment, preview ? null : stripeConfig(), `${base ?? "http://localhost:3000"}/pay/done`);
+    const real = !preview && (online.whatsapp || online.email);
     const engine = createEngine({
       severalProducts: selling.severalProducts === false ? false : undefined, // it can only switch off: the pack says whether it can at all
       upsell: selling.upsell,
       pictures: selling.pictures,
-      ports: { catalog: await catalogFor(pack, shop.shopId), payment, notify, sessions },
+      ports: {
+        catalog: await catalogFor(pack, shop.shopId),
+        payment: payments,
+        notify: real ? new ReceiptNotify(whatsappConfig(), emailConfig()) : notify,
+        sessions,
+        receipts: {
+          channels: () => ({ whatsapp: !preview && online.whatsapp, email: !preview && online.email }),
+          save: async (receipt) => (preview || !base ? undefined : saveReceipt({ ...receipt, shopId: shop.shopId, shopName: identity.shop?.name, createdAt: Date.now() }, base)),
+        },
+      },
+      // An order staff must find again, or Stripe must name, gets a number that does not come round again soon.
+      ...(method === "demo" ? {} : { newOrderId: () => `AIVA-${crypto.randomInt(100_000, 1_000_000)}` }),
       defaultPack: pack,
       timezone: identity.shop?.timezone, // the hours an item is served are the shop's own
       confidenceThreshold: config.thresholds.sttConfidence,
@@ -169,7 +193,7 @@ export function runTurn(input: TurnInput, resolved?: Identity): Promise<TurnResu
       }
     }
     const created = result.events.find((e) => e.type === "order.created");
-    if (created?.type === "order.created") mirrorOrder({ orderId: created.orderId, sessionId: result.sessionId, pack, total: created.total, cart: result.view.cart, ...shop });
+    if (created?.type === "order.created") mirrorOrder({ orderId: created.orderId, sessionId: result.sessionId, pack, total: created.total, cart: result.view.cart, payMethod: result.view.pay?.method ?? "demo", ...shop });
     return result;
   });
 }
