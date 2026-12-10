@@ -1,6 +1,6 @@
 # Plan: visit memory, bigger orders, richer products, selling styles
 
-Written 10 December 2026. Code freeze is 12 December, the finale 13 December. Sections 3.0, 3.1 and 3.2 are built; the rest is not. Updated the same day: all of it is to be
+Written 10 December 2026. Code freeze is 12 December, the finale 13 December. Sections 3.0 to 3.3 are built; 3.4 is not. Updated the same day: all of it is to be
 built in one go (not spread up to the freeze), and movie tickets are left out.
 
 ## 1. What was asked

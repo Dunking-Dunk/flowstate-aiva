@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import type { CartLine, LangCode, ViewModel } from "@/core/types";
+import type { CartLine, Card, LangCode, ViewModel } from "@/core/types";
 import { languageName, type Strings } from "./i18n";
 import { TAP, lineTap, phoneTap } from "./taps";
 
@@ -251,7 +251,49 @@ export function RouteCardView({ route }: { route: NonNullable<ViewModel["route"]
 /** More cards than this are shown as a grid of small tiles (the station list), fewer as big choice cards (the tickets). */
 const MANY = 6;
 
+/** A product's picture. They are the shop's own files, already small, so they are shown as they are. */
+function Picture({ src, className }: { src: string; className: string }) {
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src={src} alt="" className={`shrink-0 rounded-2xl bg-slate-50 object-contain ${className}`} />;
+}
+
+/** One product on its own, when the shop wrote or pictured something about it: large, with its selling points. */
+function ProductFocus({ card, t, onTap }: { card: Card; t: Strings; onTap: Tap }) {
+  return (
+    <section className="flex flex-col gap-4 rounded-3xl bg-white p-6 shadow-[0_1px_2px_rgba(15,23,42,0.06),0_10px_28px_-14px_rgba(15,23,42,0.22)] ring-1 ring-slate-900/10 portrait:p-9">
+      <div className="flex gap-6 portrait:flex-col">
+        {card.picture && <Picture src={card.picture} className="h-64 w-64 portrait:h-[420px] portrait:w-full" />}
+        <div className="flex min-w-0 flex-1 flex-col gap-3">
+          <h2 className="m-0 text-3xl font-bold leading-tight portrait:text-5xl">{card.title}</h2>
+          {card.price !== undefined && <span className="text-4xl font-bold tracking-tight portrait:text-6xl">{inr(card.price)}</span>}
+          {card.goodFor && <span className="w-fit rounded-full bg-blue-50 px-3 py-1 text-[15px] font-semibold text-blue-700 portrait:text-xl">{card.goodFor}</span>}
+          {card.points && (
+            <ul className="m-0 list-disc pl-5 text-lg leading-relaxed portrait:text-2xl">
+              {card.points.map((p) => (
+                <li key={p}>{p}</li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </div>
+      {card.description && <p className="m-0 text-lg leading-relaxed text-slate-600 portrait:text-2xl">{card.description}</p>}
+      {card.subtitle && <p className="m-0 text-[15px] leading-relaxed text-slate-500 portrait:text-xl">{card.subtitle}</p>}
+      <button onClick={() => onTap("option", card.id)} className={`${primary} h-16 text-xl portrait:h-24 portrait:text-3xl`}>
+        {t.choose} {card.title}
+      </button>
+    </section>
+  );
+}
+
 export function BrowseScreen({ view, t, onTap }: { view: ViewModel; t: Strings; onTap: Tap }) {
+  const [only] = view.cards;
+  if (view.cards.length === 1 && only && (only.picture || only.points || only.description))
+    return (
+      <div className="flex flex-col gap-6">
+        <Chips view={view} t={t} onTap={onTap} />
+        <ProductFocus card={only} t={t} onTap={onTap} />
+      </div>
+    );
   return (
     <div className="flex flex-col gap-6">
       <Chips view={view} t={t} onTap={onTap} />
@@ -291,6 +333,7 @@ export function BrowseScreen({ view, t, onTap }: { view: ViewModel; t: Strings; 
                   <path d="M5 12.5l4.5 4.5L19 7.5" />
                 </svg>
               </span>
+              {c.picture && <Picture src={c.picture} className="h-24 w-24 portrait:h-32 portrait:w-32" />}
               <span className="flex min-w-0 flex-1 flex-col gap-1">
                 {c.badges?.[0] && (
                   <span
@@ -399,6 +442,7 @@ function EditableLine({ line, t, onTap }: { line: CartLine; t: Strings; onTap: T
   const key = line.key ?? line.id;
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-xl portrait:text-2xl">
+      {line.picture && <Picture src={line.picture} className="h-16 w-16 portrait:h-24 portrait:w-24" />}
       <span className="min-w-0 flex-1">{line.label}</span>
       <span className="font-semibold">{inr(line.unitPrice * line.qty)}</span>
       <span className="flex w-full items-center gap-2">
@@ -450,8 +494,9 @@ function CartSummary({ cart, totalValue, t, onTap }: { cart: CartLine[]; totalVa
         onTap ? (
           <EditableLine key={l.key ?? l.id} line={l} t={t} onTap={onTap} />
         ) : (
-          <div key={l.key ?? l.id} className="flex justify-between text-xl portrait:text-2xl">
-            <span>
+          <div key={l.key ?? l.id} className="flex items-center justify-between gap-3 text-xl portrait:text-2xl">
+            {l.picture && <Picture src={l.picture} className="h-16 w-16 portrait:h-24 portrait:w-24" />}
+            <span className="min-w-0 flex-1">
               {l.label}
               {l.qty > 1 ? ` × ${l.qty}` : ""}
             </span>
@@ -624,8 +669,9 @@ export function BillScreen({ view, t, orderId, onTap }: { view: ViewModel; t: St
         </div>
         <span className="text-sm text-gray-500 portrait:text-lg">{t.sampleReceipt}</span>
         {view.cart.map((l) => (
-          <div key={l.key ?? l.id} className="flex justify-between border-t border-gray-200 pt-3">
-            <span>
+          <div key={l.key ?? l.id} className="flex items-center justify-between gap-3 border-t border-gray-200 pt-3">
+            {l.picture && <Picture src={l.picture} className="h-12 w-12 portrait:h-16 portrait:w-16" />}
+            <span className="min-w-0 flex-1">
               {l.label}
               {l.qty > 1 ? ` × ${l.qty}` : ""}
             </span>

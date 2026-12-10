@@ -28,6 +28,7 @@ What then happens (step 3 of the migration in `docs/PRODUCT-PLAN.md`, "write to 
 | Turns, events | `turns`, `events` | the same masked lines as `data/conversations.jsonl` and `data/events.jsonl`, written in the background |
 | Orders, payments, staff calls | `orders`, `order_lines`, `handoffs` | from the `order.created`, `payment.success` and `handoff.requested` events |
 | Catalog and its changes | `catalog_packs`, `catalog_items`, `catalog_history` | every admin save; one history row per item added, changed or removed |
+| Product pictures a shop uploaded | `catalog_pictures` (the demo shop: `data/pictures/`) | the admin's product form |
 | Settings and the admin's change log | `settings_versions`, `audit_log` | every save |
 | Shops, counters, people | `shops`, `kiosks`, `users` | migrations `0002` to `0005` (see `docs/PLATFORM-PLAN.md`). Shops and kiosks are used on the request path (pairing, per-shop config and catalog); `users` are the people who sign in to the admin (email and scrypt hash; the session cookie is signed with `SESSION_SECRET`, or a secret the app creates in `data/session.secret`) |
 | Changes to many shops, the checklist | `bulk_batches`, `bulk_results`, `shops.onboarding` | migration `0005`: one row per change and per shop it reached, with what the shop was before, so one shop can be put back |

@@ -24,6 +24,11 @@ type Draft = {
   from: string; to: string; days: string;
   /** The ids a combo is made of: attr includes. */
   includes: string[];
+  /** What the screen shows about it: attrs picture, description, points (one per line here, "|" when saved), good_for. */
+  picture: string;
+  description: string;
+  points: string;
+  goodFor: string;
 };
 
 const field = "h-11 rounded-xl border-[1.5px] border-[#D5D8DE] bg-white px-3 text-[15px]";
@@ -31,7 +36,7 @@ const label = "mb-1 block text-sm font-semibold";
 const hint = "mt-1 text-sm text-[#5B6270]";
 const inr = (n: number) => `₹${n.toLocaleString("en-IN")}`;
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
-const HIDDEN = new Set(["kind", "stock", "pack", "menu_from", "menu_to", "menu_days", "includes"]);
+const HIDDEN = new Set(["kind", "stock", "pack", "menu_from", "menu_to", "menu_days", "includes", "picture", "description", "points", "good_for"]);
 /** Keys the table does not spell out as "key: value" (the item is still saved with all of them). */
 const TABLE_HIDDEN = new Set(["category", "summary", "brand", "warranty_years"]);
 /** "washing-machine" -> "Washing machine", "tv" -> "TV". */
@@ -49,7 +54,7 @@ const optionWord = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").re
 const toValue = (s: string): Attr => (s.trim() === "true" ? true : s.trim() === "false" ? false : s.trim() !== "" && !Number.isNaN(Number(s)) ? Number(s) : s);
 
 function draftOf(item: Item | null, defaultKind: string): Draft {
-  if (!item) return { isNew: true, id: "", label: "", price: "", kind: defaultKind, stock: true, extra: [], mods: [], from: "", to: "", days: "", includes: [] };
+  if (!item) return { isNew: true, id: "", label: "", price: "", kind: defaultKind, stock: true, extra: [], mods: [], from: "", to: "", days: "", includes: [], picture: "", description: "", points: "", goodFor: "" };
   return {
     isNew: false,
     id: item.id,
@@ -66,6 +71,10 @@ function draftOf(item: Item | null, defaultKind: string): Draft {
     to: String(item.attrs.menu_to ?? ""),
     days: String(item.attrs.menu_days ?? ""),
     includes: String(item.attrs.includes ?? "").split(",").map((x) => x.trim()).filter(Boolean),
+    picture: String(item.attrs.picture ?? ""),
+    description: String(item.attrs.description ?? ""),
+    points: String(item.attrs.points ?? "").split("|").map((p) => p.trim()).filter(Boolean).join("\n"),
+    goodFor: String(item.attrs.good_for ?? ""),
   };
 }
 
@@ -89,6 +98,23 @@ export default function CatalogEditor({ pack, items, edited, kinds }: { pack: st
   const [asking, setAsking] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+
+  async function upload(file: File) {
+    setBusy(true);
+    setMsg(null);
+    try {
+      const res = await fetch("/api/admin/catalog/picture", { method: "POST", headers: { "Content-Type": file.type || "application/octet-stream" }, body: file });
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 401) return window.location.reload();
+      if (!res.ok) return setMsg({ ok: false, text: data.message ?? "Could not upload the picture." });
+      setDraft((d) => (d ? { ...d, picture: data.url } : d));
+      setMsg({ ok: true, text: "Picture uploaded. Press Save to put it on the item." });
+    } catch {
+      setMsg({ ok: false, text: "Could not reach the server. Nothing was uploaded." });
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function call(method: "POST" | "DELETE", body: unknown, done: string) {
     setBusy(true);
@@ -126,6 +152,11 @@ export default function CatalogEditor({ pack, items, edited, kinds }: { pack: st
     }
     if (draft.days) attrs.menu_days = draft.days;
     if (draft.includes.length) attrs.includes = draft.includes.join(",");
+    if (draft.picture) attrs.picture = draft.picture;
+    if (draft.description.trim()) attrs.description = draft.description.trim();
+    const points = draft.points.split("\n").map((p) => p.trim()).filter(Boolean);
+    if (points.length) attrs.points = points.join(" | ");
+    if (draft.goodFor.trim()) attrs.good_for = draft.goodFor.trim();
     const id = draft.isNew ? slug(draft.label) : draft.id;
     void call("POST", { pack, item: { id, label: draft.label.trim(), price: Math.round(Number(draft.price)), attrs } }, draft.isNew ? "Added. The next customer can see it." : "Saved. The next customer sees the change.");
   };
@@ -237,6 +268,30 @@ export default function CatalogEditor({ pack, items, edited, kinds }: { pack: st
             </fieldset>
           )}
 
+          {draft.kind !== "addon" && (
+            <fieldset className="mt-4">
+              <legend className={label}>On the screen</legend>
+              <p className={`${hint} mb-2`}>The picture is shown beside the item; the rest when a customer looks at it on its own. The assistant may repeat what you write here, so write only what is true.</p>
+              <div className="flex flex-wrap items-start gap-4">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                {draft.picture && <img src={draft.picture} alt="Picture of the item" className="h-28 w-28 rounded-xl border-[1.5px] border-[#D5D8DE] object-contain" />}
+                <div>
+                  <label htmlFor="c-picture" className={label}>Picture (PNG, JPEG or WebP, at most 1 MB)</label>
+                  <input id="c-picture" type="file" accept="image/png,image/jpeg,image/webp" disabled={busy} onChange={(e) => e.target.files?.[0] && void upload(e.target.files[0])} className="text-[15px]" />
+                  {draft.picture && (
+                    <button type="button" onClick={() => setDraft({ ...draft, picture: "" })} className="mt-2 block text-[15px] font-semibold underline">Take the picture off</button>
+                  )}
+                </div>
+              </div>
+              <label htmlFor="c-good" className={`${label} mt-3`}>Good for</label>
+              <input id="c-good" maxLength={80} placeholder="Families of four to six" value={draft.goodFor} onChange={(e) => setDraft({ ...draft, goodFor: e.target.value })} className={`${field} w-full`} />
+              <label htmlFor="c-points" className={`${label} mt-3`}>Selling points (one per line, up to five)</label>
+              <textarea id="c-points" rows={4} value={draft.points} onChange={(e) => setDraft({ ...draft, points: e.target.value })} className={`${field} h-auto w-full py-2`} />
+              <label htmlFor="c-description" className={`${label} mt-3`}>Description</label>
+              <textarea id="c-description" rows={3} maxLength={400} value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} className={`${field} h-auto w-full py-2`} />
+            </fieldset>
+          )}
+
           <fieldset className="mt-4">
             <legend className={label}>Details shown in comparisons</legend>
             {draft.extra.map((row, i) => (
@@ -281,6 +336,8 @@ export default function CatalogEditor({ pack, items, edited, kinds }: { pack: st
               return (
                 <tr key={item.id} className={out ? "opacity-60" : ""}>
                   <td className="border-b border-[#E4E6EB] px-4 py-3">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    {typeof item.attrs.picture === "string" && item.attrs.picture && <img src={item.attrs.picture} alt="" className="mr-3 float-left h-12 w-12 rounded-lg object-contain" />}
                     <span className="font-semibold">{item.label}</span>
                     <span className="block font-mono text-xs text-[#5B6270]">{item.id}</span>
                   </td>

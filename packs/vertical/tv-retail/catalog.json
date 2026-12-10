@@ -17,7 +17,11 @@
         "sound_w": 16,
         "os": "Google TV",
         "warranty_years": 1,
-        "stock": true
+        "stock": true,
+        "picture": "/products/tv-retail/aura32.svg",
+        "good_for": "A bedroom or a kitchen",
+        "points": "32 inch LED screen | 60 Hz, fine for serials and films | Google TV with apps built in | 16 watt sound | 1-year warranty",
+        "description": "A 32 inch LED television from Aura. Google TV is built in, so no extra box is needed for apps."
       }
     },
     {
@@ -33,7 +37,11 @@
         "sound_w": 24,
         "os": "Google TV",
         "warranty_years": 2,
-        "stock": true
+        "stock": true,
+        "picture": "/products/tv-retail/kiran32.svg",
+        "good_for": "A bedroom or a kitchen",
+        "points": "32 inch LED screen | 60 Hz, fine for serials and films | Google TV with apps built in | 24 watt sound | 2-year warranty",
+        "description": "A 32 inch LED television from Kiran. Google TV is built in, so no extra box is needed for apps."
       }
     },
     {
@@ -49,7 +57,11 @@
         "sound_w": 20,
         "os": "Google TV",
         "warranty_years": 1,
-        "stock": true
+        "stock": true,
+        "picture": "/products/tv-retail/aura43.svg",
+        "good_for": "A small living room",
+        "points": "43 inch LED screen | 60 Hz, fine for serials and films | Google TV with apps built in | 20 watt sound | 1-year warranty",
+        "description": "A 43 inch LED television from Aura. Google TV is built in, so no extra box is needed for apps."
       }
     },
     {
@@ -65,7 +77,11 @@
         "sound_w": 24,
         "os": "Google TV",
         "warranty_years": 2,
-        "stock": true
+        "stock": true,
+        "picture": "/products/tv-retail/vista43.svg",
+        "good_for": "A small living room",
+        "points": "43 inch QLED screen | 60 Hz, fine for serials and films | Google TV with apps built in | 24 watt sound | 2-year warranty",
+        "description": "A 43 inch QLED television from Vista. Google TV is built in, so no extra box is needed for apps."
       }
     },
     {
@@ -81,7 +97,11 @@
         "sound_w": 30,
         "os": "webOS",
         "warranty_years": 2,
-        "stock": true
+        "stock": true,
+        "picture": "/products/tv-retail/nova43.svg",
+        "good_for": "A small living room",
+        "points": "43 inch QLED screen | 120 Hz, so sport and games stay smooth | webOS with apps built in | 30 watt sound | 2-year warranty",
+        "description": "A 43 inch QLED television from Nova. webOS is built in, so no extra box is needed for apps."
       }
     },
     {
@@ -97,7 +117,11 @@
         "sound_w": 20,
         "os": "Google TV",
         "warranty_years": 1,
-        "stock": true
+        "stock": true,
+        "picture": "/products/tv-retail/vista50.svg",
+        "good_for": "A family living room",
+        "points": "50 inch LED screen | 60 Hz, fine for serials and films | Google TV with apps built in | 20 watt sound | 1-year warranty",
+        "description": "A 50 inch LED television from Vista. Google TV is built in, so no extra box is needed for apps."
       }
     },
     {
@@ -113,7 +137,11 @@
         "sound_w": 30,
         "os": "webOS",
         "warranty_years": 2,
-        "stock": true
+        "stock": true,
+        "picture": "/products/tv-retail/nova50.svg",
+        "good_for": "A family living room",
+        "points": "50 inch QLED screen | 120 Hz, so sport and games stay smooth | webOS with apps built in | 30 watt sound | 2-year warranty",
+        "description": "A 50 inch QLED television from Nova. webOS is built in, so no extra box is needed for apps."
       }
     },
     {
@@ -129,7 +157,11 @@
         "sound_w": 40,
         "os": "webOS",
         "warranty_years": 2,
-        "stock": true
+        "stock": true,
+        "picture": "/products/tv-retail/orbit50.svg",
+        "good_for": "A family living room",
+        "points": "50 inch OLED screen | 120 Hz, so sport and games stay smooth | webOS with apps built in | 40 watt sound | 2-year warranty",
+        "description": "A 50 inch OLED television from Orbit. webOS is built in, so no extra box is needed for apps."
       }
     },
     {
@@ -145,7 +177,11 @@
         "sound_w": 20,
         "os": "Google TV",
         "warranty_years": 1,
-        "stock": true
+        "stock": true,
+        "picture": "/products/tv-retail/kiran55.svg",
+        "good_for": "A family living room",
+        "points": "55 inch LED screen | 60 Hz, fine for serials and films | Google TV with apps built in | 20 watt sound | 1-year warranty",
+        "description": "A 55 inch LED television from Kiran. Google TV is built in, so no extra box is needed for apps."
       }
     },
     {
@@ -161,7 +197,11 @@
         "sound_w": 24,
         "os": "Google TV",
         "warranty_years": 2,
-        "stock": true
+        "stock": true,
+        "picture": "/products/tv-retail/aura55.svg",
+        "good_for": "A family living room",
+        "points": "55 inch LED screen | 60 Hz, fine for serials and films | Google TV with apps built in | 24 watt sound | 2-year warranty",
+        "description": "A 55 inch LED television from Aura. Google TV is built in, so no extra box is needed for apps."
       }
     },
     {
@@ -177,7 +217,11 @@
         "sound_w": 30,
         "os": "webOS",
         "warranty_years": 2,
-        "stock": true
+        "stock": true,
+        "picture": "/products/tv-retail/nova55.svg",
+        "good_for": "A family living room",
+        "points": "55 inch QLED screen | 120 Hz, so sport and games stay smooth | webOS with apps built in | 30 watt sound | 2-year warranty",
+        "description": "A 55 inch QLED television from Nova. webOS is built in, so no extra box is needed for apps."
       }
     },
     {
@@ -193,7 +237,11 @@
         "sound_w": 40,
         "os": "webOS",
         "warranty_years": 3,
-        "stock": true
+        "stock": true,
+        "picture": "/products/tv-retail/orbit55.svg",
+        "good_for": "A family living room",
+        "points": "55 inch OLED screen | 120 Hz, so sport and games stay smooth | webOS with apps built in | 40 watt sound | 3-year warranty",
+        "description": "A 55 inch OLED television from Orbit. webOS is built in, so no extra box is needed for apps."
       }
     },
     {
@@ -209,7 +257,11 @@
         "sound_w": 30,
         "os": "Google TV",
         "warranty_years": 2,
-        "stock": true
+        "stock": true,
+        "picture": "/products/tv-retail/vista65.svg",
+        "good_for": "A large hall",
+        "points": "65 inch QLED screen | 60 Hz, fine for serials and films | Google TV with apps built in | 30 watt sound | 2-year warranty",
+        "description": "A 65 inch QLED television from Vista. Google TV is built in, so no extra box is needed for apps."
       }
     },
     {
@@ -225,7 +277,11 @@
         "sound_w": 40,
         "os": "webOS",
         "warranty_years": 2,
-        "stock": true
+        "stock": true,
+        "picture": "/products/tv-retail/nova65.svg",
+        "good_for": "A large hall",
+        "points": "65 inch QLED screen | 120 Hz, so sport and games stay smooth | webOS with apps built in | 40 watt sound | 2-year warranty",
+        "description": "A 65 inch QLED television from Nova. webOS is built in, so no extra box is needed for apps."
       }
     },
     {
@@ -241,7 +297,11 @@
         "sound_w": 50,
         "os": "webOS",
         "warranty_years": 3,
-        "stock": true
+        "stock": true,
+        "picture": "/products/tv-retail/orbit75.svg",
+        "good_for": "A large hall",
+        "points": "75 inch QLED screen | 120 Hz, so sport and games stay smooth | webOS with apps built in | 50 watt sound | 3-year warranty",
+        "description": "A 75 inch QLED television from Orbit. webOS is built in, so no extra box is needed for apps."
       }
     },
     {
@@ -257,7 +317,11 @@
         "sound_w": 20,
         "os": "Google TV",
         "warranty_years": 1,
-        "stock": true
+        "stock": true,
+        "picture": "/products/tv-retail/kiran43.svg",
+        "good_for": "A small living room",
+        "points": "43 inch LED screen | 60 Hz, fine for serials and films | Google TV with apps built in | 20 watt sound | 1-year warranty",
+        "description": "A 43 inch LED television from Kiran. Google TV is built in, so no extra box is needed for apps."
       }
     },
     {
@@ -273,7 +337,11 @@
         "sound_w": 10,
         "os": "Android TV",
         "warranty_years": 1,
-        "stock": true
+        "stock": true,
+        "picture": "/products/tv-retail/vista32.svg",
+        "good_for": "A bedroom or a kitchen",
+        "points": "32 inch LED screen | 60 Hz, fine for serials and films | Android TV with apps built in | 10 watt sound | 1-year warranty",
+        "description": "A 32 inch LED television from Vista. Android TV is built in, so no extra box is needed for apps."
       }
     },
     {
@@ -289,7 +357,11 @@
         "sound_w": 40,
         "os": "Google TV",
         "warranty_years": 2,
-        "stock": true
+        "stock": true,
+        "picture": "/products/tv-retail/lumen55.svg",
+        "good_for": "A family living room",
+        "points": "55 inch OLED screen | 120 Hz, so sport and games stay smooth | Google TV with apps built in | 40 watt sound | 2-year warranty",
+        "description": "A 55 inch OLED television from Lumen. Google TV is built in, so no extra box is needed for apps."
       }
     },
     {
@@ -305,7 +377,11 @@
         "sound_w": 60,
         "os": "Google TV",
         "warranty_years": 2,
-        "stock": true
+        "stock": true,
+        "picture": "/products/tv-retail/lumen65.svg",
+        "good_for": "A large hall",
+        "points": "65 inch OLED screen | 120 Hz, so sport and games stay smooth | Google TV with apps built in | 60 watt sound | 2-year warranty",
+        "description": "A 65 inch OLED television from Lumen. Google TV is built in, so no extra box is needed for apps."
       }
     },
     {
@@ -321,7 +397,11 @@
         "sound_w": 70,
         "os": "Google TV",
         "warranty_years": 2,
-        "stock": true
+        "stock": true,
+        "picture": "/products/tv-retail/lumen75.svg",
+        "good_for": "A large hall",
+        "points": "75 inch OLED screen | 120 Hz, so sport and games stay smooth | Google TV with apps built in | 70 watt sound | 2-year warranty",
+        "description": "A 75 inch OLED television from Lumen. Google TV is built in, so no extra box is needed for apps."
       }
     },
     {
@@ -337,7 +417,11 @@
         "sound_w": 30,
         "os": "Google TV",
         "warranty_years": 1,
-        "stock": true
+        "stock": true,
+        "picture": "/products/tv-retail/aura75.svg",
+        "good_for": "A large hall",
+        "points": "75 inch LED screen | 60 Hz, fine for serials and films | Google TV with apps built in | 30 watt sound | 1-year warranty",
+        "description": "A 75 inch LED television from Aura. Google TV is built in, so no extra box is needed for apps."
       }
     },
     {
@@ -353,7 +437,11 @@
         "sound_w": 40,
         "os": "Google TV",
         "warranty_years": 2,
-        "stock": true
+        "stock": true,
+        "picture": "/products/tv-retail/vista75.svg",
+        "good_for": "A large hall",
+        "points": "75 inch QLED screen | 120 Hz, so sport and games stay smooth | Google TV with apps built in | 40 watt sound | 2-year warranty",
+        "description": "A 75 inch QLED television from Vista. Google TV is built in, so no extra box is needed for apps."
       }
     },
     {
@@ -369,7 +457,11 @@
         "sound_w": 24,
         "os": "Google TV",
         "warranty_years": 1,
-        "stock": true
+        "stock": true,
+        "picture": "/products/tv-retail/orbit43.svg",
+        "good_for": "A small living room",
+        "points": "43 inch QLED screen | 60 Hz, fine for serials and films | Google TV with apps built in | 24 watt sound | 1-year warranty",
+        "description": "A 43 inch QLED television from Orbit. Google TV is built in, so no extra box is needed for apps."
       }
     },
     {
