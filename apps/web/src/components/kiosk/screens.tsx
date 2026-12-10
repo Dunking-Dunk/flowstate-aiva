@@ -892,7 +892,7 @@ export function PrintReceipt({ view, t, orderId }: { view: ViewModel; t: Strings
             <td className="py-2 text-right">00AAAAA0000A0Z0</td>
           </tr>
           <tr className="border-t-2 border-black font-bold">
-            <td className="py-2">{t.totalPaid}</td>
+            <td className="py-2">{view.receipt?.unpaid ? t.toBePaid : t.totalPaid}</td>
             <td className="py-2 text-right">{inr(view.total)}</td>
           </tr>
         </tbody>
