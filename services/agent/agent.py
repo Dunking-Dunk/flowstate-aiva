@@ -686,7 +686,10 @@ async def entrypoint(ctx: JobContext) -> None:
             log.info("timing: the assistant took %.2f s to answer a %s", time.monotonic() - started, fields.get("source", "typed") + " input")
         reply = said or (result["reply"]["text"] if result else "")
         if reply and not fields.get("partial") and agent.spoken():
-            session.say(reply)  # the agent speaks answers to typed and tapped input too
+            try:
+                session.say(reply)  # the agent speaks answers to typed and tapped input too
+            except RuntimeError:  # the kiosk has already left the room (the goodbye after someone walked away): nobody to say it to
+                log.info("nothing said: the session is closing")
 
     inbox["fn"] = on_input
 

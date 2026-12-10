@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { faceFromLandmarks, PresenceTracker, type Face, type PresenceEvent } from "@/modules/vision/presence";
+import { faceFromLandmarks, PresenceTracker, worthKeeping, type Face, type PresenceEvent } from "@/modules/vision/presence";
 
 const looking: Face = { width: 0.2, facing: true };
 const away: Face = { width: 0.2, facing: false };
@@ -77,5 +77,22 @@ describe("a face from its mesh points", () => {
 
   it("measures how wide it is", () => {
     expect(faceFromLandmarks(mesh({ x: 0.5, y: 0.53 })).width).toBeCloseTo(0.2);
+  });
+});
+
+describe("worthKeeping", () => {
+  const view = (state: string, lines = 0) => ({ state, cart: Array.from({ length: lines }, () => ({})) });
+
+  it("holds an order that has begun", () => {
+    for (const state of ["BROWSE", "COMPARE", "UPSELL", "CONFIRM", "PAY"]) expect(worthKeeping(view(state))).toBe(true);
+    expect(worthKeeping(view("DISCOVER", 1))).toBe(true);
+  });
+
+  it("does not hold a bare hello, or a finished sale", () => {
+    expect(worthKeeping(undefined)).toBe(false);
+    expect(worthKeeping(view("IDLE"))).toBe(false);
+    expect(worthKeeping(view("DISCOVER"))).toBe(false);
+    expect(worthKeeping(view("BILL", 2))).toBe(false);
+    expect(worthKeeping(view("END", 2))).toBe(false);
   });
 });

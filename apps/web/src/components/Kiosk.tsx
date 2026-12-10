@@ -30,6 +30,7 @@ import { engineMode, sendTurn } from "./kiosk/transport";
 import { usePresence } from "@/modules/vision/usePresence";
 import { avatarCues, EMPTY_SCENE, Gaze, gestureFor, type Scene } from "@/modules/avatar/director";
 import { presenceMessage, presenceSender } from "@/modules/vision/people";
+import { PRESENCE, worthKeeping } from "@/modules/vision/presence";
 import { IdleScreen, useAttract } from "./kiosk/IdleScreen";
 import { StaffPanel, useDevices } from "./kiosk/StaffPanel";
 import { PresenceStrip } from "./kiosk/PresenceStrip";
@@ -102,6 +103,8 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
   /** This visitor has been dealt with (greeted, or had already started): one greeting a visit. */
   const greeted = useRef(false);
   const wasPresent = useRef(false);
+  /** They have left the picture with an order begun: it is held for a moment in case they come back. */
+  const [steppedAway, setSteppedAway] = useState(false);
   /** The panel that shows who the camera sees and why a sentence was acted on or ignored. */
   const [judge, setJudge] = useState(false);
   const [verdicts, setVerdicts] = useState<Heard[]>([]);
@@ -319,6 +322,8 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
     window.clearTimeout(liveWatchdog.current);
     setListening(false);
     tts.stop();
+    setSteppedAway(false);
+    setThinking(false); // an answer still on its way will never arrive: the room has gone
     sessionId.current = newSessionId();
     setResult(null);
     setVerdicts([]);
@@ -586,16 +591,31 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
     listenAfter(sayHello());
   }, [presence.present, showSetup, configTried, health, result, listening, connecting, liveOn, micBlocked, handsFree, lang, t, tts, startLive, startListening, send]);
 
+  /** A visit that got somewhere is logged as ended, the same way as the silence timer ends it. */
+  const endVisit = useRef(() => {});
+  useEffect(() => {
+    endVisit.current = () => {
+      if (result && state !== "END") void send({ source: "tap", system: "idle_30s" }).finally(resetSession);
+      else resetSession();
+    };
+  }, [result, state, send, resetSession]);
+
   useEffect(() => {
     const was = wasPresent.current;
     wasPresent.current = presence.present;
-    if (presence.present || !was) return;
+    if (presence.present) return setSteppedAway(false); // back in time: carry on where they were
+    if (!was) return;
     greeted.current = false;
     if (presence.status !== "on") return; // the camera stopped or failed: that is not the customer leaving
-    // A visit that got somewhere is logged as ended, the same way as the silence timer ends it.
-    if (result && state !== "END") void send({ source: "tap", system: "idle_30s" }).finally(resetSession);
-    else resetSession();
-  }, [presence.present, presence.status, result, state, send, resetSession]);
+    if (worthKeeping(view)) setSteppedAway(true);
+    else endVisit.current();
+  }, [presence.present, presence.status, view]);
+
+  useEffect(() => {
+    if (!steppedAway) return;
+    const id = window.setTimeout(() => endVisit.current(), PRESENCE.returnMs);
+    return () => window.clearTimeout(id);
+  }, [steppedAway]);
 
   // Thank-you screen returns to the greeting by itself.
   useEffect(() => {
@@ -607,7 +627,8 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
   const secondsLeft = useIdleClock({
     active: !onGreeting && state !== "END" && !staff,
     // While hands-free keeps the microphone open, "listening" must not stop the idle clock (speech itself restarts it).
-    paused: (handsFree && keepListening ? false : listening) || speaking || thinking || showSetup, // reading Help is not leaving
+    // reading Help is not leaving; and while an order is held for someone who stepped away, that hold decides when it ends
+    paused: steppedAway || (handsFree && keepListening ? false : listening) || speaking || thinking || showSetup,
     activityKey: `${customerActs}|${partial}|${typed}|${poke}`,
     repromptMs: cfg?.thresholds.repromptMs,
     resetMs: cfg?.thresholds.resetMs,
