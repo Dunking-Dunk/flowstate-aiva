@@ -1,9 +1,9 @@
 """The Ditto face: a drop-in alternative to the MuseTalk renderer. It answers the four calls `services/agent/photoreal.py` makes
-(/offer, /humanaudio, /is_speaking, /interrupt_talk) and returns video and audio over WebRTC, so the agent needs no change.
+(/offer, /humanaudio, /is_speaking, /interrupt_talk, and /end_talk when a reply is complete) and returns video and audio over WebRTC.
 
 How it keeps up: Ditto draws about 20 frames a second on an RTX 4070, so only every second frame is drawn (12.5 a second), which leaves
-room to spare. Ditto needs a whole sentence of audio: the voice is collected until it pauses, then rendered while it plays.
-Sound and mouth cannot drift: the audio track is the clock, and it waits (sends quiet) if a picture is not drawn yet.
+room to spare. Ditto needs a whole reply of audio: the voice is collected until the agent says it is complete, then drawn. Playing starts
+only when the drawing is far enough ahead that it will not be caught up with, so a reply is never broken in the middle.
 """
 from __future__ import annotations
 
@@ -21,6 +21,7 @@ import wave
 from collections import deque
 from fractions import Fraction
 
+import cv2
 import librosa
 import numpy as np
 from aiohttp import web
@@ -32,6 +33,7 @@ CKPT = os.environ.get("DITTO_CHECKPOINTS", "/checkpoints")
 FACE = os.environ.get("DITTO_FACE", "/face/face_square.png")
 STEPS = int(os.environ.get("DITTO_STEPS", "10"))  # diffusion steps for the motion: more is no slower to the eye, but starts later
 PORT = int(os.environ.get("PORT", "8010"))
+SIZE = int(os.environ.get("DITTO_SIZE", "512"))  # the size the agent publishes: larger pictures only cost encoding time
 sys.path.insert(0, CODE)
 from stream_pipeline_offline import StreamSDK  # noqa: E402
 
@@ -41,8 +43,13 @@ RATE = 24000  # the agent's voice
 SKIP = 2  # draw every second frame
 FPS = 25 / SKIP  # drawn frames per second of speech
 CHUNK = RATE // 50  # 20 ms of audio
-GAP_S = 0.35  # the voice paused this long: the sentence is complete, draw it
-START_FRAMES = 3  # drawn before playback starts, to ride out an uneven frame
+GAP_S = 2.0  # only if /end_talk never comes. Pieces arrive about 0.6 s apart, so a short gap would cut a reply into fragments
+FADE = 8  # pictures (a third of a second) from the end of a reply back to the still face
+START_FRAMES = 6  # drawn before the drawing speed is judged
+HEADROOM = 1.25  # the drawing must be this much further ahead than strictly needed
+# The sound takes longer through WebRTC than the picture (measured: the lips ran 130 ms ahead), so the picture is held back.
+PICTURE_DELAY = int(float(os.environ.get("DITTO_PICTURE_DELAY_MS", "100")) / 1000 * RATE)
+POLL_LIMIT_S = 10.0  # the agent asks ten times a second while it is there; a silent session is dropped, so it stops costing CPU
 
 
 class Utterance:
@@ -52,6 +59,19 @@ class Utterance:
         self.done = False
         self.cancelled = threading.Event()
         self.pos = 0  # samples already sent
+        self.expected = math.ceil(len(self.audio) / RATE * FPS)  # pictures this will take
+        self.first_at = 0.0  # when the first picture was drawn
+        self.waited = 0  # samples of quiet sent in the middle, waiting for a picture
+
+    def can_start(self) -> bool:
+        """Enough is drawn that the rest will be ready before it is needed, at the speed seen so far."""
+        n = len(self.frames)
+        if self.done:
+            return True
+        if n < START_FRAMES:
+            return False
+        speed = (n - 1) / max(time.monotonic() - self.first_at, 1e-3)  # pictures a second
+        return (self.expected - n) / speed * HEADROOM <= self.expected / FPS
 
 
 class Ditto(StreamSDK):
@@ -93,19 +113,19 @@ class Renderer:
 
     def __init__(self) -> None:
         self.ready = False
-        self.idle: list = []
+        self.idle: np.ndarray | None = None
         self.jobs: queue.Queue = queue.Queue()
         threading.Thread(target=self._run, daemon=True).start()
 
     def _run(self) -> None:
         began = time.time()
         sdk = Ditto(f"{CKPT}/ditto_cfg/v0.4_hubert_cfg_trt.pkl", f"{CKPT}/ditto_trt_Ampere_Plus")
-        # a few seconds of silence give the face something alive to do between sentences
-        quiet = Utterance(bytes(RATE * 2 * 4))
+        # Between replies the face is a still picture: movement with no voice looks like talking to itself.
+        quiet = Utterance(bytes(RATE * 2))
         self._draw(sdk, quiet)
-        self.idle = quiet.frames + quiet.frames[-2:0:-1]  # there and back, so the loop has no jump
+        self.idle = quiet.frames[0]
         self.ready = True
-        log.info("ready after %.0f s: %d idle frames, size %s", time.time() - began, len(self.idle), self.idle[0].shape)
+        log.info("ready after %.0f s, size %s", time.time() - began, self.idle.shape)
         while True:
             u = self.jobs.get()
             try:
@@ -123,8 +143,9 @@ class Renderer:
 
         def sink(rgb):
             if not u.frames:
+                u.first_at = time.monotonic()
                 log.info("first picture %.2f s after the sentence was complete", time.time() - began)
-            u.frames.append(rgb)
+            u.frames.append(cv2.resize(rgb, (SIZE, SIZE), interpolation=cv2.INTER_AREA))
 
         sdk.sink, sdk.cancelled = sink, u.cancelled
         sdk.setup(FACE, "/tmp/unused.mp4", sampling_timesteps=STEPS)
@@ -140,21 +161,28 @@ class Session:
         self.pending = bytearray()
         self.last_upload = 0.0
         self.playlist: deque[Utterance] = deque()
-        self.idle_at = 0
+        self.last: np.ndarray | None = None  # the picture on screen when a reply ended, faded into the still one
+        self.fade = 0
+        self.polled = time.monotonic()
         self.builder = asyncio.ensure_future(self._build())
 
     def add(self, pcm: bytes) -> None:
         self.pending += pcm
         self.last_upload = time.monotonic()
 
+    def end(self) -> None:
+        """The reply is complete: draw it."""
+        if self.pending:
+            u = Utterance(bytes(self.pending))
+            self.pending.clear()
+            self.playlist.append(u)
+            self.renderer.jobs.put(u)
+
     async def _build(self) -> None:
         while True:
-            await asyncio.sleep(0.05)
+            await asyncio.sleep(0.1)
             if self.pending and time.monotonic() - self.last_upload >= GAP_S:
-                u = Utterance(bytes(self.pending))
-                self.pending.clear()
-                self.playlist.append(u)
-                self.renderer.jobs.put(u)
+                self.end()
 
     def interrupt(self) -> None:
         self.pending.clear()
@@ -171,11 +199,14 @@ class Session:
         while self.playlist:
             u = self.playlist[0]
             if u.pos >= len(u.audio) or (u.done and not u.frames):
+                if u.waited:
+                    log.warning("a reply paused %.1f s in the middle: drawing fell behind", u.waited / RATE)
                 self.playlist.popleft()
                 continue
-            if u.pos == 0 and not u.done and len(u.frames) < START_FRAMES:
+            if u.pos == 0 and not u.can_start():
                 break
             if int(u.pos / RATE * FPS) >= len(u.frames) and not u.done:
+                u.waited += CHUNK
                 break
             part = u.audio[u.pos : u.pos + CHUNK]
             u.pos += CHUNK
@@ -185,9 +216,13 @@ class Session:
     def picture(self) -> np.ndarray:
         u = self.playlist[0] if self.playlist else None
         if u is not None and u.pos > 0 and u.frames:
-            return u.frames[min(int(u.pos / RATE * FPS), len(u.frames) - 1)]
-        self.idle_at += 1
-        return self.renderer.idle[(self.idle_at // SKIP) % len(self.renderer.idle)]
+            self.last = u.frames[min(int(max(0, u.pos - PICTURE_DELAY) / RATE * FPS), len(u.frames) - 1)]
+            self.fade = FADE
+            return self.last
+        if self.fade and self.last is not None:  # no snap from the last word back to the still picture
+            self.fade -= 1
+            return cv2.addWeighted(self.last, self.fade / FADE, self.renderer.idle, 1 - self.fade / FADE, 0)
+        return self.renderer.idle
 
 
 class Paced(MediaStreamTrack):
@@ -238,6 +273,18 @@ def create_app(renderer: Renderer) -> web.Application:
     sessions: dict[str, Session] = {}
     peers: dict[str, RTCPeerConnection] = {}
 
+    async def reap(app: web.Application) -> None:
+        while True:
+            await asyncio.sleep(2)
+            for sid in [k for k, v in sessions.items() if time.monotonic() - v.polled > POLL_LIMIT_S]:
+                log.info("session %s is gone", sid)
+                await drop(sid)
+
+    async def background(app: web.Application):
+        task = asyncio.ensure_future(reap(app))
+        yield
+        task.cancel()
+
     async def drop(sid: str) -> None:
         session, pc = sessions.pop(sid, None), peers.pop(sid, None)
         if session:
@@ -279,7 +326,15 @@ def create_app(renderer: Renderer) -> web.Application:
 
     async def is_speaking(request: web.Request) -> web.Response:
         session = sessions.get(str((await request.json()).get("sessionid")))
+        if session:
+            session.polled = time.monotonic()
         return web.json_response({"code": 0, "data": bool(session and session.speaking)})
+
+    async def end_talk(request: web.Request) -> web.Response:
+        session = sessions.get(str((await request.json()).get("sessionid")))
+        if session:
+            session.end()
+        return web.json_response({"code": 0, "msg": "ok"})
 
     async def interrupt(request: web.Request) -> web.Response:
         session = sessions.get(str((await request.json()).get("sessionid")))
@@ -292,7 +347,8 @@ def create_app(renderer: Renderer) -> web.Application:
 
     app = web.Application(client_max_size=16 * 1024 * 1024)
     app.add_routes([web.post("/offer", offer), web.post("/humanaudio", humanaudio), web.post("/is_speaking", is_speaking),
-                    web.post("/interrupt_talk", interrupt), web.get("/health", health)])
+                    web.post("/interrupt_talk", interrupt), web.post("/end_talk", end_talk), web.get("/health", health)])
+    app.cleanup_ctx.append(background)
     return app
 
 

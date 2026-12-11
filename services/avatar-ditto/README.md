@@ -3,8 +3,8 @@
 A second photoreal face, made by [Ditto](https://github.com/antgroup/ditto-talkinghead) from one photo. Compared with the MuseTalk face in
 `services/avatar`, which moves the mouth, Ditto moves the whole head: nods, eyebrows, blinks, expression.
 
-It is **off unless you start it**. It answers the same four calls as the MuseTalk renderer, so the agent needs no change, and the
-kiosk still falls back to the 3D face if it is not there. Run one photoreal renderer at a time: both want the GPU.
+It is **off unless you start it**. It answers the same calls as the MuseTalk renderer (plus `/end_talk`, which the agent sends when a
+reply is complete), and the kiosk still falls back to the 3D face if it is not there. Run one photoreal renderer at a time: both want the GPU.
 
 ## What you need
 
@@ -47,13 +47,14 @@ docker compose --profile voice up -d agent
 
 - **12.5 drawn frames a second.** Ditto draws about 20 a second on an RTX 4070 and speech needs 25, so every second frame is drawn.
   Motion is a little less smooth than the MuseTalk face.
-- **A sentence is collected, then drawn.** The agent's voice is gathered until it pauses (0.35 s), so the mouth starts later than
-  with MuseTalk. The audio track waits for the pictures, so sound and mouth stay together.
+- **A reply is collected, then drawn.** The agent's voice is gathered until the reply is complete, so the face starts later than
+  with MuseTalk. It starts talking only when the drawing is far enough ahead, so a reply is not broken in the middle.
 - **Measured on an RTX 4070** through the agent's own face client: the first picture is ready 0.8 s after a 2 s sentence has
   arrived and 2.2 s after a 7.8 s one; add the 0.35 s pause and the time the voice takes to arrive. No stalls while speaking, and
   an interruption stops it at once. Not yet watched in the kiosk screen itself.
 - **What the customer waits.** In the same test, with the voice arriving at about twice speaking speed, the face began talking
   2.6 s after the first sound of a 2 s sentence reached it, and 7.0 s for a 7.8 s one. That is slow for a live conversation.
+- **Still when silent.** Between replies the face is one still picture, so it never seems to talk to itself.
 - **One sentence at a time** on one GPU. A second kiosk waits its turn.
 
 Settings (environment of the `ditto` service): `DITTO_STEPS` (default 10), `DITTO_FACE`, `DITTO_CHECKPOINTS`.

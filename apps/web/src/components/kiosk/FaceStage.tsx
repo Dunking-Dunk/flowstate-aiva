@@ -50,6 +50,8 @@ export function FaceStage({
   const [stillBroken, setStillBroken] = useState(false); // a missing picture falls back to the drawn face
   const still = source.kind === "still" && !stillBroken ? source.url : null;
   const character = source.kind === "character" ? source : null;
+  const [shape, setShape] = useState(1); // width / height of the video or picture: its window takes the same shape, so nothing is cut off
+  const fit = (width: number, height: number) => width && height && setShape(width / height);
 
   useEffect(() => {
     if (videoRef.current) videoRef.current.srcObject = stream;
@@ -71,7 +73,15 @@ export function FaceStage({
 
   const framed = stream || still; // a video or a picture has edges of its own
   const face = stream ? (
-    <video ref={videoRef} autoPlay playsInline className="h-full w-full object-cover" aria-label={t.aiAssistant} />
+    <video
+      ref={videoRef}
+      autoPlay
+      playsInline
+      onLoadedMetadata={(e) => fit(e.currentTarget.videoWidth, e.currentTarget.videoHeight)}
+      onResize={(e) => fit(e.currentTarget.videoWidth, e.currentTarget.videoHeight)}
+      className="h-full w-full object-cover"
+      aria-label={t.aiAssistant}
+    />
   ) : character ? (
     <CharacterAvatar
       expression={expression}
@@ -84,7 +94,13 @@ export function FaceStage({
     />
   ) : still ? (
     // eslint-disable-next-line @next/next/no-img-element
-    <img src={still} alt={t.aiAssistant} onError={() => setStillBroken(true)} className="h-full w-full object-cover" />
+    <img
+      src={still}
+      alt={t.aiAssistant}
+      onLoad={(e) => fit(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)}
+      onError={() => setStillBroken(true)}
+      className="h-full w-full object-cover"
+    />
   ) : (
     <div className="flex h-full w-full items-center justify-center pb-16">
       <DrawnAvatar expression={expression} speaking={activity === "speaking"} size={scene ? 260 : 176} label={t.aiAssistant} />
@@ -127,7 +143,16 @@ export function FaceStage({
           {/* where her feet meet the floor */}
           {!framed && <span aria-hidden="true" className="absolute bottom-[1%] left-1/2 h-5 w-44 -translate-x-1/2 rounded-[100%] bg-slate-900/25 blur-md portrait:w-64" />}
           {/* on an unusually tall window she stops growing and stays on the floor */}
-          <div className={framed ? "absolute inset-x-6 bottom-0 top-[84px] overflow-hidden rounded-[32px] shadow-2xl" : "absolute inset-x-0 bottom-0 h-full max-h-[1100px]"}>{face}</div>
+          {framed ? (
+            // a window as large as fits here, in the picture's own shape: the whole person, uncropped
+            <div className="absolute inset-x-6 bottom-0 top-[84px] flex items-center justify-center [container-type:size]">
+              <div style={{ width: `min(100cqw, 100cqh * ${shape})`, aspectRatio: shape }} className="overflow-hidden rounded-[32px] bg-slate-200 shadow-2xl ring-4 ring-white/80">
+                {face}
+              </div>
+            </div>
+          ) : (
+            <div className="absolute inset-x-0 bottom-0 h-full max-h-[1100px]">{face}</div>
+          )}
         </div>
         {/* A fixed height, so she does not move as her words change; a long reply grows upwards. */}
         <figcaption aria-live="polite" className="relative shrink-0 landscape:h-[88px] portrait:h-[128px]">

@@ -214,6 +214,8 @@ class PhotorealFaceGenerator(VideoGenerator):
                 await self._to_fallback(kind, payload)
                 continue
             if kind == "end":
+                # A renderer that draws a whole sentence at once (Ditto) needs to be told it is complete. MuseTalk has no such call and ignores it.
+                await self._post_json("/end_talk", {"sessionid": self._sid})
                 self._pending_end = payload
                 self._piece_sent = False
                 if not self._active:  # nothing was ever sent: report the end on the next frame
