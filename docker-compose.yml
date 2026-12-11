@@ -148,6 +148,24 @@ services:
               capabilities: [gpu]
     restart: unless-stopped
 
+  # An alternative photoreal face, Ditto (opt-in add-on, NVIDIA GPU; see services/avatar-ditto/README.md). Same four calls as `avatar`, so run one of the two
+  # and point the agent at it: AVATAR_RENDERER_URL=http://ditto:8010. Nothing changes unless this profile is started.
+  ditto:
+    profiles: ["ditto"]
+    build: ./services/avatar-ditto
+    # no published port: only the agent talks to it, inside the Docker network
+    volumes:
+      - ${DITTO_CHECKPOINTS:-./services/avatar-ditto/checkpoints}:/checkpoints:ro
+      - ${DITTO_FACE_DIR:-./services/avatar/input}:/face:ro
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    restart: unless-stopped
+
 volumes:
   avatar-cache:
   pgdata:
