@@ -52,6 +52,8 @@ docker compose --profile voice up -d agent
 - **Measured on an RTX 4070** through the agent's own face client: the first picture is ready 0.8 s after a 2 s sentence has
   arrived and 2.2 s after a 7.8 s one; add the 0.35 s pause and the time the voice takes to arrive. No stalls while speaking, and
   an interruption stops it at once. Not yet watched in the kiosk screen itself.
+- **What the customer waits.** In the same test, with the voice arriving at about twice speaking speed, the face began talking
+  2.6 s after the first sound of a 2 s sentence reached it, and 7.0 s for a 7.8 s one. That is slow for a live conversation.
 - **One sentence at a time** on one GPU. A second kiosk waits its turn.
 
 Settings (environment of the `ditto` service): `DITTO_STEPS` (default 10), `DITTO_FACE`, `DITTO_CHECKPOINTS`.
