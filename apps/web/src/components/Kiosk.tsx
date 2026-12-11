@@ -497,12 +497,16 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
     tts.stop(); // tapping while it talks interrupts it
     noSpeechRuns.current = 0;
     if (health?.keys.livekit) {
-      void startLive();
+      // A photo face that appears and says nothing looks broken: at the start of a visit it says hello, as when the camera greets.
+      const hello = cfg?.avatar === "photoreal" && !result && !greeted.current;
+      if (hello) greeted.current = true;
+      const visit = sessionId.current;
+      void startLive().then((ok) => (ok && hello && visit === sessionId.current ? send({ source: "tap", system: "greet" }) : undefined));
       return;
     }
     setKeepListening(true);
     startListening();
-  }, [connecting, liveOn, listening, live, health, startLive, startListening, stt, tts]);
+  }, [connecting, liveOn, listening, live, health, startLive, startListening, stt, tts, cfg?.avatar, result, send]);
 
   // A fixed language needs its own room (the agent hears in one language per room). In auto mode the agent follows the customer inside
   // one room, so a language it detected does not restart anything.

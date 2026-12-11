@@ -48,6 +48,82 @@ describe("seat logic", () => {
 });
 
 describe("booking cinema tickets", () => {
+  it("leaves the seat map when the films are asked for, or another film is named", async () => {
+    const { h } = counter();
+    await h.tap("button", TAP.start);
+    for (const say of [
+      "uh Now I see all the I see the last platform movie ticket. Can you list all the movies?",
+      "what other movies are there?",
+      "go back",
+      "दूसरी फिल्म दिखाओ",
+      "வேறு படம்",
+    ]) {
+      await h.say("one ticket for The Last Platform");
+      const r = await h.say(say);
+      expect(r.view.state, say).toBe("BROWSE");
+      expect(r.view.cards, say).toHaveLength(4);
+      expect(r.view.cart, say).toEqual([]);
+    }
+    await h.say("one ticket for The Last Platform");
+    let r = await h.say("no, Chola Moon instead");
+    expect(r.view.state).toBe("SEATS");
+    expect(r.view.cart[0].label).toContain("Chola Moon");
+    // a common word of a title does not switch films, and a question about the time does not leave
+    r = await h.say("give me the row at the back");
+    expect(r.view.cart[0].label).toContain("Chola Moon");
+    r = await h.say("what time is the movie?");
+    expect(r.view.state).toBe("SEATS");
+  });
+
+  it("never holds the customer on a step: offer, review and payment follow a change of mind", async () => {
+    const to = async (state: "UPSELL" | "CONFIRM" | "PAY") => {
+      const { h } = counter();
+      await h.tap("button", TAP.start);
+      await h.say("two tickets for Chola Moon");
+      let r = await h.tap("button", TAP.seatsDone);
+      if (state !== "UPSELL") r = await h.say("no");
+      if (state === "PAY") r = await h.say("yes");
+      expect(r.view.state).toBe(state);
+      return h;
+    };
+    for (const state of ["UPSELL", "CONFIRM", "PAY"] as const) {
+      let r = await (await to(state)).say("can you list all the movies?");
+      expect(r.view.state, `${state} list`).toBe("BROWSE");
+      expect(r.view.cart, `${state} list`).toEqual([]);
+      if (state === "PAY") continue;
+      r = await (await to(state)).say("actually Paper Kites");
+      expect(r.view.state, `${state} other film`).toBe("SEATS");
+      expect(r.view.cart[0].label).toContain("Paper Kites");
+      r = await (await to(state)).say("can I change my seats?");
+      expect(r.view.state, `${state} seats`).toBe("SEATS");
+      r = await (await to(state)).say("make it A1 and A2");
+      expect(r.view.seats?.mine, `${state} seat numbers`).toEqual(["A1", "A2"]);
+    }
+    const r = await (await to("PAY")).say("go back");
+    expect(r.view.state).toBe("CONFIRM");
+  });
+
+  it('does not take a film because the sentence had "the" in it, and counts the films right', async () => {
+    const { h } = counter();
+    let r = await h.say("Can you list all the movies?");
+    expect(r.view.state).toBe("BROWSE");
+    expect(r.view.cart).toEqual([]);
+    r = await h.say("what is playing in the evening?");
+    expect(r.view.cart).toEqual([]);
+    await h.say("one ticket for Chola Moon");
+    r = await h.say("can you list all the movies?");
+    expect(r.view.cards).toHaveLength(4);
+    expect(r.reply.text).toContain("4 films");
+  });
+
+  it("shows the films when they are asked for before one is picked", async () => {
+    const { h } = counter();
+    const r = await h.say("What movies are showing today?");
+    expect(r.view.state).toBe("BROWSE");
+    expect(r.view.cards).toHaveLength(4);
+    expect(r.reply.text).not.toMatch(/missed|repeat/i);
+  });
+
   it("film, seats already picked, combo, confirm, pay, and the seats are sold", async () => {
     const { h, seats } = counter();
     let r = await h.tap("button", TAP.start);
