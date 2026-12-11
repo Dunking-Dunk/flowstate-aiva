@@ -491,3 +491,12 @@ if __name__ == "__main__":
         if name.startswith("test_"):
             fn()
             print("ok", name)
+
+
+def test_a_change_of_mind_leaves_the_step_for_the_rules():
+    films = ["Chola Moon", "The Last Platform"]
+    held = ["The Last Platform, 12:00 pm, 12 Dec (E6)"]
+    for text in ("Can you list all the movies?", "can I change my seats?", "can you go back?", "can I watch Chola Moon instead?", "வேறு படம்?"):
+        assert shopper.leaves_the_step(text, films, held), text
+    for text in ("how long is Chola Moon?", "what time is the movie?", "is the Last Platform any good?", "can you give me row C?"):
+        assert not shopper.leaves_the_step(text, films, held), text

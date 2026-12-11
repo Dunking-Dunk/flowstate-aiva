@@ -308,6 +308,11 @@ class BrainAgent(Agent):
             return None
         if state == "SEATS" and not shopper.is_asking(text):
             return None  # a show time, seat numbers, a row, how many: the rules read them, and only they may hold a seat
+        if state in ("SEATS", "UPSELL", "CONFIRM"):
+            # A change of mind is followed, however it is phrased. Only films count as "another one": an extra named on its own is for the offer.
+            films = [i["label"] for i in tools.shop.items.values() if i["attrs"].get("kind") == "film"] if role.kind == "sales" else []
+            if shopper.leaves_the_step(text, films, [str(line.get("label") or "") for line in view.get("cart") or []]):
+                return None
         # Several products: "a coke too" or "show me fridges" while a yes or no is awaited changes the order, with every tool. A plain yes or no stays with the rules.
         adding_more = state in ("CONFIRM", "UPSELL") and role.kind == "sales" and tools.several and shopper.changes_the_order(text, tools.shop)
         if state == "UPSELL" and len(text.split()) < 4 and not shopper.is_asking(text) and not adding_more:

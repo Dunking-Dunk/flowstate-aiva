@@ -174,12 +174,28 @@ const SEAT_HOLD_MS = 5 * 60_000;
 const SEAT_PAY_MS = 15 * 60_000;
 const SEAT_COUNTER_MS = 30 * 60_000;
 const NUMERIC = new Set(["count", "number", "money"]);
+/** Words that name nothing: "list all the movies" must not pick the film whose title starts with "The". */
+const NOT_A_NAME = new Set(["the", "and", "for", "with", "all", "any", "you", "can", "our", "this", "that"]);
 
 /** Chrome sometimes reports 0, or nothing, for a good result: treat anything outside (0, 1] as "not reported". */
 /** "Go back" or "show me the options again": the customer wants the choices, not an answer to the question on screen. Same in every pack and language. */
 const WANTS_BACK =
   /\b(go|take me|get me|bring me) back\b|\bback to (the )?(list|options|choices|start|menu|tickets)\b|\b(show|see|bring)( me)?( all)?( the)? (all|other|more)( the)? (options|choices|tickets|items|products)\b|\bchange (my |the )?(choice|selection|order|ticket)\b|\b(wapas|peeche|piche) (jao|chalo|le jao)\b|वापस (जाओ|चलो|ले चलो)|पीछे (जाओ|चलो)|திரும்பிப்? போ|பின்னால் போ|மீண்டும் தேர்வு/i;
 export const wantsBack = (text: string | undefined): boolean => !!text && WANTS_BACK.test(text);
+
+/** "List all the movies", "another film": the customer wants to see what is showing. `services/agent/shopper.py` has the same words. */
+const WANTS_FILMS =
+  /\b(list|show|see|tell me|what|which)\b[^.?!]*\b(movies|films)\b|\b(other|another|different) (movie|film)s?\b|\bchange (the |my )?(movie|film)\b|\b(all|sab|saari|sari|dusri|doosri|aur) (movies?|films?)\b|\b(movie|film)s? (list|dikhao|dikhaiye|badlo)\b|(सारी|सभी|दूसरी) ?(फिल्म|फ़िल्म|मूवी)|(फिल्म|फ़िल्म|मूवी)[ें]* ?(बदल|दिखा)|(வேறு|எல்லா|மற்ற) ?(படம்|படங்கள்)/i;
+export const wantsFilms = (text: string | undefined): boolean => !!text && WANTS_FILMS.test(text);
+/** The whole menu or list, at any counter. */
+const WANTS_MENU = /\b(list|show)( me)?( all)?( the| your)? ((all|other|more) )?(menu|products|items)\b|\b(menu|list) (dikhao|dikhaiye)\b/i;
+const wantsChoices = (text: string | undefined): boolean => wantsBack(text) || wantsFilms(text) || (!!text && WANTS_MENU.test(text));
+/** "Change my seats", "a different time": back to the seat map from the offer or the review. */
+const WANTS_SEATS = /\b(change|different|other|another)( the| my)? (seats?|time|show ?time|timing)\b|\b(seat|time) (change|badlo|badal)|सीट बदल|சீட் மாற்று/i;
+/** A question about a film ("how long is Chola Moon?") is not choosing it. */
+const ASKS_ABOUT = /\b(how|what|when|why|which|better|long|rating|story)\b|\bis (it|this|that)\b/i;
+/** Steps with something already chosen. None of them may hold the customer there. */
+const CHOSEN: FlowState[] = ["SEATS", "UPSELL", "CONFIRM", "PAY"];
 
 const knownConfidence = (c: number | undefined): number | undefined =>
   typeof c === "number" && Number.isFinite(c) && c > 0 && c <= 1 ? c : undefined;
@@ -254,10 +270,11 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
   };
 
   // --- helpers ---------------------------------------------------------------------------------
-  // "1 tickets" reads badly: a template may have a `<key>_one` variant, used when the count is one.
+  // "1 tickets" reads badly: a template may have a `<key>_one` variant, used when the count is one. What is counted is what the sentence names:
+  // `count` (things shown) where it says "{count}", else `n` (how many are wanted). Four films for one ticket are still four films.
   // Where a counter does not compare, the list is not introduced with "say compare the first two".
   const say = (name: string, vars: Record<string, string | number> = {}, key = name === "results" && !stages.compare ? "results_plain" : name) =>
-    renderReply(replies, vars.n === 1 && hasReply(replies, `${key}_one`) ? `${key}_one` : key, lang, vars);
+    renderReply(replies, (replies[key]?.en?.includes("{count}") ? vars.count : vars.n) === 1 && hasReply(replies, `${key}_one`) ? `${key}_one` : key, lang, vars);
   const go = (event: string): boolean => {
     const next = nextState(machine, s.state, event);
     if (next === null) return false;
@@ -899,8 +916,17 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
     cardByName((await catalog.search({ filters: { pack: pack.id, kind: flow.catalog.kind }, limit: 500 })).map((it) => ({ id: it.id, title: it.label })));
 
   /** "single": a word that only one card's title has. Brand words shared by several cards pick nothing. */
+  /** Another film than `current`, said by its whole title ("The" may be left out): one common word of a title must not switch films. */
+  const otherFilm = async (current: string): Promise<string | undefined> => {
+    const flat = (t: string) => ` ${tokenize(normaliseText(t)).map((x) => x.text).join(" ")} `;
+    const heard = flat(u?.text ?? "");
+    const all = await catalog.search({ filters: { pack: pack.id, kind: flow.catalog.kind }, limit: 500 });
+    const named = all.filter((it) => it.id !== current && it.attrs.stock !== false && heard.includes(flat(it.label.replace(/^the /i, ""))));
+    return named.length === 1 ? named[0].id : undefined;
+  };
+
   const cardByName = (cards: Card[]): Card | undefined => {
-    const words = (t: string) => new Set(tokenize(normaliseText(t)).map((x) => x.text).filter((w) => w.length >= 3 && !/^\d+$/.test(w)));
+    const words = (t: string) => new Set(tokenize(normaliseText(t)).map((x) => x.text).filter((w) => w.length >= 3 && !/^\d+$/.test(w) && !NOT_A_NAME.has(w)));
     const heard = words(u?.text ?? "");
     const owners = new Map<string, Card[]>();
     for (const c of cards) for (const w of words(`${c.title} ${c.id.replace(/[-_]/g, " ")}`)) owners.set(w, [...(owners.get(w) ?? []), c]);
@@ -1284,8 +1310,9 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
   // Small talk ("hello", "can you hear me", "what are the options", "thanks"): answer it, then ask the current question
   // again. It is not a miss, so it never leads to "Sorry" or to the tap-one-below screen, and it changes nothing.
   const backAtTheEnd = (s.state === "UPSELL" || s.state === "CONFIRM") && wantsBack(input.text); // "show me the other options" is a way back there, not small talk
+  const leaving = CHOSEN.includes(s.state) && wantsChoices(input.text);
   const talk =
-    !b.pending && !tap && !backAtTheEnd && u && u.updates.length === 0
+    !b.pending && !tap && !backAtTheEnd && !leaving && u && u.updates.length === 0
       ? (["hear", "help", "thanks", "greet"] as const).find((k) => intents.includes(k))
       : undefined;
   if (talk) {
@@ -1336,6 +1363,30 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
     return browseReply();
   };
 
+  /** Another product was named: what was chosen is dropped and that one is taken, with the details already given. */
+  const switchTo = async (id: string): Promise<TurnResult> => {
+    s.state = "BROWSE";
+    s.cart = []; b.lines = []; b.offer = undefined; b.offerCard = undefined;
+    events.push({ type: "cart.updated", total: 0, lines: 0 });
+    return chooseCard(id);
+  };
+  /** At the offer or the review of a one-product counter, the other product the customer now asks for. */
+  const changedTo = async (): Promise<string | undefined> => {
+    const current = b.seats?.item ?? b.lines[0]?.id;
+    return !several && !tap && u && current && !ASKS_ABOUT.test(input.text ?? "") ? otherFilm(current) : undefined;
+  };
+
+  // "Change my seats", a seat number or another show time, said at the offer or the review: the seat map takes it from here.
+  if (b.seats && !tap && input.text && (s.state === "UPSELL" || s.state === "CONFIRM")) {
+    const item = await catalog.get(b.seats.item);
+    const hall = item ? hallFor(item) : null;
+    const time = item ? showInText(input.text, showTimes(item.attrs)) : undefined;
+    if (item && hall && (WANTS_SEATS.test(input.text) || seatsInText(input.text, hall).length > 0 || (time && time !== b.seats.time))) {
+      s.state = "SEATS";
+      seatMap = await buildSeatMap();
+    }
+  }
+
   switch (s.state) {
     case "DISCOVER":
       return afterSlots(ingest(pendingOptionsFor), pendingOptionsFor);
@@ -1363,6 +1414,7 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
         }
         const named = cardByName(b.cards) ?? (flow.catalog.showAtStart ? await namedProduct() : undefined);
         if (named) return chooseCard(named.id);
+        if (wantsFilms(input.text) || wantsBack(input.text)) return browseReply();
       }
       return miss(missingRequired(slotSpecs, s.slots));
     }
@@ -1415,6 +1467,9 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
       }
       if (button === TAP.back) return leave();
       if (u && input.text) {
+        const other = await otherFilm(item.id);
+        if (other) return switchTo(other);
+        if (leaving) return leave();
         const time = showInText(input.text, showTimes(item.attrs));
         if (time && time !== seats.time) return openSeats(item, rowWish(input.text), time);
         const named = seatsInText(input.text, hall);
@@ -1443,7 +1498,9 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
     }
 
     case "UPSELL": {
-      if (button === TAP.back || wantsBack(input.text)) return backToChoices("REBROWSE");
+      if (button === TAP.back || wantsChoices(input.text)) return backToChoices("REBROWSE");
+      const other = await changedTo();
+      if (other) return switchTo(other);
       const yes = button === TAP.addonYes || u?.intents.clearAffirm === true;
       const no = button === TAP.addonNo || u?.intents.clearDeny === true;
       if (!yes && !no && u?.updates.length) return afterSlots(ingest(pendingOptionsFor), pendingOptionsFor);
@@ -1464,7 +1521,9 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
 
     case "CONFIRM": {
       // "Go back" or "show the options" at the review is a no: back to the choices, in every pack.
-      const goBack = button === TAP.back || wantsBack(input.text);
+      const goBack = button === TAP.back || wantsChoices(input.text);
+      const other = goBack ? undefined : await changedTo();
+      if (other) return switchTo(other);
       const yes = !goBack && (button === TAP.yes || u?.intents.clearAffirm === true);
       const no = goBack || button === TAP.no || u?.intents.clearDeny === true;
       if (yes) {
@@ -1538,13 +1597,15 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
         return finish(payText(), false);
       }
       if (button === TAP.atCounter && method === "counter" && b.orderId) return toReceipt(true);
-      if (button === TAP.back) {
+      // By voice as by the button: "go back" returns to the review, asking for the choices goes on to them. Nothing is paid either way.
+      if (button === TAP.back || leaving) {
         if (b.pay?.ref && b.orderId) {
           if ((await ports.payment.status?.(b.pay.ref)) === "paid") return paid(); // paid a moment ago: never lose that
           await ports.payment.cancel?.(b.pay.ref);
         }
         if (b.seats && b.orderId) await ports.seats?.unbook(b.orderId);
         go("BACK");
+        if (leaving && (wantsFilms(input.text) || WANTS_MENU.test(input.text ?? ""))) return backToChoices("DENY");
         return finish(confirmText());
       }
       return finish(payText());

@@ -74,6 +74,31 @@ def is_asking(text: str) -> bool:
     return _ASKING.search(x) is not None or (x.endswith("?") and not _YES_FIRST.search(x))
 
 
+# "Can you list all the movies?", "can you change my seats?", "another film": the customer wants to leave this step. The store's rules do that
+# (same words as in apps/web/src/engine/engine.ts); asked as a question it must not be only answered.
+_ASKS_ABOUT = re.compile(r"\b(?:how|what|when|why|which|better|long|rating|story)\b|\bis (?:it|this|that)\b", re.IGNORECASE)
+_LEAVES_STEP = re.compile(
+    r"\b(?:list|show|see|tell me|what|which)\b[^.?!]*\b(?:movies|films)\b|\b(?:other|another|different) (?:movie|film)s?\b|\bchange (?:the |my )?(?:movie|film)\b"
+    r"|\b(?:all|sab|saari|sari|dusri|doosri|aur) (?:movies?|films?)\b|\b(?:movie|film)s? (?:list|dikhao|dikhaiye|badlo)\b|\b(?:go|take me|get me|bring me) back\b"
+    r"|\b(?:change|different|other|another)(?: the| my)? (?:seats?|time|show ?time|timing)\b|\b(?:list|show)(?: me)?(?: all)?(?: the| your)? (?:(?:all|other|more) )?(?:menu|products|items|options)\b"
+    r"|(?:सारी|सभी|दूसरी) ?(?:फिल्म|फ़िल्म|मूवी)|(?:फिल्म|फ़िल्म|मूवी)[ें]* ?(?:बदल|दिखा)|(?:வேறு|எல்லா|மற்ற) ?(?:படம்|படங்கள்)",
+    re.IGNORECASE,
+)
+
+
+def leaves_the_step(text: str, labels: list[str], held: list[str]) -> bool:
+    """Asks for the choices, to go back or to change seats, or names a film other than the one chosen (`held`: the order's lines)."""
+    def flat(words: str) -> str:
+        return " " + " ".join(re.findall(r"\w+", words.lower())) + " "
+    if _LEAVES_STEP.search(text or ""):
+        return True
+    if _ASKS_ABOUT.search(text or ""):
+        return False
+    titles = [label for label in labels if not any(line.startswith(label) for line in held)]
+    heard = flat(text or "")
+    return any(flat(re.sub(r"^the ", "", label.lower())) in heard for label in titles)
+
+
 # Asking for advice or a fact ("which one would you pick for us", "should I take the 750?") is not choosing, whatever the model makes of it.
 _ONLY_ASKING = re.compile(
     r"^\W*(?:(?:and|so|but|okay|ok)\W+)?(?:what|why|which|how|is|are|does|should|tell me|explain)\b|\bwould you (?:pick|choose|take|suggest|recommend)\b|\bshould (?:i|we)\b"
