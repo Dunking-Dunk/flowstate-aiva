@@ -18,10 +18,15 @@ MIN_SPEECH_S = 1.0  # less speech than this is too little for a voice to be comp
 MATCH = 0.5  # how alike two voices must be to count as the same person (cosine, -1 to 1). A first guess: scripts/voice_check.py measures real voices
 STRONG = 0.65  # a match this sure is also used to improve the voiceprint
 LONE_MATCH = 0.35  # enough, when the lips are the orderer's and nobody has ever been beside them: one voice differs a little from sentence to sentence
+SHOTS = 6  # how many separate sentences of a person's voice are kept: one sentence alone can sound quite unlike the next (a question, a laugh, a cough)
+MARGIN_VOICE = 0.12  # how much likelier the orderer than the other known voice, for a voice that is not quite a match
+STILL_VOICE = 0.3  # with the orderer's voice proved, a voice under this heard while their lips stay still is not theirs
+FAR = 0.15  # a voice this unlike the orderer's, heard while the only person's lips stay still, is somebody else's: nothing is more certain than lips and voice agreeing
 BLEND = 0.2  # how much a new sentence moves the voiceprint
 MIN_FRAMES = 2  # the lips must be seen moving in at least this many camera frames of the sentence: one is a flicker
 MARGIN_S = 0.4  # camera frames this long before the sentence starts and after it ends still belong to it
 
+LONG_GONE_S = 5.0  # gone this long, any voice that is not clearly theirs is somebody else's (families sound alike: a looser rule would keep the wrong order)
 GONE_S = 2.0  # the orderer not seen by the camera for this long has left (or turned right away): a different face and voice then is somebody new
 STRICT_FRAMES = 5  # a sentence seen in this many camera frames (about a second) with the only person's lips still the whole time was not theirs
 # Off unless asked for: the camera often misses a real customer's lips (angle, light, a mask), and then their own words were thrown away without a word
@@ -129,6 +134,14 @@ class Presence:
         now = self.clock()
         return any(now - at <= seconds and kind == "on" and any(p.id == who for p in people) for at, kind, people in self.frames)
 
+    def unseen_for(self, who: str) -> float:
+        """How many seconds since this person was last in view (the whole memory of the camera, 15 s, when they are not in it at all)."""
+        now = self.clock()
+        for at, kind, people in reversed(self.frames):
+            if kind == "on" and any(p.id == who for p in people):
+                return now - at
+        return self.keep
+
     def frames_between(self, start: float, end: float) -> int:
         """How many camera messages (camera on) fell inside one spoken sentence."""
         return sum(1 for at, kind, _ in self.frames if kind == "on" and start - MARGIN_S <= at <= end + MARGIN_S)
@@ -174,28 +187,35 @@ class Voiceprints:
     """One voiceprint per person the camera has followed, held in memory for the visit and gone with it (nothing is written anywhere)."""
 
     def __init__(self) -> None:
-        self.prints: dict[str, list[float]] = {}
+        self.prints: dict[str, list[float]] = {}  # the blended voiceprint of each person
+        self.shots: dict[str, list[list[float]]] = {}  # and their last few sentences, kept as they were heard
 
     def best(self, embedding: list[float]) -> tuple[str | None, float]:
         """Whose voice this is most like, and how like: (None, 0) when nobody has a voiceprint yet."""
         found: tuple[str | None, float] = (None, 0.0)
-        for who, vec in self.prints.items():
-            s = cosine(embedding, vec)
+        for who in self.prints:
+            s = self.score(who, embedding) or 0.0
             if found[0] is None or s > found[1]:
                 found = (who, s)
         return found
 
     def score(self, who: str, embedding: list[float]) -> float | None:
+        """How like this person: the best of the blend and each sentence kept (a person sounds different from one sentence to the next, the closest is what counts)."""
         vec = self.prints.get(who)
-        return None if vec is None else cosine(embedding, vec)
+        if vec is None:
+            return None
+        return max([cosine(embedding, vec), *(cosine(embedding, shot) for shot in self.shots.get(who, []))])
 
     def learn(self, who: str, embedding: list[float]) -> None:
         old = self.prints.get(who)
         self.prints[who] = list(embedding) if old is None else [(1 - BLEND) * o + BLEND * n for o, n in zip(old, embedding)]
+        self.shots[who] = (self.shots.get(who, []) + [list(embedding)])[-SHOTS:]
 
     def rename(self, old: str, new: str) -> None:
         if old in self.prints and old != new:
             self.prints[new] = self.prints.pop(old)
+            if old in self.shots:
+                self.shots[new] = self.shots.pop(old)
 
 
 @dataclass
@@ -206,6 +226,7 @@ class Speaker:
     prints: Voiceprints = field(default_factory=Voiceprints)
     orderer: str | None = None
     sure: bool = False  # the orderer's voiceprint has agreed with a later sentence at least once; until then it is one sample, and may be a bad one
+    doubts: dict = field(default_factory=dict)  # a person the camera sees, how many doubtful sentences they have spoken since the orderer left
     _seen: int = 0  # camera messages during the sentence being judged
     asked: int = 0  # unclear sentences in a row: she asks to repeat once, then stops asking (the screen shows choices to tap)
 
@@ -214,6 +235,7 @@ class Speaker:
         self.orderer = None
         self.asked = 0
         self.sure = False
+        self.doubts = {}
         self.prints = Voiceprints()
         self.presence.crowded = 0
 
@@ -236,17 +258,20 @@ class Speaker:
         prints = self.prints
         mine = None if voice is None or self.orderer is None else prints.score(self.orderer, voice)  # how like the orderer
         best, best_score = prints.best(voice) if voice is not None else (None, 0.0)
-        is_orderer = mine is not None and mine >= MATCH
+        rival = max([prints.score(w, voice) or 0.0 for w in prints.prints if w != self.orderer] or [0.0]) if voice is not None else 0.0
+        # With another voice known (a family at the screen) it is not how alike, it is who is more alike: a clear lead over the other voice counts as the orderer's.
+        is_orderer = mine is not None and (mine >= MATCH or (mine >= LONE_MATCH and len(prints.prints) > 1 and mine >= rival + MARGIN_VOICE))
         elsewhere = voice is not None and bool(prints.prints) and not is_orderer and best is not None and best_score >= MATCH  # clearly somebody else's voice
         new_voice = voice is not None and bool(prints.prints) and best_score < MATCH  # nobody's voice we know
         here = {p.id for p in people}
         talkers = [p for p in people if p.talking and p.facing]
         company = self.presence.crowded >= COMPANY_FRAMES
-        self.sure = self.sure or is_orderer
+        self.sure = self.sure or is_orderer or (mine is not None and mine >= LONE_MATCH and any(p.talking and p.id == self.orderer for p in people))  # their own lips and a voice alike enough
 
-        # Somebody new. The orderer has gone from view, one person facing the screen is speaking, and the voice is not the orderer's and is nobody's we know:
-        # it is another customer, not the first one come back. Everything starts afresh for them. (The same person returning has the same voice and goes
-        # on below, where their old camera id is swapped for the new one.)
+        # Somebody new. The orderer has gone from view, one person facing the screen is speaking, and the voice is not the orderer's: another customer, not the first
+        # one come back. A voice nothing like theirs starts afresh at once; a doubtful one (a family sounds alike, one sentence can sound unlike the next) is asked
+        # to repeat once, and a second doubtful sentence from the same person starts afresh. (The same person returning has the same voice and goes on below,
+        # where their old camera id is swapped for the new one.)
         if (
             self.orderer is not None
             and self.sure  # their voiceprint has agreed with them at least once: a single doubtful sample is never reason to send them away
@@ -254,14 +279,22 @@ class Speaker:
             and not self.presence.seen_within(self.orderer, GONE_S)
             and len(talkers) == 1
             and mine is not None
-            and mine < LONE_MATCH
+            and mine < (LONE_MATCH if self.presence.unseen_for(self.orderer) < LONG_GONE_S else MATCH)  # the longer they have been gone, the less a doubtful voice counts as theirs
             and (new_voice or not prints.prints)
         ):
             p = talkers[0]
-            self.reset()
-            self.orderer = p.id
-            self.prints.learn(p.id, voice)
-            return Verdict("new_customer", "orderer", p.id, "a different person has taken the place of the earlier customer", mine)
+            self.doubts[p.id] = self.doubts.get(p.id, 0) + 1
+            if mine < FAR or self.doubts[p.id] >= 2:
+                self.reset()
+                self.orderer = p.id
+                self.prints.learn(p.id, voice)
+                return Verdict("new_customer", "orderer", p.id, "a different person has taken the place of the earlier customer", mine)
+            return Verdict("repeat", "unknown", p.id, "an unfamiliar voice after the customer left: asking once more", mine)
+
+        # Lips and voice agree it was not them: the only person here kept their mouth still through a whole sentence AND the voice is nothing like theirs.
+        # Neither alone is enough (a camera misses lips; a person sounds different from one sentence to the next), both together are.
+        if self.orderer is not None and mine is not None and mine < (STILL_VOICE if self.sure else FAR) and not talkers and self._seen >= STRICT_FRAMES and len(people) == 1 and people[0].facing:
+            return Verdict("ignored", why="the lips stayed still and the voice is not the orderer's", voice=mine)
 
         # One person, and nobody has ever been beside them: there is no companion to be. If the one sample of "their" voice has never agreed with them, the
         # sample is the likelier mistake (an echo, a television, a mumbled first word), so it is replaced rather than held against them.
@@ -326,6 +359,8 @@ class Speaker:
                 if prints.prints.get(p.id) is None and voice is not None:
                     prints.learn(p.id, voice)  # the orderer's first clear sentence, when the voiceprint was missing: nothing to doubt it against
                     return Verdict("acted", "orderer", p.id, "lips match; their voice is remembered from now", mine)
+                if mine is not None and mine >= FAR and mine >= rival:
+                    return Verdict("acted", "orderer", p.id, "the lips are the orderer's and no other voice fits better", mine)
                 if new_voice and not company and mine is not None and mine >= LONE_MATCH:
                     return Verdict("acted", "orderer", p.id, "lips match; the voice is close enough for the only person here", mine)
                 if new_voice:
