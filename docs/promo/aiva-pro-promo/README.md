@@ -1,6 +1,6 @@
 # AIVA pro promo
 
-[aiva-pro-promo.mp4](aiva-pro-promo.mp4): 2:21, 1920x1080. A promo of the real kiosk, with AIVA as a photo-real AI woman both as presenter and in the kiosk's face window. A fast-cut opening (three people asking in English, Hindi and Tamil, and AIVA answering), cinema booking, a shop floor upsell, a Tamil and a Hinglish booking, the manager's screens, calling staff. After the opening the shots glide and cross-fade.
+[aiva-pro-promo.mp4](aiva-pro-promo.mp4): 2:20, 1920x1080. A promo of the real kiosk, with AIVA as a photo-real AI woman both as presenter and in the kiosk's face window. A fast-cut opening (three people asking in English, Hindi and Tamil, and AIVA answering), cinema booking, a shop floor upsell, a Tamil and a Hinglish booking, the manager's screens, calling staff. After the opening the shots glide and cross-fade.
 
 ## What is real and what is made up
 
