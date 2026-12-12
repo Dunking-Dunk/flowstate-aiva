@@ -133,8 +133,23 @@ def gate_interruptions(session, who: speaker_mod.Speaker, agent: "BrainAgent") -
             agent.prejudged = None
         return await completing(old_task, info, turn_hooks)
 
+    started = getattr(activity, "on_start_of_speech", None)
+
+    def gated_start(ev, speech_start_time):  # noqa: ANN001
+        """The first sound of anybody pauses the reply that is about to be spoken, and every further sound keeps it paused: with a relative talking behind
+        the customer, she was never heard. Sound with nobody's lips moving in front of the screen starts the turn as usual but does not hold her back."""
+        if started is None or who.presence.may_interrupt():
+            return started(ev, speech_start_time) if started is not None else None
+        activity._pause_enabled = lambda: False
+        try:
+            return started(ev, speech_start_time)
+        finally:
+            del activity._pause_enabled
+
     activity._interrupt_by_audio_activity = gated
     activity._user_turn_completed_impl = judged_first
+    if started is not None:
+        activity.on_start_of_speech = gated_start
     log.info("interruptions are gated by the camera and the voice")
 
 
