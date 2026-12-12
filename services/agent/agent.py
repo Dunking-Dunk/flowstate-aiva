@@ -410,7 +410,10 @@ class BrainAgent(Agent):
         waiting = (state in ("SEATS", "CONFIRM") or open_question) and not asks_for_list  # on the seat map a question is answered and the seats stay as they are
         # "Okay, I will take the Zest one" while an extra is on offer is about the product, not a yes to the extra.
         about_product = state == "UPSELL" and role.kind == "sales" and any(str(i["attrs"].get("brand") or "").lower() in text.lower() for i in tools.shop.items.values() if i["attrs"].get("brand"))
-        if waiting and not (adding_more or about_product or shopper.is_asking(text) or shopper.is_adding(text)):
+        # Only an answer to the store's question goes to the rules (a yes, a no, a few words). Anything longer is a sentence like any other: the model reads it
+        # and uses whatever tool it needs, at every step.
+        words = len(text.split())
+        if waiting and not (adding_more or about_product or shopper.is_asking(text) or shopper.is_adding(text)) and ((shopper.is_yes_or_no(text) and words <= 6) or words <= 3):
             return None
         # Every tool stays open at every step: the model decides what the sentence needs (show the list, change the order, answer in words). A plain yes or no
         # never reaches it (the rules take those above), and the tools' own guards still refuse a wrong or invented change.

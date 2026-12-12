@@ -551,6 +551,29 @@ def test_the_camera_knows_when_the_customers_lips_last_moved():
     assert speaker.presence.lips_last_moved() == moved
 
 
+def test_two_voices_at_once_where_the_loud_one_is_the_orderer_is_still_the_orderer():
+    speaker, clock = room()
+    for _ in range(3):
+        start = clock.t + 3
+        clock.t = start
+        for _ in range(6):
+            clock.t += 0.2
+            speaker.presence.update({"camera": "on", "people": [p("p1", talking=True).__dict__]})
+        assert speaker.judge(start, clock.t, A, 2.0, level=0.10).action == "acted"
+
+    def quiet_sentence(vec, level):
+        start = clock.t + 3
+        clock.t = start
+        for _ in range(9):
+            clock.t += 0.2
+            speaker.presence.update({"camera": "on", "people": [p("p1", talking=False).__dict__]})
+        return speaker.judge(start, clock.t, vec, 2.0, level=level)
+
+    blend = [0.4, 0.0, 0.917]  # the orderer with another voice over: 0.4 against them
+    assert quiet_sentence(blend, 0.095).action == "acted"  # as loud as they usually are
+    assert quiet_sentence(blend, 0.03).action == "ignored"  # much quieter: somebody further away
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

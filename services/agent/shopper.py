@@ -209,6 +209,10 @@ def then_ask(answer: str, question: str) -> str:
 METRO_LIMITS = (260, 2)
 
 # Given with the visit's memory (visit.py).
+NOISY_SENTENCE_RULE = (
+    "\n\nThe microphone can pick up a second voice talking at the same time, so the sentence you get may carry words that were not meant for you: a stray phrase, "
+    "a half sentence, a few words of another language. Answer what fits the conversation and the customer's goal, and do not react to the part that does not."
+)
 VISIT_RULE = (
     "\n\n`visit` is your memory of this visit: what was said, what you know about each person, what they looked at and what they turned down. People are marked "
     "A, B, C for you only: never say a letter or call anyone by it. Use what you know: fit your advice to their needs, do not ask for something already told, "
@@ -850,6 +854,7 @@ async def run_tools(
     if may_stay_silent:
         declarations = [*declarations, SILENT_DECL]
         system += SILENT_RULE
+    system += NOISY_SENTENCE_RULE
     if visit:
         system += VISIT_RULE
     first = {

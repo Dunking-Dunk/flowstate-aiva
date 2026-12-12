@@ -28,6 +28,8 @@ MARGIN_S = 0.4  # camera frames this long before the sentence starts and after i
 
 LONG_GONE_S = 5.0  # gone this long, any voice that is not clearly theirs is somebody else's (families sound alike: a looser rule would keep the wrong order)
 GONE_S = 2.0  # the orderer not seen by the camera for this long has left (or turned right away): a different face and voice then is somebody new
+MIXED_MATCH = 0.33  # a voice this much like the orderer, as loud as they are, is them with somebody else talking over
+LOUD_RATIO = 0.75
 LEVEL_RATIO = 0.45  # a sentence this much quieter than the orderer usually is (about 7 dB) came from further away: somebody behind them, a voice on a phone
 LEVEL_KEEP = 0.7  # how much of the orderer's usual loudness is kept when a new sentence of theirs is heard
 STILL_ROUGH = 0.45  # a still mouth only overrules a voice scoring under this: the camera often misses a real customer's lips (a live test dropped one at 0.51), so only a voice clearly unlike theirs loses to it
@@ -415,6 +417,13 @@ class Speaker:
             return Verdict("ignored", why="the orderer's lips stayed still and the voice is only roughly theirs", voice=mine)
         if is_orderer:
             return Verdict("acted", "orderer", self.orderer, "the lips were not seen but the voice matches the orderer", mine)
+        if (
+            self.orderer is not None and mine is not None and mine >= MIXED_MATCH and mine >= rival and self._level and self.orderer_level
+            and self._level >= LOUD_RATIO * self.orderer_level and any(p.id == self.orderer for p in people)
+        ):
+            # Two people talking at once blend into one signal that matches neither well (0.35-0.45 against the orderer, 0.0-0.15 against a stranger alone). The
+            # loud one is the one at the counter: as loud as the orderer usually is, and still sounds like them.
+            return Verdict("acted", "orderer", self.orderer, "as loud as the orderer usually is and sounds like them, over a quieter voice", mine)
         if (new_voice and mine is not None) or elsewhere:  # "new" means nothing while the orderer has no voiceprint to differ from
             return Verdict("ignored", why="a voice nobody in view is making", voice=mine)
         facing = [p for p in people if p.facing]
