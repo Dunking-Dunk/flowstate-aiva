@@ -49,6 +49,8 @@ services:
       CATALOG_SOURCE: ${CATALOG_SOURCE:-}
       # "required": a kiosk that has not been paired (see /pair and docs/PLATFORM-PLAN.md) is refused. Empty: it runs as the single-shop install.
       KIOSK_PAIRING: ${KIOSK_PAIRING:-}
+      # Counters anyone may open at /shop/<kiosk id> without pairing, for a demo to send to someone. Ids separated by commas.
+      PUBLIC_KIOSKS: ${PUBLIC_KIOSKS:-}
     volumes:
       - ./data:/app/data
     healthcheck:

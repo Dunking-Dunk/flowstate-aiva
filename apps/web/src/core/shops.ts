@@ -142,7 +142,19 @@ export function previewedKiosk(cookie: string | undefined, now: number = Date.no
   return Number(payload.slice(at + 1)) > now ? payload.slice(0, at) : undefined;
 }
 
-/** Who is asking, from the kiosk's cookie (a preview, while it lasts, comes first). */
+// --- open counters: a shop to show someone by link -------------------------------------------------------------------------------------------------
+
+export const OPEN_COOKIE = "aiva_open";
+
+/** The counters anyone may open at /shop/<kiosk id>, without pairing: PUBLIC_KIOSKS, ids separated by commas. Empty (the default): none. */
+export const publicKiosks = (): string[] => (process.env.PUBLIC_KIOSKS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+
+/** The Set-Cookie value that keeps this browser on an open counter for half a day. Empty id: back to the platform's own demo. */
+export function openCookie(kioskId: string, req: Request): string {
+  return `${OPEN_COOKIE}=${encodeURIComponent(kioskId)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${kioskId ? 12 * 3600 : 0}${overHttps(req) ? "; Secure" : ""}`;
+}
+
+/** Who is asking, from the kiosk's cookie (a preview, while it lasts, comes first; a paired device next; then an open counter's link). */
 export async function identify(req: Request): Promise<IdentityResult> {
   const previewed = previewedKiosk(cookieFromHeader(req.headers.get("cookie"), PREVIEW_COOKIE));
   const pool = previewed ? getPool() : null;
@@ -152,6 +164,16 @@ export async function identify(req: Request): Promise<IdentityResult> {
     if (kiosk && shop && shop.status === "active") return { ok: true, identity: { shopId: shop.id, kioskId: kiosk.id, shop, kiosk, preview: true } };
   }
   const token = cookieFromHeader(req.headers.get("cookie"), KIOSK_COOKIE);
+  // The cookie only names a counter: it opens nothing that the server's own list does not already offer to everyone.
+  const opened = token ? "" : decodeURIComponent(cookieFromHeader(req.headers.get("cookie"), OPEN_COOKIE) ?? "");
+  if (opened && publicKiosks().includes(opened)) {
+    const db = getPool();
+    const kiosk = db ? await readOrNull(() => getKiosk(db, opened), "read kiosk") : null;
+    const shop = kiosk ? await shopById(kiosk.shopId) : null;
+    if (!kiosk || !shop) return { ok: false, status: 503, error: "shop_unavailable" }; // never quietly show another shop's prices
+    if (shop.status !== "active") return { ok: false, status: 403, error: "shop_suspended" };
+    return { ok: true, identity: { shopId: shop.id, kioskId: kiosk.id, shop, kiosk } };
+  }
   if (!token) return pairingRequired() ? { ok: false, status: 401, error: "kiosk_unpaired" } : { ok: true, identity: {} };
   const r = await resolveToken(token);
   if (r === undefined) return { ok: false, status: 503, error: "shop_unavailable" };

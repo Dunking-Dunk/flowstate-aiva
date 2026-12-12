@@ -208,6 +208,30 @@ describe.skipIf(!URL)("shops on the request path", () => {
     });
   });
 
+  describe("open counters", () => {
+    it("a listed counter opens by link without pairing; an unlisted one does not, by link or by a made-up cookie", async () => {
+      const { identify } = await import("@/core/shops");
+      const { GET } = await import("@/app/shop/[kiosk]/route");
+      const visit = (kiosk: string) => GET(req(`/shop/${kiosk}`), { params: Promise.resolve({ kiosk }) });
+      await shopWithKiosk("open-a");
+      await shopWithKiosk("open-b");
+      process.env.PUBLIC_KIOSKS = "open-a-k1";
+      try {
+        const yes = await visit("open-a-k1");
+        expect(yes.status).toBe(307);
+        expect(yes.headers.get("location")).toBe("/");
+        expect(yes.headers.get("set-cookie")).toContain("aiva_open=open-a-k1; Path=/; HttpOnly");
+        expect(await identify(req("/x", { cookie: "aiva_open=open-a-k1" }))).toMatchObject({ ok: true, identity: { shopId: "open-a", kioskId: "open-a-k1" } });
+        const no = await visit("open-b-k1");
+        expect(no.headers.get("set-cookie")).toContain("Max-Age=0");
+        expect(await identify(req("/x", { cookie: "aiva_open=open-b-k1" }))).toEqual({ ok: true, identity: {} });
+      } finally {
+        delete process.env.PUBLIC_KIOSKS;
+      }
+      expect(await identify(req("/x", { cookie: "aiva_open=open-a-k1" }))).toEqual({ ok: true, identity: {} }); // taken off the list: the link stops working
+    });
+  });
+
   describe("settings", () => {
     it("a manager may set what is allowed, inside its range; everything else is refused with nothing written", async () => {
       const { saveSettings, composeConfig } = await import("@/core/shops");

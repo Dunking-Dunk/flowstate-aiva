@@ -70,6 +70,36 @@
           ]
         },
         {
+          "id": "stove",
+          "label": "Gas stove",
+          "names": {
+            "hi": "गैस स्टोव",
+            "hinglish": "Gas stove",
+            "ta": "கேஸ் அடுப்பு",
+            "thanglish": "Gas stove"
+          },
+          "aliases": [
+            "stove",
+            "stoves",
+            "gas stove",
+            "gas stoves",
+            "cooktop",
+            "cook top",
+            "hob",
+            "burner",
+            "burners",
+            "gas burner",
+            "गैस स्टोव",
+            "गैस चूल्हा",
+            "चूल्हा",
+            "स्टोव",
+            "கேஸ் அடுப்பு",
+            "அடுப்பு",
+            "ஸ்டவ்",
+            "கேஸ் ஸ்டவ்"
+          ]
+        },
+        {
           "id": "fridge",
           "label": "Refrigerator",
           "names": {

@@ -10,7 +10,11 @@
           "tv-aura-43",
           "tv-kiran-50",
           "tv-nova-55",
-          "tv-nova-65"
+          "tv-nova-65",
+          "tv-vista-32",
+          "tv-kiran-43",
+          "tv-vista-55",
+          "tv-aura-75"
         ]
       }
     },
@@ -22,7 +26,12 @@
           "mixer-zest-500",
           "mixer-zest-750",
           "mixer-orbit-juicer",
-          "mixer-orbit-1000"
+          "mixer-orbit-1000",
+          "mixer-kiran-500",
+          "mixer-hearth-600",
+          "mixer-orbit-750",
+          "mixer-aura-750",
+          "mixer-hearth-1200"
         ]
       }
     },
@@ -43,7 +52,31 @@
           "ac-zest-1",
           "ac-zest-15",
           "ac-orbit-15",
-          "ac-orbit-2"
+          "ac-orbit-2",
+          "fridge-kiran-180",
+          "fridge-aura-230",
+          "fridge-hearth-270",
+          "fridge-aura-550",
+          "wash-kiran-60",
+          "wash-aura-75",
+          "wash-hearth-80",
+          "ac-kiran-1",
+          "ac-aura-15",
+          "ac-hearth-2"
+        ]
+      }
+    },
+    {
+      "item": "addon_hose",
+      "perUnit": false,
+      "when": {
+        "chosen": [
+          "stove-hearth-2",
+          "stove-zest-2",
+          "stove-zest-3",
+          "stove-hearth-3",
+          "stove-orbit-3",
+          "stove-orbit-4"
         ]
       }
     }

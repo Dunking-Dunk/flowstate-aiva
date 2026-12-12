@@ -110,6 +110,90 @@
       }
     },
     {
+      "id": "tv-vista-32",
+      "label": "Vista 32 HD TV",
+      "price": 11990,
+      "attrs": {
+        "kind": "appliance",
+        "category": "tv",
+        "brand": "Vista",
+        "summary": "32 inch LED · Android TV",
+        "warranty_years": 1,
+        "stock": true,
+        "size": 32,
+        "panel": "LED",
+        "hz": 60,
+        "os": "Android TV",
+        "picture": "/products/home-appliances/tv-vista-32.svg",
+        "good_for": "A first TV or a small room",
+        "points": "32 inch LED screen | 60 Hz | Android TV with apps built in | 1-year warranty",
+        "description": "A 32 inch LED television from Vista with Android TV built in."
+      }
+    },
+    {
+      "id": "tv-kiran-43",
+      "label": "Kiran 43 LED TV",
+      "price": 24990,
+      "attrs": {
+        "kind": "appliance",
+        "category": "tv",
+        "brand": "Kiran",
+        "summary": "43 inch LED · Google TV",
+        "warranty_years": 2,
+        "stock": true,
+        "size": 43,
+        "panel": "LED",
+        "hz": 60,
+        "os": "Google TV",
+        "picture": "/products/home-appliances/tv-kiran-43.svg",
+        "good_for": "A small living room",
+        "points": "43 inch LED screen | 60 Hz | Google TV with apps built in | 2-year warranty",
+        "description": "A 43 inch LED television from Kiran with Google TV built in."
+      }
+    },
+    {
+      "id": "tv-vista-55",
+      "label": "Vista 55 4K TV",
+      "price": 41990,
+      "attrs": {
+        "kind": "appliance",
+        "category": "tv",
+        "brand": "Vista",
+        "summary": "55 inch LED · Google TV",
+        "warranty_years": 2,
+        "stock": true,
+        "size": 55,
+        "panel": "LED",
+        "hz": 60,
+        "os": "Google TV",
+        "picture": "/products/home-appliances/tv-vista-55.svg",
+        "good_for": "A family living room",
+        "points": "55 inch LED screen | 60 Hz | Google TV with apps built in | 2-year warranty",
+        "description": "A 55 inch LED television from Vista with Google TV built in."
+      }
+    },
+    {
+      "id": "tv-aura-75",
+      "label": "Aura 75 QLED TV",
+      "price": 129990,
+      "attrs": {
+        "kind": "appliance",
+        "category": "tv",
+        "brand": "Aura",
+        "summary": "75 inch QLED · Google TV",
+        "warranty_years": 3,
+        "stock": true,
+        "size": 75,
+        "panel": "QLED",
+        "hz": 120,
+        "os": "Google TV",
+        "picture": "/products/home-appliances/tv-aura-75.svg",
+        "good_for": "A large hall and cricket nights",
+        "points": "75 inch QLED screen | 120 Hz | Google TV with apps built in | 3-year warranty",
+        "description": "A 75 inch QLED television from Aura with Google TV built in."
+      }
+    },
+    {
       "id": "mixer-zest-500",
       "label": "Zest 500 W mixer grinder",
       "price": 3490,
@@ -183,6 +267,215 @@
         "good_for": "Idli and dosa batter for a large family",
         "points": "1000 watt motor | 4 jars | 2-year warranty",
         "description": "A 1000 watt mixer grinder from Orbit with 4 jars."
+      }
+    },
+    {
+      "id": "mixer-kiran-500",
+      "label": "Kiran 500 W mixer grinder",
+      "price": 2790,
+      "attrs": {
+        "kind": "appliance",
+        "category": "mixer",
+        "brand": "Kiran",
+        "summary": "500 W · 2 jars",
+        "warranty_years": 1,
+        "stock": true,
+        "watts": 500,
+        "jars": 2,
+        "picture": "/products/home-appliances/mixer-kiran-500.svg",
+        "good_for": "A small family",
+        "points": "500 watt motor | 2 jars | 1-year warranty",
+        "description": "A 500 watt mixer grinder from Kiran with 2 jars."
+      }
+    },
+    {
+      "id": "mixer-hearth-600",
+      "label": "Hearth 600 W mixer grinder",
+      "price": 3990,
+      "attrs": {
+        "kind": "appliance",
+        "category": "mixer",
+        "brand": "Hearth",
+        "summary": "600 W · 3 jars",
+        "warranty_years": 2,
+        "stock": true,
+        "watts": 600,
+        "jars": 3,
+        "picture": "/products/home-appliances/mixer-hearth-600.svg",
+        "good_for": "Everyday chutneys and batter",
+        "points": "600 watt motor | 3 jars | 2-year warranty",
+        "description": "A 600 watt mixer grinder from Hearth with 3 jars."
+      }
+    },
+    {
+      "id": "mixer-orbit-750",
+      "label": "Orbit 750 W mixer grinder",
+      "price": 5490,
+      "attrs": {
+        "kind": "appliance",
+        "category": "mixer",
+        "brand": "Orbit",
+        "summary": "750 W · 3 jars",
+        "warranty_years": 2,
+        "stock": true,
+        "watts": 750,
+        "jars": 3,
+        "picture": "/products/home-appliances/mixer-orbit-750.svg",
+        "good_for": "Daily grinding for a family",
+        "points": "750 watt motor | 3 jars | 2-year warranty",
+        "description": "A 750 watt mixer grinder from Orbit with 3 jars."
+      }
+    },
+    {
+      "id": "mixer-aura-750",
+      "label": "Aura 750 W mixer grinder",
+      "price": 6490,
+      "attrs": {
+        "kind": "appliance",
+        "category": "mixer",
+        "brand": "Aura",
+        "summary": "750 W · 4 jars",
+        "warranty_years": 3,
+        "stock": true,
+        "watts": 750,
+        "jars": 4,
+        "picture": "/products/home-appliances/mixer-aura-750.svg",
+        "good_for": "A joint family that grinds every day",
+        "points": "750 watt motor | 4 jars | 3-year warranty",
+        "description": "A 750 watt mixer grinder from Aura with 4 jars."
+      }
+    },
+    {
+      "id": "mixer-hearth-1200",
+      "label": "Hearth 1200 W heavy duty mixer",
+      "price": 8990,
+      "attrs": {
+        "kind": "appliance",
+        "category": "mixer",
+        "brand": "Hearth",
+        "summary": "1200 W · 4 jars",
+        "warranty_years": 5,
+        "stock": true,
+        "watts": 1200,
+        "jars": 4,
+        "picture": "/products/home-appliances/mixer-hearth-1200.svg",
+        "good_for": "Heavy grinding or a small eatery",
+        "points": "1200 watt motor | 4 jars | 5-year warranty",
+        "description": "A 1200 watt mixer grinder from Hearth with 4 jars."
+      }
+    },
+    {
+      "id": "stove-hearth-2",
+      "label": "Hearth 2 burner steel stove",
+      "price": 2790,
+      "attrs": {
+        "kind": "appliance",
+        "category": "stove",
+        "brand": "Hearth",
+        "summary": "2 burners · steel top",
+        "warranty_years": 1,
+        "stock": true,
+        "burners": 2,
+        "ignition": "manual",
+        "picture": "/products/home-appliances/stove-hearth-2.svg",
+        "good_for": "A small family or a first kitchen",
+        "points": "2 burners | Stainless steel top, wipes clean | 1-year warranty",
+        "description": "A 2 burner gas stove from Hearth with a steel top, manual ignition."
+      }
+    },
+    {
+      "id": "stove-zest-2",
+      "label": "Zest 2 burner glass top stove",
+      "price": 3290,
+      "attrs": {
+        "kind": "appliance",
+        "category": "stove",
+        "brand": "Zest",
+        "summary": "2 burners · glass top",
+        "warranty_years": 2,
+        "stock": true,
+        "burners": 2,
+        "ignition": "manual",
+        "picture": "/products/home-appliances/stove-zest-2.svg",
+        "good_for": "A couple or a small kitchen",
+        "points": "2 burners | Toughened glass top | 2-year warranty",
+        "description": "A 2 burner gas stove from Zest with a glass top, manual ignition."
+      }
+    },
+    {
+      "id": "stove-zest-3",
+      "label": "Zest 3 burner steel stove",
+      "price": 3790,
+      "attrs": {
+        "kind": "appliance",
+        "category": "stove",
+        "brand": "Zest",
+        "summary": "3 burners · steel top",
+        "warranty_years": 2,
+        "stock": true,
+        "burners": 3,
+        "ignition": "manual",
+        "picture": "/products/home-appliances/stove-zest-3.svg",
+        "good_for": "A family on a budget",
+        "points": "3 burners | Three brass burners | 2-year warranty",
+        "description": "A 3 burner gas stove from Zest with a steel top, manual ignition."
+      }
+    },
+    {
+      "id": "stove-hearth-3",
+      "label": "Hearth 3 burner glass top stove",
+      "price": 4490,
+      "attrs": {
+        "kind": "appliance",
+        "category": "stove",
+        "brand": "Hearth",
+        "summary": "3 burners · glass top · auto ignition",
+        "warranty_years": 2,
+        "stock": true,
+        "burners": 3,
+        "ignition": "auto",
+        "picture": "/products/home-appliances/stove-hearth-3.svg",
+        "good_for": "Cooking for four or five people",
+        "points": "3 burners | Toughened glass top, one-click auto ignition | 2-year warranty",
+        "description": "A 3 burner gas stove from Hearth with a glass top, auto ignition."
+      }
+    },
+    {
+      "id": "stove-orbit-3",
+      "label": "Orbit 3 burner auto ignition stove",
+      "price": 5990,
+      "attrs": {
+        "kind": "appliance",
+        "category": "stove",
+        "brand": "Orbit",
+        "summary": "3 burners · glass top · auto ignition",
+        "warranty_years": 3,
+        "stock": true,
+        "burners": 3,
+        "ignition": "auto",
+        "picture": "/products/home-appliances/stove-orbit-3.svg",
+        "good_for": "A busy daily kitchen",
+        "points": "3 burners | Forged brass burners, auto ignition | 3-year warranty",
+        "description": "A 3 burner gas stove from Orbit with a glass top, auto ignition."
+      }
+    },
+    {
+      "id": "stove-orbit-4",
+      "label": "Orbit 4 burner glass top stove",
+      "price": 7490,
+      "attrs": {
+        "kind": "appliance",
+        "category": "stove",
+        "brand": "Orbit",
+        "summary": "4 burners · glass top · auto ignition",
+        "warranty_years": 2,
+        "stock": true,
+        "burners": 4,
+        "ignition": "auto",
+        "picture": "/products/home-appliances/stove-orbit-4.svg",
+        "good_for": "A big family or festival cooking",
+        "points": "4 burners | Four brass burners, auto ignition | 2-year warranty",
+        "description": "A 4 burner gas stove from Orbit with a glass top, auto ignition."
       }
     },
     {
@@ -286,6 +579,86 @@
       }
     },
     {
+      "id": "fridge-kiran-180",
+      "label": "Kiran 180 L single door fridge",
+      "price": 12990,
+      "attrs": {
+        "kind": "appliance",
+        "category": "fridge",
+        "brand": "Kiran",
+        "summary": "180 L · single door · 2 star",
+        "warranty_years": 1,
+        "stock": true,
+        "litres": 180,
+        "doors": 1,
+        "star": 2,
+        "picture": "/products/home-appliances/fridge-kiran-180.svg",
+        "good_for": "A single person or a couple",
+        "points": "180 litres | Single door | 2 star energy rating | 1-year warranty",
+        "description": "A 180 litre single door refrigerator from Kiran."
+      }
+    },
+    {
+      "id": "fridge-aura-230",
+      "label": "Aura 230 L double door fridge",
+      "price": 23990,
+      "attrs": {
+        "kind": "appliance",
+        "category": "fridge",
+        "brand": "Aura",
+        "summary": "230 L · double door · 3 star",
+        "warranty_years": 1,
+        "stock": true,
+        "litres": 230,
+        "doors": 2,
+        "star": 3,
+        "picture": "/products/home-appliances/fridge-aura-230.svg",
+        "good_for": "A small family",
+        "points": "230 litres | Double door | 3 star energy rating | 1-year warranty",
+        "description": "A 230 litre double door refrigerator from Aura."
+      }
+    },
+    {
+      "id": "fridge-hearth-270",
+      "label": "Hearth 270 L double door fridge",
+      "price": 29990,
+      "attrs": {
+        "kind": "appliance",
+        "category": "fridge",
+        "brand": "Hearth",
+        "summary": "270 L · double door · 3 star",
+        "warranty_years": 2,
+        "stock": true,
+        "litres": 270,
+        "doors": 2,
+        "star": 3,
+        "picture": "/products/home-appliances/fridge-hearth-270.svg",
+        "good_for": "A family of three or four",
+        "points": "270 litres | Double door | 3 star energy rating | 2-year warranty",
+        "description": "A 270 litre double door refrigerator from Hearth."
+      }
+    },
+    {
+      "id": "fridge-aura-550",
+      "label": "Aura 550 L side by side fridge",
+      "price": 72990,
+      "attrs": {
+        "kind": "appliance",
+        "category": "fridge",
+        "brand": "Aura",
+        "summary": "550 L · side by side · 4 star",
+        "warranty_years": 3,
+        "stock": true,
+        "litres": 550,
+        "doors": 4,
+        "star": 4,
+        "picture": "/products/home-appliances/fridge-aura-550.svg",
+        "good_for": "A joint family",
+        "points": "550 litres | Side by side | 4 star energy rating | 3-year warranty",
+        "description": "A 550 litre side by side refrigerator from Aura."
+      }
+    },
+    {
       "id": "wash-zest-65",
       "label": "Zest 6.5 kg top load washer",
       "price": 13990,
@@ -366,6 +739,66 @@
       }
     },
     {
+      "id": "wash-kiran-60",
+      "label": "Kiran 6 kg semi automatic washer",
+      "price": 9990,
+      "attrs": {
+        "kind": "appliance",
+        "category": "washing-machine",
+        "brand": "Kiran",
+        "summary": "6 kg · semi automatic · 4 star",
+        "warranty_years": 2,
+        "stock": true,
+        "kg": 6,
+        "type": "semi automatic",
+        "star": 4,
+        "picture": "/products/home-appliances/wash-kiran-60.svg",
+        "good_for": "A couple or a tight budget",
+        "points": "6 kg per wash | Semi automatic | 4 star energy rating | 2-year warranty",
+        "description": "A 6 kg semi automatic washing machine from Kiran."
+      }
+    },
+    {
+      "id": "wash-aura-75",
+      "label": "Aura 7.5 kg top load washer",
+      "price": 17490,
+      "attrs": {
+        "kind": "appliance",
+        "category": "washing-machine",
+        "brand": "Aura",
+        "summary": "7.5 kg · top load · 5 star",
+        "warranty_years": 2,
+        "stock": true,
+        "kg": 7.5,
+        "type": "top load",
+        "star": 5,
+        "picture": "/products/home-appliances/wash-aura-75.svg",
+        "good_for": "A family of four",
+        "points": "7.5 kg per wash | Top load | 5 star energy rating | 2-year warranty",
+        "description": "A 7.5 kg top load washing machine from Aura."
+      }
+    },
+    {
+      "id": "wash-hearth-80",
+      "label": "Hearth 8 kg front load washer",
+      "price": 33990,
+      "attrs": {
+        "kind": "appliance",
+        "category": "washing-machine",
+        "brand": "Hearth",
+        "summary": "8 kg · front load · 5 star",
+        "warranty_years": 3,
+        "stock": true,
+        "kg": 8,
+        "type": "front load",
+        "star": 5,
+        "picture": "/products/home-appliances/wash-hearth-80.svg",
+        "good_for": "A large family",
+        "points": "8 kg per wash | Front load | 5 star energy rating | 3-year warranty",
+        "description": "A 8 kg front load washing machine from Hearth."
+      }
+    },
+    {
       "id": "ac-zest-1",
       "label": "Zest 1 ton inverter AC",
       "price": 30990,
@@ -442,6 +875,63 @@
       }
     },
     {
+      "id": "ac-kiran-1",
+      "label": "Kiran 1 ton inverter AC",
+      "price": 31990,
+      "attrs": {
+        "kind": "appliance",
+        "category": "ac",
+        "brand": "Kiran",
+        "summary": "1 ton · inverter · 4 star",
+        "warranty_years": 1,
+        "stock": true,
+        "ton": 1,
+        "star": 4,
+        "picture": "/products/home-appliances/ac-kiran-1.svg",
+        "good_for": "A small bedroom",
+        "points": "1 ton cooling | Inverter compressor | 4 star energy rating | 1-year warranty",
+        "description": "A 1 ton inverter air conditioner from Kiran."
+      }
+    },
+    {
+      "id": "ac-aura-15",
+      "label": "Aura 1.5 ton inverter AC",
+      "price": 39990,
+      "attrs": {
+        "kind": "appliance",
+        "category": "ac",
+        "brand": "Aura",
+        "summary": "1.5 ton · inverter · 5 star",
+        "warranty_years": 2,
+        "stock": true,
+        "ton": 1.5,
+        "star": 5,
+        "picture": "/products/home-appliances/ac-aura-15.svg",
+        "good_for": "A bedroom that runs all night",
+        "points": "1.5 ton cooling | Inverter compressor | 5 star energy rating | 2-year warranty",
+        "description": "A 1.5 ton inverter air conditioner from Aura."
+      }
+    },
+    {
+      "id": "ac-hearth-2",
+      "label": "Hearth 2 ton inverter AC",
+      "price": 57990,
+      "attrs": {
+        "kind": "appliance",
+        "category": "ac",
+        "brand": "Hearth",
+        "summary": "2 ton · inverter · 4 star",
+        "warranty_years": 3,
+        "stock": true,
+        "ton": 2,
+        "star": 4,
+        "picture": "/products/home-appliances/ac-hearth-2.svg",
+        "good_for": "A large hall",
+        "points": "2 ton cooling | Inverter compressor | 4 star energy rating | 3-year warranty",
+        "description": "A 2 ton inverter air conditioner from Hearth."
+      }
+    },
+    {
       "id": "addon_mount",
       "label": "Wall mount",
       "price": 1499,
@@ -461,6 +951,14 @@
       "id": "addon_warranty",
       "label": "Extra 1-year warranty",
       "price": 1999,
+      "attrs": {
+        "kind": "addon"
+      }
+    },
+    {
+      "id": "addon_hose",
+      "label": "Gas hose and lighter set",
+      "price": 399,
       "attrs": {
         "kind": "addon"
       }

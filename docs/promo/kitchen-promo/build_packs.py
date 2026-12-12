@@ -52,49 +52,51 @@ def main(work: Path) -> None:
     shutil.copytree(src, dst)
     vert = dst / "vertical" / "home-appliances"
 
-    PICS.mkdir(parents=True, exist_ok=True)
-    cat_path = vert / "catalog.json"
-    cat = json.loads(cat_path.read_text(encoding="utf-8"))
-    items = cat["items"]
-    at = next(i for i, it in enumerate(items) if it["id"].startswith("fridge"))  # the stoves go after the mixers
-    new = []
-    for sid, label, price, burners, top, ign, warranty, good_for, extra in STOVES:
-        (PICS / f"{sid}.svg").write_text(stove_svg(burners, "glass" in top), encoding="utf-8")
-        new.append({
-            "id": sid, "label": label, "price": price,
-            "attrs": {
-                "kind": "appliance", "category": "stove", "brand": label.split()[0],
-                "summary": f"{burners} burners · {top}" + (" · auto ignition" if ign == "auto" else ""),
-                "warranty_years": warranty, "stock": True, "burners": burners, "ignition": ign,
-                "picture": f"/products/kitchen-promo/{sid}.svg", "good_for": good_for,
-                "points": f"{burners} burners | {extra} | {warranty}-year warranty",
-                "description": f"A {burners} burner gas stove from {label.split()[0]} with a {top}, {ign} ignition.",
-            },
+    have = json.loads((vert / "catalog.json").read_text(encoding="utf-8"))["items"]
+    if not any(it["id"] == STOVES[0][0] for it in have):  # the repo's pack has stoves of its own now
+        PICS.mkdir(parents=True, exist_ok=True)
+        cat_path = vert / "catalog.json"
+        cat = json.loads(cat_path.read_text(encoding="utf-8"))
+        items = cat["items"]
+        at = next(i for i, it in enumerate(items) if it["id"].startswith("fridge"))  # the stoves go after the mixers
+        new = []
+        for sid, label, price, burners, top, ign, warranty, good_for, extra in STOVES:
+            (PICS / f"{sid}.svg").write_text(stove_svg(burners, "glass" in top), encoding="utf-8")
+            new.append({
+                "id": sid, "label": label, "price": price,
+                "attrs": {
+                    "kind": "appliance", "category": "stove", "brand": label.split()[0],
+                    "summary": f"{burners} burners · {top}" + (" · auto ignition" if ign == "auto" else ""),
+                    "warranty_years": warranty, "stock": True, "burners": burners, "ignition": ign,
+                    "picture": f"/products/kitchen-promo/{sid}.svg", "good_for": good_for,
+                    "points": f"{burners} burners | {extra} | {warranty}-year warranty",
+                    "description": f"A {burners} burner gas stove from {label.split()[0]} with a {top}, {ign} ignition.",
+                },
+            })
+        items[at:at] = new
+        items.append({"id": "addon_hose", "label": "Gas hose and lighter set", "price": 399, "attrs": {"kind": "addon"}})
+        cat_path.write_text(json.dumps(cat, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+        slots_path = vert / "slots.json"
+        slots = json.loads(slots_path.read_text(encoding="utf-8"))
+        vals = slots["slots"]["category"]["values"]
+        vals.insert(2, {
+            "id": "stove", "label": "Gas stove",
+            "names": {"hi": "गैस स्टोव", "hinglish": "Gas stove", "ta": "கேஸ் அட்டுல்", "thanglish": "Gas stove"},
+            "aliases": ["stove", "stoves", "gas stove", "gas stoves", "cooktop", "cook top", "hob", "burner", "burners", "gas burner",
+                        "गैस स्टोव", "स्टोव", "கேஸ் அட்டுல்"],
         })
-    items[at:at] = new
-    items.append({"id": "addon_hose", "label": "Gas hose and lighter set", "price": 399, "attrs": {"kind": "addon"}})
-    cat_path.write_text(json.dumps(cat, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        slots_path.write_text(json.dumps(slots, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
-    slots_path = vert / "slots.json"
-    slots = json.loads(slots_path.read_text(encoding="utf-8"))
-    vals = slots["slots"]["category"]["values"]
-    vals.insert(2, {
-        "id": "stove", "label": "Gas stove",
-        "names": {"hi": "गैस स्टोव", "hinglish": "Gas stove", "ta": "கேஸ் அட்டுல்", "thanglish": "Gas stove"},
-        "aliases": ["stove", "stoves", "gas stove", "gas stoves", "cooktop", "cook top", "hob", "burner", "burners", "gas burner",
-                    "गैस स्टोव", "स्टोव", "கேஸ் அட்டுல்"],
-    })
-    slots_path.write_text(json.dumps(slots, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        up_path = vert / "upsell.json"
+        up = json.loads(up_path.read_text(encoding="utf-8"))
+        up["offers"].append({"item": "addon_hose", "perUnit": False, "when": {"chosen": [s[0] for s in STOVES]}})
+        up_path.write_text(json.dumps(up, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
-    up_path = vert / "upsell.json"
-    up = json.loads(up_path.read_text(encoding="utf-8"))
-    up["offers"].append({"item": "addon_hose", "perUnit": False, "when": {"chosen": [s[0] for s in STOVES]}})
-    up_path.write_text(json.dumps(up, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-
-    pk_path = vert / "pack.json"
-    pk = json.loads(pk_path.read_text(encoding="utf-8"))
-    pk["place"] = pk["place"].replace("mixer grinders,", "mixer grinders, gas stoves,")
-    pk_path.write_text(json.dumps(pk, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        pk_path = vert / "pack.json"
+        pk = json.loads(pk_path.read_text(encoding="utf-8"))
+        pk["place"] = pk["place"].replace("mixer grinders,", "mixer grinders, gas stoves,")
+        pk_path.write_text(json.dumps(pk, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
     tc = json.loads((ROOT / "tenant.config.json").read_text(encoding="utf-8"))
     tc["activePack"] = "home-appliances"

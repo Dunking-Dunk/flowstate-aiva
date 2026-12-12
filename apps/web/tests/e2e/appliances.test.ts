@@ -42,7 +42,7 @@ describe("home appliances", () => {
       return (await POST(new Request("http://x/api/turn", { method: "POST", body }))).json();
     };
     const mixers = await show({ category: "mixer" });
-    expect(ids(mixers).length).toBe(4);
+    expect(ids(mixers).length).toBe(9);
     expect(ids(mixers).every((id) => id.startsWith("mixer-"))).toBe(true);
     expect(ids(await show({ ids: ["mixer-orbit-1000", "no-such-thing", "mixer-zest-750"] }))).toEqual(["mixer-orbit-1000", "mixer-zest-750"]);
   });
@@ -135,11 +135,11 @@ describe("home appliances", () => {
     expect((await send(mixer, { option: "mixer-zest-500" })).view.cards[0].id).toBe("addon_jar");
   });
 
-  it("every question comes with the answers that fit it, to tap: all five kinds, then the budget steps", async () => {
+  it("every question comes with the answers that fit it, to tap: all six kinds, then the budget steps", async () => {
     const { send, session } = await boot();
     const s = session();
     const first = await send(s, "hello");
-    expect(first.view.ask?.map((o) => o.label)).toEqual(["TV", "Mixer grinder", "Refrigerator", "Washing machine", "Air conditioner"]);
+    expect(first.view.ask?.map((o) => o.label)).toEqual(["TV", "Mixer grinder", "Gas stove", "Refrigerator", "Washing machine", "Air conditioner"]);
     expect(first.view.options).toBeUndefined(); // these are not a recovery from a miss
 
     const budget = await send(s, { option: "fridge" });

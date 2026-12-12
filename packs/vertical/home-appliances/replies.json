@@ -231,11 +231,11 @@
     "thanglish": "Itho {count} pakkam pakkama. {smoother}-kku warranty adhigam ({hzmax} varusham), {cheaper} romba malivu."
   },
   "ask_category": {
-    "en": "What are you looking for: a TV, mixer, fridge, washing machine or AC?",
-    "hi": "आपको क्या चाहिए: टीवी, मिक्सर, फ्रिज, वॉशिंग मशीन या एसी?",
-    "hinglish": "Aapko kya chahiye: TV, mixer, fridge, washing machine ya AC?",
-    "ta": "உங்களுக்கு என்ன வேண்டும்: டிவி, மிக்ஸி, ஃப்ரிட்ஜ், வாஷிங் மெஷின் அல்லது ஏசி?",
-    "thanglish": "Ungalukku enna venum: TV, mixie, fridge, washing machine illa AC?"
+    "en": "What are you looking for: a TV, mixer, gas stove, fridge, washing machine or AC?",
+    "hi": "आपको क्या चाहिए: टीवी, मिक्सर, गैस स्टोव, फ्रिज, वॉशिंग मशीन या एसी?",
+    "hinglish": "Aapko kya chahiye: TV, mixer, gas stove, fridge, washing machine ya AC?",
+    "ta": "உங்களுக்கு என்ன வேண்டும்: டிவி, மிக்ஸி, கேஸ் அடுப்பு, ஃப்ரிட்ஜ், வாஷிங் மெஷின் அல்லது ஏசி?",
+    "thanglish": "Ungalukku enna venum: TV, mixie, gas stove, fridge, washing machine illa AC?"
   },
   "confirm_more": {
     "en": "{items}, total ₹{total}. Shall I go ahead, or add something else?",
