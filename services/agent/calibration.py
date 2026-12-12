@@ -51,6 +51,12 @@ class Recorder:
         })
         return self.count
 
-    def label(self, n: object, ok: object) -> None:
-        if isinstance(n, int) and not isinstance(n, bool) and isinstance(ok, bool):
+    def label(self, n: object, ok: object = None, customer: object = None) -> None:
+        """`customer`: who it really was, said by the person testing (True = the customer at the counter, False = someone else). Clearer than `ok`
+        ("the judge was right"), which can be read as a verdict on the reply instead of on the speaker, and is kept for the labels given that way."""
+        if not (isinstance(n, int) and not isinstance(n, bool)):
+            return
+        if isinstance(customer, bool):
+            self._write({"type": "label", "session": self.session, "n": n, "customer": customer, "ts": round(time.time(), 2)})
+        elif isinstance(ok, bool):
             self._write({"type": "label", "session": self.session, "n": n, "ok": ok, "ts": round(time.time(), 2)})

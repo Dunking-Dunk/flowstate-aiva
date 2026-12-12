@@ -674,7 +674,7 @@ async def entrypoint(ctx: JobContext) -> None:
         try:
             data = json.loads(await reader.read_all())
             if agent.recorder is not None:
-                agent.recorder.label(data.get("n"), data.get("ok"))
+                agent.recorder.label(data.get("n"), data.get("ok"), data.get("customer"))
         except Exception as e:  # noqa: BLE001 - a bad label changes nothing
             log.warning("could not read a label: %s", type(e).__name__)
 

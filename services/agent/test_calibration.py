@@ -23,8 +23,10 @@ def test_a_sentence_and_its_label_are_logged_without_personal_words():
     r.label(n, False)
     r.label("x", True)  # not a number: nothing is written
     r.label(m, "yes")  # not a bool: nothing is written
+    r.label(m, customer=False)  # who it really was
     got = lines(folder)
-    assert [g["type"] for g in got] == ["sentence", "sentence", "label"]
+    assert [g["type"] for g in got] == ["sentence", "sentence", "label", "label"]
+    assert got[3]["customer"] is False and got[3]["n"] == 2
     assert got[0]["n"] == 1 and got[0]["words"] == "show me the TVs" and got[0]["mine"] == 0.61 and got[0]["action"] == "acted"
     assert got[1]["words"] == "" and got[1]["n"] == 2  # a phone number is never written
     assert got[2] == {**got[2], "n": 1, "ok": False, "session": "s1"}
