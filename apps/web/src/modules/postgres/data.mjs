@@ -237,12 +237,36 @@ export async function recordOrder(db, o) {
   }
 }
 
+/** The order of one visit, for the screen step that takes a name and number: it must be this shop's and this visit's. */
+export async function findOrder(db, shop, orderId, sessionId) {
+  const o = (await db.query("select order_id, pack, total from orders where shop_id = $1 and order_id = $2 and session_id = $3", [shopOf(shop), orderId, sessionId])).rows[0];
+  if (!o) return null;
+  const lines = (await db.query("select item_label, qty, unit_price from order_lines where order_id = $1 order by position", [orderId])).rows;
+  return { orderId: o.order_id, pack: o.pack, total: o.total, lines: lines.map((l) => ({ label: l.item_label, qty: l.qty, unitPrice: l.unit_price })) };
+}
+
+/** Keeps the name and number of one order. The first answer stands: false when there was already one. */
+export async function saveContact(db, shop, orderId, { name, phone }) {
+  const r = await db.query("insert into order_contacts (shop_id, order_id, name, phone) values ($1, $2, $3, $4) on conflict do nothing", [shopOf(shop), orderId, name || null, phone || null]);
+  return r.rowCount === 1;
+}
+
+export async function deleteContactsOlderThan(db, shop, cutoffMs) {
+  return (await db.query("delete from order_contacts where shop_id = $1 and created_at < $2", [shopOf(shop), new Date(cutoffMs).toISOString()])).rowCount;
+}
+
+export async function deleteContactsOfShop(db, shop) {
+  return (await db.query("delete from order_contacts where shop_id = $1", [shopOf(shop)])).rowCount;
+}
+
 /** A shop's newest orders with their lines, for the admin's Orders page. */
 export async function listOrders(db, shop, limit = 100) {
   const orders = (await db.query("select order_id, session_id, pack, total, created_at, paid_at, kiosk_id, pay_method, paid_by from orders where shop_id = $1 order by created_at desc, order_id limit $2", [shopOf(shop), limit])).rows;
   if (!orders.length) return [];
   const lines = (await db.query("select order_id, position, item_label, qty, unit_price from order_lines where order_id = any($1) order by order_id, position", [orders.map((o) => o.order_id)])).rows;
+  const contacts = (await db.query("select order_id, name, phone from order_contacts where shop_id = $1 and order_id = any($2)", [shopOf(shop), orders.map((o) => o.order_id)])).rows;
   return orders.map((o) => ({
+    contact: contacts.find((c) => c.order_id === o.order_id) ?? null,
     orderId: o.order_id, sessionId: o.session_id, pack: o.pack, total: o.total, createdAt: o.created_at, paidAt: o.paid_at, kioskId: o.kiosk_id, payMethod: o.pay_method, paidBy: o.paid_by,
     lines: lines.filter((l) => l.order_id === o.order_id).map((l) => ({ label: l.item_label, qty: l.qty, unitPrice: l.unit_price })),
   }));

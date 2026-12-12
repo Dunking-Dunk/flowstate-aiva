@@ -2,7 +2,7 @@ import { keepPreset } from "./presetUpdates";
 import { z } from "zod";
 import { loadConfig, deepMerge, ConfigError } from "./config";
 import { createRegistry } from "./builtins";
-import { settingsSchemaFor, type SettingsActor } from "./shopSettings";
+import { managerMay, settingsSchemaFor, type SettingsActor } from "./shopSettings";
 import { composeConfig, forgetShop } from "./shops";
 import { addVersion, getKiosk, getShop, getVersion, listVersions, setDraft, setKioskSettings, setShopSettings, type KioskRow, type ShopRow, type VersionRow } from "@/modules/postgres/data.mjs";
 import { mirrorAudit } from "@/modules/postgres/mirror";
@@ -23,6 +23,7 @@ type Settings = Record<string, unknown>;
 export const RESETTABLE = [
   "preset", "selling.severalProducts", "selling.upsell", "selling.pictures", "payment", "tone", "note", "kioskStation", "roles", "stages.needs", "stages.cards",
   "stages.compare", "stages.offers", "stages.receipt.qr", "stages.receipt.whatsapp", "stages.receipt.email", "stages.receipt.sms", "stages.receipt.print", "alsoSells", "notes.finding", "notes.offering",
+  "persona.voice.sarvam", "persona.voice.deepgram", "persona.voice.gemini",
 ];
 
 async function load(target: Target): Promise<{ pool: NonNullable<ReturnType<typeof getPool>>; shop: ShopRow; kiosk?: KioskRow }> {
@@ -73,7 +74,7 @@ export async function recordVersion(pool: NonNullable<ReturnType<typeof getPool>
 export async function saveDraft(target: Target, patch: unknown, reset: string[], actor: SettingsActor): Promise<{ draft: Settings | null }> {
   const parsed = settingsSchemaFor(actor).safeParse(patch);
   if (!parsed.success) throw new ConfigError(z.prettifyError(parsed.error));
-  const bad = reset.find((key) => !RESETTABLE.includes(key));
+  const bad = reset.find((key) => !RESETTABLE.includes(key) || (actor === "shop_manager" && !managerMay(key)));
   if (bad) throw new ConfigError(`"${bad}" cannot be reset.`);
   const { pool, shop, kiosk } = await load(target);
   const live = (kiosk ?? shop).settings;
@@ -117,9 +118,13 @@ export async function restoreVersion(target: Target, versionId: number, actor: S
   if (!old || old.shopId !== shop.id || old.kioskId !== (kiosk?.id ?? null)) throw new ConfigError("There is no such version here.");
   let settings = old.settings;
   if (actor === "shop_manager") {
-    const mine = Object.keys(settingsSchemaFor(actor).shape);
+    const mine = Object.keys(settingsSchemaFor(actor).shape).filter((k) => k !== "stages");
     const live = (kiosk ?? shop).settings;
-    settings = { ...Object.fromEntries(Object.entries(old.settings).filter(([k]) => mine.includes(k))), ...Object.fromEntries(Object.entries(live).filter(([k]) => !mine.includes(k))) };
+    settings = { ...Object.fromEntries(Object.entries(old.settings).filter(([k]) => mine.includes(k))), ...Object.fromEntries(Object.entries(live).filter(([k]) => !mine.includes(k) && k !== "stages")) };
+    // Of the stages only the receipt channels are the manager's: the rest stays as it is live now.
+    const stages = { ...((live.stages as Settings | undefined) ?? {}), ...((old.settings.stages as Settings | undefined)?.receipt ? { receipt: (old.settings.stages as Settings).receipt } : {}) };
+    if (!(old.settings.stages as Settings | undefined)?.receipt) delete stages.receipt;
+    if (Object.keys(stages).length) settings.stages = stages;
   }
   await goLive(target, settings, "settings.restored", by);
 }

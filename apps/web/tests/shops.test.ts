@@ -236,7 +236,9 @@ describe.skipIf(!URL)("shops on the request path", () => {
     it("a manager may set what is allowed, inside its range; everything else is refused with nothing written", async () => {
       const { saveSettings, composeConfig } = await import("@/core/shops");
       await shopWithKiosk("set-a");
-      const cfg = await saveSettings({ shopId: "set-a" }, { languages: ["en", "ta"], thresholds: { repromptMs: 9000 } }, "shop_manager");
+      // the timings are our team's: a manager is refused them by name, with nothing written
+      await expect(saveSettings({ shopId: "set-a" }, { thresholds: { repromptMs: 9000 } }, "shop_manager")).rejects.toThrow(/thresholds/);
+      const cfg = await saveSettings({ shopId: "set-a" }, { languages: ["en", "ta"], thresholds: { repromptMs: 9000 } }, "platform_admin");
       expect(cfg).toMatchObject({ languages: ["en", "ta"], thresholds: { repromptMs: 9000, resetMs: 30000 } });
       const stored = async () => (await data.getShop(db, "set-a"))!.settings;
       expect(await stored()).toEqual({ languages: ["en", "ta"], thresholds: { repromptMs: 9000 } });
@@ -244,16 +246,20 @@ describe.skipIf(!URL)("shops on the request path", () => {
         { speech: { voice: "sarvam" } }, // ours: costs money
         { modules: { "tts.sarvam": { enabled: false } } },
         { activePack: "ticketing" },
-        { thresholds: { repromptMs: 100 } }, // below the safe range
-        { thresholds: { sttConfidence: 0.1 } },
         { languages: [] },
         { languages: ["klingon"] },
-        { thresholds: { resetMs: 9000 } }, // not above the reprompt time of 9000, and below the range too
         { surprise: true },
       ]) {
         await expect(saveSettings({ shopId: "set-a" }, bad, "shop_manager"), JSON.stringify(bad)).rejects.toThrow();
       }
-      await expect(saveSettings({ shopId: "set-a" }, { thresholds: { repromptMs: 20000, resetMs: 12000 } }, "shop_manager")).rejects.toThrow(/resetMs/); // each in range, together not
+      for (const bad of [
+        { thresholds: { repromptMs: 100 } }, // below the safe range
+        { thresholds: { sttConfidence: 0.1 } },
+        { thresholds: { resetMs: 9000 } }, // not above the reprompt time of 9000, and below the range too
+      ]) {
+        await expect(saveSettings({ shopId: "set-a" }, bad, "platform_admin"), JSON.stringify(bad)).rejects.toThrow();
+      }
+      await expect(saveSettings({ shopId: "set-a" }, { thresholds: { repromptMs: 20000, resetMs: 12000 } }, "platform_admin")).rejects.toThrow(/resetMs/); // each in range, together not
       expect(await stored()).toEqual({ languages: ["en", "ta"], thresholds: { repromptMs: 9000 } }); // untouched by every refusal
       await expect(saveSettings({ shopId: "no-such" }, { handsFree: true }, "shop_manager")).rejects.toThrow(/no shop/);
       void composeConfig;
@@ -302,7 +308,8 @@ describe.skipIf(!URL)("shops on the request path", () => {
       };
       const stored = async () => (await data.getKiosk(db, kioskId))!;
 
-      await saveDraft(target, { tone: "Be formal.", stages: { cards: 2 } }, [], "shop_manager");
+      await expect(saveDraft(target, { stages: { cards: 2 } }, [], "shop_manager")).rejects.toThrow(); // the sale's stages are our team's
+      await saveDraft(target, { tone: "Be formal.", stages: { receipt: { qr: false } } }, [], "shop_manager");
       expect((await stored()).settings).toEqual({});
       expect((await counterNow()).tone).toBeUndefined();
       expect((await counterNow(true)).tone).toBe("Be formal.");
@@ -313,7 +320,9 @@ describe.skipIf(!URL)("shops on the request path", () => {
       expect((await history(target)).map((v) => v.version)).toEqual([2, 1]); // what was there before the first change is kept too
 
       // Reset hands a key back to the level above; a draft equal to what is live is no draft.
-      expect((await saveDraft(target, {}, ["stages.cards"], "shop_manager")).draft).toEqual({ tone: "Be formal." });
+      await expect(saveDraft(target, {}, ["stages.cards"], "shop_manager")).rejects.toThrow(/cannot be reset/); // not the manager's to hand back
+      await expect(saveDraft(target, {}, ["roles"], "shop_manager")).rejects.toThrow(/cannot be reset/);
+      expect((await saveDraft(target, {}, ["stages.receipt.qr"], "shop_manager")).draft).toEqual({ tone: "Be formal." });
       await discardDraft(target);
       await expect(publishDraft(target)).rejects.toThrow(/nothing to publish/);
       expect((await saveDraft(target, { tone: "Be formal." }, [], "shop_manager")).draft).toBeNull();
@@ -329,6 +338,19 @@ describe.skipIf(!URL)("shops on the request path", () => {
       await saveSettings(target, { handsFree: true }, "shop_manager");
       await publishDraft(target);
       expect((await stored()).settings).toEqual({ handsFree: true, note: "By the door." });
+    });
+
+    it("a manager putting an old version back leaves our team's technical settings as they are", async () => {
+      const { saveDraft, publishDraft, restoreVersion, history } = await import("@/core/publish");
+      const { kioskId } = await shopWithKiosk("set-r");
+      const target = { shopId: "set-r", kioskId };
+      await saveDraft(target, { thresholds: { repromptMs: 9000 }, stages: { cards: 2 }, roles: { "tv-retail": { prompt: "Be brief." } } }, [], "platform_admin");
+      await publishDraft(target, "our team");
+      await saveDraft(target, { note: "By the door.", stages: { receipt: { qr: false } } }, [], "shop_manager");
+      await publishDraft(target, "a manager");
+      const first = (await history(target)).at(-1)!; // before the first change: nothing set
+      await restoreVersion(target, first.id, "shop_manager", "a manager");
+      expect((await data.getKiosk(db, kioskId))!.settings).toEqual({ thresholds: { repromptMs: 9000 }, stages: { cards: 2 }, roles: { "tv-retail": { prompt: "Be brief." } } });
     });
 
     it("a draft is checked like any change", async () => {

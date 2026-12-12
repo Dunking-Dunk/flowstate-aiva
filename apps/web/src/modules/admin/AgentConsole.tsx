@@ -6,7 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
-import { PHRASES, PHRASE_LANGS, SECTIONS, SECTIONS_TOTAL_MAX, checkSections, composePrompt, phraseProblem, type Sections } from "@/core/agentPrompt";
+import { strings } from "@/components/kiosk/i18n";
+import { PHRASES, PHRASE_LANGS, SCREEN_LINES, SECTIONS, SECTIONS_TOTAL_MAX, checkSections, composePrompt, phraseProblem, type Sections } from "@/core/agentPrompt";
 import { api, look } from "./client";
 import { SaveBar, Section } from "./form";
 import Notice from "./Notice";
@@ -19,10 +20,11 @@ type Defaults = Record<string, Record<string, string>>;
  * Wording of one shop's assistant. Five sections of manner (checked as they are typed, by the same code the server uses) and the counter's own lines.
  * The preview is the text the voice assistant is really sent: the standard manner of the counter, then these sections.
  */
-export default function AgentConsole({ shop, initial, kinds, defaults }: { shop: { id: string; name: string }; initial: { sections?: Sections; phrases?: Phrases }; kinds: { id: string; name: string; standard: string }[]; defaults: Defaults }) {
+export default function AgentConsole({ shop, initial, kinds, defaults }: { shop: { id: string; name: string }; initial: { sections?: Sections; phrases?: Phrases; screen?: Phrases }; kinds: { id: string; name: string; standard: string }[]; defaults: Defaults }) {
   const router = useRouter();
   const [sections, setSections] = useState<Record<string, string>>(Object.fromEntries(SECTIONS.map((s) => [s.key, initial.sections?.[s.key] ?? ""])));
   const [phrases, setPhrases] = useState<Phrases>(initial.phrases ?? {});
+  const [screen, setScreen] = useState<Phrases>(initial.screen ?? {});
   const [kind, setKind] = useState(kinds[0]?.id ?? "");
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
@@ -54,7 +56,14 @@ export default function AgentConsole({ shop, initial, kinds, defaults }: { shop:
         if (text || initial.phrases?.[lang]?.[key]) (sent[lang] ??= {})[key] = text;
       }
     }
-    const r = await api<{ warnings?: string[] }>("/api/admin/agent", "PATCH", { agent: { sections: Object.fromEntries(SECTIONS.map((s) => [s.key, sections[s.key].trim()])), phrases: sent } });
+    const shown: Phrases = {};
+    for (const lang of new Set([...Object.keys(initial.screen ?? {}), ...Object.keys(screen)])) {
+      for (const { key } of SCREEN_LINES) {
+        const text = (screen[lang]?.[key] ?? "").trim();
+        if (text || initial.screen?.[lang]?.[key]) (shown[lang] ??= {})[key] = text;
+      }
+    }
+    const r = await api<{ warnings?: string[] }>("/api/admin/agent", "PATCH", { agent: { sections: Object.fromEntries(SECTIONS.map((s) => [s.key, sections[s.key].trim()])), phrases: sent, screen: shown } });
     setBusy(false);
     setNote(r.ok ? { ok: true, text: ["Saved. The next customer gets it.", ...(r.data.warnings ?? [])].join("\n") } : { ok: false, text: r.message });
     if (r.ok) router.refresh();
@@ -109,6 +118,23 @@ export default function AgentConsole({ shop, initial, kinds, defaults }: { shop:
                   </div>
                 );
               })}
+            </div>
+          </div>
+        ))}
+      </Section>
+
+      <Section title="Welcome screen" note="The words a customer sees first. Leave a box empty to use the standard words (shown faintly). The heading is spoken as well.">
+        {SCREEN_LINES.map((l) => (
+          <div key={l.key} className="mt-4 first:mt-0">
+            <p className={look.label}>{l.label}</p>
+            <p className={`${look.hint} mt-0`}>{l.hint}</p>
+            <div className="mt-2 grid gap-2 md:grid-cols-2">
+              {PHRASE_LANGS.map((lang) => (
+                <div key={lang}>
+                  <label htmlFor={`sc-${l.key}-${lang}`} className="text-xs font-medium text-muted-foreground">{LANGUAGE[lang as keyof typeof LANGUAGE] ?? lang}</label>
+                  <Input id={`sc-${l.key}-${lang}`} value={screen[lang]?.[l.key] ?? ""} placeholder={strings(lang as never)[l.key]} maxLength={l.max} onChange={(e) => setScreen((s) => ({ ...s, [lang]: { ...(s[lang] ?? {}), [l.key]: e.target.value } }))} />
+                </div>
+              ))}
             </div>
           </div>
         ))}

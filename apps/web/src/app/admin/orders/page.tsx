@@ -33,7 +33,7 @@ export default async function OrdersPage() {
           <Table className="w-full min-w-[640px] text-[15px]">
             <TableHeader>
               <TableRow className="text-muted-foreground">
-                {["When", "What", "Total", "State"].map((h) => <TableHead key={h} scope="col" className="border-b border-border px-4 py-3 font-semibold">{h}</TableHead>)}
+                {["When", "What", ...(orders.some((o) => o.contact) ? ["Customer"] : []), "Total", "State"].map((h) => <TableHead key={h} scope="col" className="border-b border-border px-4 py-3 font-semibold">{h}</TableHead>)}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -41,6 +41,9 @@ export default async function OrdersPage() {
                 <TableRow key={o.orderId}>
                   <TableCell className="border-b border-border px-4 py-3 whitespace-nowrap">{when(new Date(o.createdAt).getTime())}<span className="block font-mono text-xs text-muted-foreground">{o.orderId}</span></TableCell>
                   <TableCell className="border-b border-border px-4 py-3">{o.lines.map((l) => `${l.qty > 1 ? `${l.qty} × ` : ""}${l.label}`).join(", ") || "-"}</TableCell>
+                  {orders.some((x) => x.contact) && (
+                    <TableCell className="border-b border-border px-4 py-3">{o.contact ? <>{o.contact.name}<span className="block text-xs tabular-nums text-muted-foreground">{o.contact.phone}</span></> : "-"}</TableCell>
+                  )}
                   <TableCell className="border-b border-border px-4 py-3 tabular-nums">{inr(o.total)}</TableCell>
                   <TableCell className="border-b border-border px-4 py-3">
                     {o.payMethod === "none" ? <Badge tone="soft">Nothing to pay</Badge> : o.paidAt ? <Badge tone="good">Paid</Badge> : <Badge tone="warn">Not paid</Badge>}

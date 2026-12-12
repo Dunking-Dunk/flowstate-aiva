@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { DataSettingsSchema } from "./dataPolicy";
+import { BrandSchema } from "./brand";
 import { PersonaSchema } from "./persona";
 import { AgentSettingsSchema } from "./agentPrompt";
 import { ToolsSettingsSchema } from "./customTools";
@@ -8,10 +9,9 @@ import { PresetIdSchema, NotesSchema, PaymentSchema, SellingSchema, StagesSchema
 import { VerticalSchema } from "./verticals";
 
 /**
- * What a shop (or one of its kiosks) may choose for itself. A shop manager can set exactly these keys, each inside a safe range; anything else is refused with the
- * key named, so a typo or an attempt to reach a setting that is ours fails loudly. The platform admin can also set the speech, the model switches and the
- * modules for a shop (they cost us money or change what runs). Never here: the active pack (a kiosk has its own), the live pack, keys.
- * A vertical template's `defaults.json` is checked against the shop schema as well.
+ * Everything a shop (or one of its kiosks) can be set to by the platform team: each key inside a safe range. What a shop MANAGER may set is the narrower
+ * `ManagerSettingsSchema` below. A vertical template's `defaults.json` and every stored layer are checked against this one. Never here: the active pack (a kiosk
+ * has its own), the live pack, keys.
  */
 export const ShopSettingsSchema = z.strictObject({
   languages: z.array(LangSchema).min(1),
@@ -45,11 +45,32 @@ export const ShopSettingsSchema = z.strictObject({
 }).partial();
 export type ShopSettings = z.infer<typeof ShopSettingsSchema>;
 
+/**
+ * The keys that are technical: how the assistant sells, words and times itself. Our team sets them (docs/AGENT-CONFIG-PLAN.md 2.1); a shop manager is refused them
+ * by name, and cannot reset or restore them either. Of `stages` only `receipt` (where the receipt may go) stays with the manager.
+ */
+export const TECHNICAL_KEYS = ["thresholds", "roles", "notes", "selling", "preset", "persona", "brand"] as const;
+
+/**
+ * What a shop manager may set: the plain-word choices of a shop. Anything else is refused with the key named, so a typo or an attempt to reach a setting that is
+ * ours fails loudly. Kept: languages, hands-free, camera, saving conversations, how customers pay, the receipt channels, a second service at the counter, a short
+ * note, the tone line and the station the counter stands at (where it physically is).
+ */
+export const ManagerSettingsSchema = ShopSettingsSchema.omit({ thresholds: true, roles: true, notes: true, selling: true, preset: true, stages: true }).extend({
+  stages: z.strictObject({ receipt: StagesSchema.shape.receipt }).optional(),
+});
+/** True for a settings path (as the counter form names them, "stages.receipt.qr") that a shop manager may change or hand back. */
+export const managerMay = (path: string): boolean => {
+  const [top, second] = path.split(".");
+  return top === "stages" ? second === "receipt" : !(TECHNICAL_KEYS as readonly string[]).includes(top);
+};
+
 /** What the platform admin may set for a shop: the above, and what the shop manager never sees. */
 export const PlatformShopSettingsSchema = ShopSettingsSchema.extend({
   /** How the assistant is worded for this shop, and which tools it has. Our team sets these; a shop manager never sees them (docs/AGENT-CONFIG-PLAN.md 2.1). */
   agent: AgentSettingsSchema.optional(),
   persona: PersonaSchema.optional(),
+  brand: BrandSchema.optional(),
   data: DataSettingsSchema.optional(),
   tools: ToolsSettingsSchema.optional(),
   turnMode: z.enum(["manual", "stt"]).optional(),
@@ -58,4 +79,4 @@ export const PlatformShopSettingsSchema = ShopSettingsSchema.extend({
 });
 
 export type SettingsActor = "platform_admin" | "shop_manager";
-export const settingsSchemaFor = (actor: SettingsActor) => (actor === "platform_admin" ? PlatformShopSettingsSchema : ShopSettingsSchema);
+export const settingsSchemaFor = (actor: SettingsActor) => (actor === "platform_admin" ? PlatformShopSettingsSchema : ManagerSettingsSchema);

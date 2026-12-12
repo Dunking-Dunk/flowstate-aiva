@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
+import { BrandSchema, type Brand } from "@/core/brand";
 import { DEEPGRAM_VOICES, GEMINI_VOICES, SARVAM_VOICES, PersonaSchema, type Face, type Persona, type VoiceChoice } from "@/core/persona";
 import { api, look } from "./client";
 import { Choice, SaveBar, Section } from "./form";
@@ -33,25 +34,47 @@ function VoiceSelect({ id, label, hint, list, value, onChange }: { id: string; l
  * Who the assistant is for one shop. The voices are a short list checked by ear; nothing here is typed as an id. The standard value is always "": clearing a
  * choice sends an empty value, because a stored one cannot be removed by leaving it out.
  */
-export default function PersonaConsole({ shop, initial, face: initialFace }: { shop: { id: string; name: string }; initial: Persona; face: Face }) {
+export default function PersonaConsole({ shop, initial, face: initialFace, brand: initialBrand = {} }: { shop: { id: string; name: string }; initial: Persona; face: Face; brand?: Brand }) {
   const router = useRouter();
   const [name, setName] = useState(initial.name ?? "");
   const [warmth, setWarmth] = useState<string>(initial.warmth ?? "");
   const [pace, setPace] = useState<string>(initial.pace ?? "");
   const [voice, setVoice] = useState({ sarvam: initial.voice?.sarvam ?? "", deepgram: initial.voice?.deepgram ?? "", gemini: initial.voice?.gemini ?? "" });
   const [face, setFace] = useState<Face>(initialFace);
+  const [accent, setAccent] = useState(initialBrand.accent ?? "");
+  const [logo, setLogo] = useState(initialBrand.logo ?? "");
+  const [uploading, setUploading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
 
   const persona = { name: name.trim(), warmth, pace, voice };
   const check = PersonaSchema.safeParse(persona);
+  const brand = { accent: accent.trim(), logo };
+  const checkedBrand = BrandSchema.safeParse(brand);
+  const brandChanged = brand.accent !== (initialBrand.accent ?? "") || brand.logo !== (initialBrand.logo ?? "");
+
+  async function upload(file: File) {
+    setUploading(true);
+    setNote(null);
+    try {
+      const res = await fetch("/api/admin/catalog/picture", { method: "POST", headers: { "Content-Type": file.type || "application/octet-stream" }, body: file });
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 401) return window.location.reload();
+      if (!res.ok) return setNote({ ok: false, text: data.message ?? "Could not upload the picture." });
+      setLogo(data.url);
+    } catch {
+      setNote({ ok: false, text: "Could not reach the server." });
+    } finally {
+      setUploading(false);
+    }
+  }
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
-    if (!check.success) return;
+    if (!check.success || !checkedBrand.success) return;
     setBusy(true);
     setNote(null);
-    const r = await api("/api/admin/persona", "PATCH", { persona: check.data, ...(face !== initialFace ? { face } : {}) });
+    const r = await api("/api/admin/persona", "PATCH", { persona: check.data, ...(face !== initialFace ? { face } : {}), ...(brandChanged ? { brand: checkedBrand.data } : {}) });
     setBusy(false);
     setNote(r.ok ? { ok: true, text: "Saved. The next customer gets it." } : { ok: false, text: r.message });
     if (r.ok) router.refresh();
@@ -92,8 +115,32 @@ export default function PersonaConsole({ shop, initial, face: initialFace }: { s
         <p className={look.hint}>{FACES.find(([v]) => v === face)?.[2]}</p>
       </Section>
 
+      <Section title="Colour and logo" note="Shown on this shop's counters. Save puts them on for the next customer.">
+        <div className="grid gap-4 md:grid-cols-2">
+          <div>
+            <label htmlFor="pe-accent" className={look.label}>Accent colour</label>
+            <div className="flex items-center gap-2">
+              <input type="color" aria-label="Pick the accent colour" value={/^#[0-9a-fA-F]{6}$/.test(accent) ? accent : "#2563eb"} onChange={(e) => setAccent(e.target.value)} className="h-9 w-12 cursor-pointer rounded-md border bg-transparent p-1" />
+              <Input id="pe-accent" className="w-32" value={accent} placeholder="Standard" maxLength={7} onChange={(e) => setAccent(e.target.value)} aria-invalid={!checkedBrand.success} />
+              {accent && <Button type="button" variant="link" className="h-auto p-0" onClick={() => setAccent("")}>Use standard</Button>}
+            </div>
+            <p className={`${look.hint} ${checkedBrand.success ? "" : "text-destructive"}`}>{checkedBrand.success ? "The buttons and highlights. Empty keeps the standard blue." : checkedBrand.error.issues[0]?.message}</p>
+          </div>
+          <div>
+            <label htmlFor="pe-logo" className={look.label}>Logo</label>
+            <div className="flex flex-wrap items-center gap-3">
+              {/* eslint-disable-next-line @next/next/no-img-element -- the shop's own upload, served by this app */}
+              {logo && <img src={logo} alt="The shop's logo" className="h-12 w-12 rounded-lg border bg-white object-contain" />}
+              <input id="pe-logo" type="file" accept="image/png,image/jpeg,image/webp" disabled={uploading} onChange={(e) => e.target.files?.[0] && void upload(e.target.files[0])} className="text-sm" />
+              {logo && <Button type="button" variant="link" className="h-auto p-0" onClick={() => setLogo("")}>Remove</Button>}
+            </div>
+            <p className={look.hint}>{uploading ? "Uploading..." : "A square PNG, JPEG or WebP under 1 MB. It takes the place of the AIVA mark in the corner."}</p>
+          </div>
+        </div>
+      </Section>
+
       <SaveBar>
-        <Button type="submit" disabled={busy || !check.success}>{busy ? "Saving..." : "Save"}</Button>
+        <Button type="submit" disabled={busy || uploading || !check.success || !checkedBrand.success}>{busy ? "Saving..." : "Save"}</Button>
         <div className="min-w-0 flex-1 empty:hidden"><Notice note={note} /></div>
       </SaveBar>
     </form>

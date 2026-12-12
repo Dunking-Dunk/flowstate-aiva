@@ -10,6 +10,7 @@ import Notice from "./Notice";
 import { SaveBar, Section, SwitchRow } from "./form";
 import { TriangleAlert } from "lucide-react";
 import type { Integrations } from "@/core/integrations";
+import { DEEPGRAM_VOICES, GEMINI_VOICES, SARVAM_VOICES } from "@/core/persona";
 
 /**
  * One counter's choices, from the preset down to a note about where it stands. Saving makes a draft; the preview shows the draft; publishing makes it live
@@ -47,8 +48,10 @@ function nest(values: Values, pack: string): Record<string, unknown> {
 }
 
 export default function CounterForm({
-  id, pack, presets, others, canHoldSeveral, standardManner, standard, saved, sources, stations, services, draft,
+  id, pack, presets, others, canHoldSeveral, standardManner, standard, saved, sources, stations, services, draft, technical = false,
 }: {
+  /** Our team: also the sale (preset, stages, selling) and the manner and notes. A shop manager never sees those. */
+  technical?: boolean;
   id: string;
   pack: string;
   presets: PresetView[];
@@ -100,6 +103,10 @@ export default function CounterForm({
       keys = [...new Set([...changed.filter((k) => !own.includes(k)), ...own.filter((k) => form[k] !== sets[k])])];
       reset = own.filter((k) => !keys.includes(k));
     }
+    // "As the shop" for a voice means having none of its own here: an empty value kept on the counter would hide the shop's choice.
+    const handBack = keys.filter((k) => k.startsWith("persona.voice.") && form[k] === "");
+    keys = keys.filter((k) => !handBack.includes(k));
+    reset = [...reset, ...handBack];
     await send({ draft: nest(Object.fromEntries(keys.map((k) => [k, form[k]])), pack), reset }, "Saved as a draft. Preview it, then publish.");
   }
 
@@ -159,7 +166,7 @@ export default function CounterForm({
         </div>
       )}
 
-      <Section title="The sale">
+      {technical && <Section title="The sale">
         <span className={look.label}><label htmlFor="preset">Preset</label>{from("preset")}</span>
         <NativeSelect id="preset" value={String(form.preset)} onChange={(e) => pickPreset(e.target.value)} className="w-full max-w-[420px]">
           <option value={STANDARD}>Standard for this kind of counter</option>
@@ -174,14 +181,22 @@ export default function CounterForm({
         {pick("stages.offers", "Most offers in one visit", [[0, "As this kind of counter does"], [1, "1"], [2, "2"], [3, "3"]])}
         {check("selling.pictures", "Pictures and product details")}
         <p className={`mt-4 ${look.hint}`}>The customer is always asked to confirm the order. That cannot be switched off.</p>
-      </Section>
+      </Section>}
 
-      <Section title="How it talks">
-        {words("roles", "The assistant's manner", 800, preset?.manner ?? standardManner, "Leave empty for the preset's manner (shown faintly). It shapes how it talks, never prices or offers.")}
-        {words("notes.finding", "While finding what they need", 200, "e.g. Ask one question at a time.")}
-        {words("notes.offering", "When offering an add-on", 200, "e.g. Mention the warranty only for fridges.")}
+      <Section title={technical ? "How it talks" : "About this counter"}>
+        {technical && words("roles", "The assistant's manner", 800, preset?.manner ?? standardManner, "Leave empty for the preset's manner (shown faintly). It shapes how it talks, never prices or offers.")}
+        {technical && words("notes.finding", "While finding what they need", 200, "e.g. Ask one question at a time.")}
+        {technical && words("notes.offering", "When offering an add-on", 200, "e.g. Mention the warranty only for fridges.")}
         {words("note", "About this counter", 200, "e.g. This counter faces the TV wall.")}
       </Section>
+
+      {technical && (
+        <Section title="Voice at this counter">
+          {pick("persona.voice.sarvam", "Indian languages and English (Sarvam)", [["", "As the shop"], ...SARVAM_VOICES.map((v): [string, string] => [v.id, v.label])])}
+          {pick("persona.voice.deepgram", "English (Deepgram)", [["", "As the shop"], ...DEEPGRAM_VOICES.map((v): [string, string] => [v.id, v.label])])}
+          {pick("persona.voice.gemini", "Hindi and Tamil backup (Gemini)", [["", "As the shop"], ...GEMINI_VOICES.map((v): [string, string] => [v.id, v.label])])}
+        </Section>
+      )}
 
       {stations.length > 0 && (
         <Section title="Where it stands">

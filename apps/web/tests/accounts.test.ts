@@ -303,11 +303,16 @@ describe.skipIf(!URL)("roles on a real database", () => {
     it("settings: a manager changes the allowed list inside its ranges, and nothing else", async () => {
       const route = await import("@/app/api/admin/shop-settings/route");
       const patch = (cookie: string, settings: unknown) => route.PATCH(req("/api/admin/shop-settings", { method: "PATCH", cookie, body: { settings } }));
-      expect((await patch(mgrA, { handsFree: false, thresholds: { repromptMs: 8000, resetMs: 40000 } })).status).toBe(200);
+      expect((await patch(mgrA, { handsFree: false, stages: { receipt: { qr: false } } })).status).toBe(200);
       const own = await (await route.GET(req("/api/admin/shop-settings", { cookie: mgrA }))).json();
-      expect(own.settings).toMatchObject({ handsFree: false, thresholds: { repromptMs: 8000, resetMs: 40000 } });
+      expect(own.settings).toMatchObject({ handsFree: false, stages: { receipt: { qr: false } } });
+      for (const key of [{ thresholds: { repromptMs: 8000 } }, { roles: { "tv-retail": { prompt: "x" } } }, { notes: { finding: "x" } }, { selling: { upsell: false } }, { stages: { cards: 2 } }]) {
+        const refused = await patch(mgrA, key);
+        expect(refused.status, JSON.stringify(key)).toBe(400); // our team's, not the manager's
+        expect((await refused.json()).message).toMatch(new RegExp(Object.keys(key)[0]));
+      }
       expect((await (await route.GET(req("/api/admin/shop-settings", { cookie: mgrB }))).json()).settings).toEqual({}); // B is unchanged
-      const tooFast = await patch(mgrA, { thresholds: { repromptMs: 10 } });
+      const tooFast = await patch(`${platform}; aiva_view_shop=acct-a`, { thresholds: { repromptMs: 10 } });
       expect(tooFast.status).toBe(400);
       expect((await tooFast.json()).message).toMatch(/repromptMs/);
       for (const key of [{ turnMode: "stt" }, { speech: { voice: "sarvam" } }, { modules: { "nlu.llm": { enabled: false } } }, { activePack: "ticketing" }, { livePack: "ticketing" }]) {

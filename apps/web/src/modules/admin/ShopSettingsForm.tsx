@@ -29,7 +29,7 @@ const RANGE = {
   resetMs: { min: 10, max: 300, label: "Seconds of silence before it starts over", hint: "A customer walks away; after this long the next one gets a fresh start." },
 } as const;
 
-export default function ShopSettingsForm({ shop, effective, kinds, defaults }: { shop: { id: string; name: string; languages: string[] }; effective: Settings; kinds: Kind[]; defaults: { repromptMs: number; resetMs: number } }) {
+export default function ShopSettingsForm({ shop, effective, kinds, defaults, technical = false }: { shop: { id: string; name: string; languages: string[] }; effective: Settings; kinds: Kind[]; technical?: boolean; defaults: { repromptMs: number; resetMs: number } }) {
   const router = useRouter();
   const [languages, setLanguages] = useState<string[]>(effective.languages ?? shop.languages);
   const [handsFree, setHandsFree] = useState(effective.handsFree ?? false);
@@ -51,12 +51,15 @@ export default function ShopSettingsForm({ shop, effective, kinds, defaults }: {
     if (handsFree !== (effective.handsFree ?? false)) settings.handsFree = handsFree;
     if (camera !== (effective.camera ?? false)) settings.camera = camera;
     if (saveConversations !== (effective.saveConversations ?? true)) settings.saveConversations = saveConversations;
+    // The timings and the manner are our team's: a shop manager's form neither shows nor sends them.
     const thresholds: Record<string, number> = {};
+    if (technical) {
     if (Number(reprompt) * 1000 !== (effective.thresholds?.repromptMs ?? defaults.repromptMs)) thresholds.repromptMs = Math.round(Number(reprompt) * 1000);
     if (Number(reset) * 1000 !== (effective.thresholds?.resetMs ?? defaults.resetMs)) thresholds.resetMs = Math.round(Number(reset) * 1000);
     if (Object.keys(thresholds).length) settings.thresholds = thresholds;
     const roles = Object.fromEntries(kinds.filter((k) => prompts[k.id].trim() !== (effective.roles?.[k.id]?.prompt ?? "")).map((k) => [k.id, { prompt: prompts[k.id].trim() }]));
     if (Object.keys(roles).length) settings.roles = roles;
+    }
     if (Object.keys(settings).length === 0) {
       setBusy(false);
       return setNote({ ok: true, text: "Nothing was changed." });
@@ -77,7 +80,7 @@ export default function ShopSettingsForm({ shop, effective, kinds, defaults }: {
         <SwitchRow label="Hands-free" hint="The counter listens by itself after each reply, without a tap." checked={handsFree} onChange={setHandsFree} />
         <SwitchRow label="Camera presence" hint="Greets a customer who stops and starts over when they leave. The video stays in the counter's browser. Tell customers a camera is in use." checked={camera} onChange={setCamera} />
         <SwitchRow label="Save conversations" hint="What was said and shown is kept for this shop's Conversations page. Phone numbers and emails are hidden before saving." checked={saveConversations} onChange={setSave} />
-        <div className="mt-4 grid gap-4 md:grid-cols-2">
+        {technical && <div className="mt-4 grid gap-4 md:grid-cols-2">
           {(["repromptMs", "resetMs"] as const).map((k) => (
             <div key={k}>
               <label htmlFor={`s-${k}`} className={look.label}>{RANGE[k].label}</label>
@@ -91,10 +94,10 @@ export default function ShopSettingsForm({ shop, effective, kinds, defaults }: {
               <p className={look.hint}>{RANGE[k].hint} Between {RANGE[k].min} and {RANGE[k].max}.</p>
             </div>
           ))}
-        </div>
+        </div>}
       </Section>
 
-      <Section title="How it sounds" note="Its manner only: friendly, brief, formal. Names, prices and offers always come from your menu, whatever is written here.">
+      {technical && <Section title="How it sounds" note="Its manner only: friendly, brief, formal. Names, prices and offers always come from your menu, whatever is written here.">
         {kinds.map((k) => (
           <div key={k.id} className="mt-3">
             <label htmlFor={`p-${k.id}`} className={look.label}>{k.name}</label>
@@ -102,7 +105,7 @@ export default function ShopSettingsForm({ shop, effective, kinds, defaults }: {
             <p className={look.hint}>Leave empty to use the standard manner (shown faintly).</p>
           </div>
         ))}
-      </Section>
+      </Section>}
 
       <SaveBar>
         <Button type="submit" disabled={busy || languages.length === 0}>{busy ? "Saving..." : "Save settings"}</Button>

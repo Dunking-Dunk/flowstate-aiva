@@ -5,7 +5,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { CONSENT_MAX, DataSettingsSchema, RETENTION_MAX_DAYS, type DataSettings, type SaveMode } from "@/core/dataPolicy";
+import { CONSENT_MAX, CONTACT_DEFAULT_DAYS, DataSettingsSchema, RETENTION_MAX_DAYS, type CaptureMode, type DataSettings, type SaveMode } from "@/core/dataPolicy";
 import { api, look } from "./client";
 import { Choice, SaveBar, Section, SwitchRow } from "./form";
 import Notice from "./Notice";
@@ -21,20 +21,29 @@ const MODE_HINT: Record<SaveMode, string> = {
  * What a shop keeps of its conversations and where its finished orders go. The shop manager's own Save switch stays and wins when it says no. The destination's key
  * is never typed here: only the NAME of a setting on the server, filled in there.
  */
-export default function DataConsole({ shop, initial, managerSaves, allowedHosts, secretSet }: { shop: { id: string; name: string }; initial: DataSettings; managerSaves: boolean; allowedHosts: string[]; secretSet: boolean }) {
+export default function DataConsole({ shop, initial, managerSaves, allowedHosts, secretSet, ready }: { shop: { id: string; name: string }; initial: DataSettings; managerSaves: boolean; allowedHosts: string[]; secretSet: boolean; ready: { whatsapp: boolean; email: boolean } }) {
   const router = useRouter();
   const [save, setSave] = useState<SaveMode>(initial.save ?? "full");
   const [days, setDays] = useState(String(initial.retentionDays ?? 0));
   const [consent, setConsent] = useState(initial.consentText ?? "");
-  const [hook, setHook] = useState({ enabled: initial.webhook?.enabled ?? false, url: initial.webhook?.url ?? "", headerName: initial.webhook?.headerName ?? "Authorization", secret: initial.webhook?.secret ?? "", prefix: initial.webhook?.prefix ?? "Bearer " });
+  const [hook, setHook] = useState({ enabled: initial.webhook?.enabled ?? false, url: initial.webhook?.url ?? "", headerName: initial.webhook?.headerName ?? "Authorization", secret: initial.webhook?.secret ?? "", prefix: initial.webhook?.prefix ?? "Bearer ", sendOn: initial.webhook?.sendOn ?? "placed", whatsapp: initial.webhook?.whatsapp ?? "", email: initial.webhook?.email ?? "" });
+  const [capture, setCapture] = useState<{ name: CaptureMode; phone: CaptureMode }>({ name: initial.capture?.name ?? "off", phone: initial.capture?.phone ?? "off" });
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
   const [test, setTest] = useState<{ ok: boolean; text: string } | null>(null);
   const [testing, setTesting] = useState(false);
   const [sure, setSure] = useState(false);
 
-  const webhook = { enabled: hook.enabled, url: hook.url.trim(), headerName: hook.headerName.trim() || "Authorization", secret: hook.secret.trim(), prefix: hook.prefix };
-  const data = { save, retentionDays: Number(days) || 0, consentText: consent.trim(), ...(webhook.url || initial.webhook ? { webhook } : {}) };
+  // A box that was never filled is left out; one that was filled and then emptied is sent as "", which clears it.
+  const whatsapp = hook.whatsapp.replace(/[\s-]/g, "");
+  const email = hook.email.trim();
+  const webhook = {
+    enabled: hook.enabled, url: hook.url.trim(), headerName: hook.headerName.trim() || "Authorization", secret: hook.secret.trim(), prefix: hook.prefix, sendOn: hook.sendOn,
+    ...(whatsapp || initial.webhook?.whatsapp ? { whatsapp } : {}), ...(email || initial.webhook?.email ? { email } : {}),
+  };
+  const anywhere = !!(webhook.url || whatsapp || email);
+  const asks = capture.name !== "off" || capture.phone !== "off";
+  const data = { save, retentionDays: Number(days) || 0, consentText: consent.trim(), ...(anywhere || initial.webhook ? { webhook } : {}), ...(asks || initial.capture ? { capture } : {}) };
   const check = DataSettingsSchema.safeParse(data);
   const host = (() => {
     try {
@@ -90,8 +99,25 @@ export default function DataConsole({ shop, initial, managerSaves, allowedHosts,
         <p className={`${look.hint} tabular-nums`}>{consent.trim().length}/{CONSENT_MAX}</p>
       </Section>
 
-      <Section title="Send finished orders to" note="Each order is sent as JSON to the shop's own system when it is placed (before any payment finishes): lines and total only, never a customer's name, number or words.">
-        <SwitchRow label="Send orders" hint="Off keeps the address saved but sends nothing." checked={hook.enabled} onChange={(v) => setHook({ ...hook, enabled: v })} />
+      <Section title="What to ask the customer for" note="Once there is an order, the screen shows a card where the customer types these. The assistant never hears them.">
+        <div className="grid gap-4 md:grid-cols-2">
+          {(["name", "phone"] as const).map((field) => (
+            <div key={field}>
+              <p className={look.label}>{field === "name" ? "Name" : "Mobile number"}</p>
+              <Choice label={field === "name" ? "Ask for the name" : "Ask for the mobile number"} options={[["off", "Never"], ["ask", "Ask, can skip"], ["required", "Required"]]} value={capture[field]} onChange={(v) => setCapture({ ...capture, [field]: v as CaptureMode })} />
+            </div>
+          ))}
+        </div>
+        <p className={look.hint}>{asks ? `The line above under "What the customer is told" is shown on the card. Names and numbers are deleted after ${Number(days) || CONTACT_DEFAULT_DAYS} days.` : "Nothing is asked for."}</p>
+      </Section>
+
+      <Section title="Send finished orders to" note="Each order goes to whichever of these are filled in: the shop's own system (as JSON), its WhatsApp, its mailbox. Lines and total, never a customer's words; a name or number only if asked for above and typed by the customer. A send that fails because the other side is busy or silent is tried again up to three more times in the next minute or so.">
+        <SwitchRow label="Send orders" hint="Off keeps what is filled in but sends nothing." checked={hook.enabled} onChange={(v) => setHook({ ...hook, enabled: v })} />
+        <div className="mt-3">
+          <p className={look.label}>Send it</p>
+          <Choice label="Send it" options={[["placed", "When the order is placed"], ["paid", "Only once it is paid"]]} value={hook.sendOn} onChange={(v) => setHook({ ...hook, sendOn: v as "placed" | "paid" })} />
+          <p className={look.hint}>{hook.sendOn === "paid" ? "An order that is never paid is never sent. Orders waiting for payment are forgotten if the app restarts." : "Sent before the customer pays, so the shop can start work. Unpaid orders are sent too."}</p>
+        </div>
         <div className="mt-3 grid gap-4 md:grid-cols-2">
           <div className="md:col-span-2">
             <label htmlFor="d-url" className={look.label}>Address</label>
@@ -110,13 +136,25 @@ export default function DataConsole({ shop, initial, managerSaves, allowedHosts,
             <div><label htmlFor="d-pf" className={look.label}>In front</label><Input id="d-pf" value={hook.prefix} onChange={(e) => setHook({ ...hook, prefix: e.target.value })} /></div>
           </div>
         </div>
+        <div className="mt-4 grid gap-4 md:grid-cols-2">
+          <div>
+            <label htmlFor="d-wa" className={look.label}>WhatsApp number of the shop</label>
+            <Input id="d-wa" inputMode="numeric" value={hook.whatsapp} placeholder="9876543210" onChange={(e) => setHook({ ...hook, whatsapp: e.target.value })} />
+            <p className={`${look.hint} ${whatsapp && !ready.whatsapp ? "text-destructive" : ""}`}>{ready.whatsapp ? "10 digits, without +91." : "WhatsApp is not set up on the server yet, so nothing can be sent this way."}</p>
+          </div>
+          <div>
+            <label htmlFor="d-em" className={look.label}>Email of the shop</label>
+            <Input id="d-em" type="email" value={hook.email} placeholder="orders@example.com" onChange={(e) => setHook({ ...hook, email: e.target.value })} />
+            <p className={`${look.hint} ${email && !ready.email ? "text-destructive" : ""}`}>{ready.email ? "Gets one email for each order." : "Email is not set up on the server yet, so nothing can be sent this way."}</p>
+          </div>
+        </div>
         <div className="mt-4 flex flex-wrap items-center gap-3">
-          <Button type="button" variant="outline" onClick={sendTest} disabled={testing || !webhook.url}>{testing ? "Sending..." : "Send a test order"}</Button>
+          <Button type="button" variant="outline" onClick={sendTest} disabled={testing || !anywhere}>{testing ? "Sending..." : "Send a test order"}</Button>
           {test && <span role={test.ok ? "status" : "alert"} className={`text-sm ${test.ok ? "text-emerald-700 dark:text-emerald-400" : "text-destructive"}`}>{test.text}</span>}
         </div>
       </Section>
 
-      <Section title="Delete" note="Removes every saved conversation of this shop, from the files and the database. Orders and counts stay. This cannot be undone.">
+      <Section title="Delete" note="Removes every saved conversation of this shop, and every name and number customers typed, from the files and the database. Orders and counts stay. This cannot be undone.">
         <Button type="button" variant={sure ? "destructive" : "outline"} onClick={wipe} onBlur={() => setSure(false)}>{sure ? "Yes, delete them all" : `Delete all conversations of ${shop.name}`}</Button>
       </Section>
 

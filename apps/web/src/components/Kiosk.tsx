@@ -1,6 +1,9 @@
 "use client";
 
 import { AivaMark, AivaWordmark } from "@/components/AivaLogo";
+import { accentVars, type Brand } from "@/core/brand";
+import type { Capture } from "@/core/dataPolicy";
+import ContactCard from "./kiosk/ContactCard";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CircleCheckBig, Lock, Mic, RotateCcw, SendHorizontal, Square, UserRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -64,7 +67,7 @@ type Health = {
 };
 
 /** What the store has chosen in the admin (GET /api/config). Read at load and for every new customer. */
-type KioskConfig = SetupConfig & { activePack: string; shopName?: string; consentText?: string; demo?: boolean; languages: LangCode[]; handsFree?: boolean; camera?: boolean; faceStill?: boolean; avatar?: "photoreal" | "character" | "drawn"; thresholds: { repromptMs: number; resetMs: number }; preview?: { name: string }; offers?: { pack: string; name: string }[] };
+type KioskConfig = SetupConfig & { activePack: string; shopName?: string; consentText?: string; capture?: Capture; brand?: Brand; screen?: Record<string, Partial<Record<"greetingTitle" | "greetingSub" | "greetingSubOne", string>>>; demo?: boolean; languages: LangCode[]; handsFree?: boolean; camera?: boolean; faceStill?: boolean; avatar?: "photoreal" | "character" | "drawn"; thresholds: { repromptMs: number; resetMs: number }; preview?: { name: string }; offers?: { pack: string; name: string }[] };
 const DEFAULT_LANGUAGES: LangCode[] = ["en", "hi", "hinglish"];
 
 const newSessionId = () => `s_${Math.random().toString(36).slice(2, 10)}`;
@@ -95,6 +98,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
   const [thinking, setThinking] = useState(false);
   const [micBlocked, setMicBlocked] = useState(false);
   const [orderId, setOrderId] = useState<string>();
+  const [contactDone, setContactDone] = useState<string>(); // the order whose name and number were given or passed over
   const [typed, setTyped] = useState("");
   const [poke, setPoke] = useState(0);
   const [customerActs, setCustomerActs] = useState(0);
@@ -173,7 +177,9 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
   const lastPartialSent = useRef(0);
   const turnSeq = useRef(0);
   const appliedSeq = useRef(0);
-  const t = strings(lang);
+  // The shop's own words (empty means the standard ones) laid over the built-in screen text.
+  const own = Object.fromEntries(Object.entries(cfg?.screen?.[lang] ?? {}).filter(([, v]) => typeof v === "string" && v.trim()));
+  const t = { ...strings(lang), ...own };
   const fit = useFitToScreen();
   const [frame, setFrame] = useState<HTMLDivElement | null>(null); // pop-ups are drawn inside it, at its scale
 
@@ -362,6 +368,16 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
     setAutoLang(autoAvailable);
     loadConfig(); // a change made in the admin applies to the next customer
   }, [stt, tts, live, loadConfig, autoAvailable, forgetFaces]);
+
+  /** What the customer typed on the screen about their order. It goes to the app only: the model never hears it. */
+  const saveContact = useCallback(
+    async (contact: { name: string; phone: string }) => {
+      const res = await fetch("/api/kiosk/contact", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sessionId: sessionId.current, orderId, ...contact }) }).catch(() => null);
+      if (res?.ok) setContactDone(orderId);
+      return !!res?.ok;
+    },
+    [orderId],
+  );
 
   const onTap: Tap = useCallback(
     (kind, value) => {
@@ -781,7 +797,12 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
           onPointerLeave={() => window.clearTimeout(holdLogo.current)}
           onContextMenu={(e) => e.preventDefault()}
         >
-        <AivaMark className="h-11 w-11 shadow-[0_8px_20px_-8px_rgba(37,99,235,0.7)] portrait:h-14 portrait:w-14" />
+        {cfg?.brand?.logo ? (
+          // eslint-disable-next-line @next/next/no-img-element -- the shop's own upload, served by this app
+          <img src={cfg.brand.logo} alt="" className="h-11 w-11 rounded-xl bg-white object-contain portrait:h-14 portrait:w-14" />
+        ) : (
+          <AivaMark className="h-11 w-11 shadow-[0_8px_20px_-8px_rgba(37,99,235,0.7)] portrait:h-14 portrait:w-14" />
+        )}
         </span>
         <div className="flex flex-col leading-tight">
           <AivaWordmark className="my-1 h-[19px] self-start portrait:h-[26px]" />
@@ -824,8 +845,8 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
       onClick={toggleMic}
       disabled={micBlocked}
       aria-label={connecting ? t.connecting : listening ? t.listening : t.tapToSpeak}
-      className={`flex shrink-0 items-center justify-center rounded-full bg-gradient-to-b from-blue-500 to-blue-700 shadow-[0_14px_30px_-10px_rgba(37,99,235,0.7)] transition disabled:bg-none disabled:bg-gray-300 disabled:shadow-none ${
-        listening ? "ring-8 ring-blue-200" : ""
+      className={`flex shrink-0 items-center justify-center rounded-full bg-gradient-to-b from-primary/85 to-primary shadow-[0_14px_30px_-10px_rgba(37,99,235,0.7)] transition disabled:bg-none disabled:bg-gray-300 disabled:shadow-none ${
+        listening ? "ring-8 ring-primary/25" : ""
       } h-[76px] w-[76px] portrait:h-28 portrait:w-28`}
     >
       {listening ? <Square aria-hidden="true" className="h-7 w-7 fill-white text-white" /> : <Mic aria-hidden="true" className="h-8 w-8 text-white" />}
@@ -843,7 +864,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
     >
       <label className="flex min-w-0 flex-1 flex-col gap-1">
         <span
-          className={cn("truncate text-sm portrait:text-lg", micBlocked || micNotice ? "font-semibold text-blue-700" : "text-slate-600", dock && "w-fit max-w-full rounded-full bg-white/80 px-3 backdrop-blur")}
+          className={cn("truncate text-sm portrait:text-lg", micBlocked || micNotice ? "font-semibold text-primary" : "text-slate-600", dock && "w-fit max-w-full rounded-full bg-white/80 px-3 backdrop-blur")}
         >
           {micBlocked
             ? t.micBlocked
@@ -899,7 +920,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
       {judgeView}
       {panel}
       {/* The screen is zoomed to a fixed design size (useFitToScreen), so the compact spacing follows landscape, not the window's height. */}
-      <div ref={setFrame} style={fit} className="kiosk relative overflow-hidden bg-slate-100 text-foreground print:hidden">
+      <div ref={setFrame} style={{ ...fit, ...accentVars(cfg?.brand?.accent) }} className="kiosk relative overflow-hidden bg-slate-100 text-foreground print:hidden">
         <Backdrop pack={pack} />
         <div className="absolute inset-x-0 top-0 z-20">{header}</div>
         <div
@@ -926,7 +947,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
               <div
                 role="status"
                 className={`absolute inset-x-6 bottom-1 z-10 flex items-center justify-between gap-3 rounded-2xl px-5 py-3 text-lg font-medium shadow-lg portrait:text-2xl ${
-                  secondsLeft !== null && !presence.present ? "bg-neutral-900 text-white" : "bg-blue-50 text-blue-700"
+                  secondsLeft !== null && !presence.present ? "bg-neutral-900 text-white" : "bg-primary/10 text-primary"
                 }`}
               >
                 <span>{secondsLeft !== null && !presence.present ? t.resetIn(secondsLeft) : t.stillThere}</span>
@@ -956,15 +977,15 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
               <LanguagePicker lang={lang} onLang={pickLang} auto={autoLang} autoAvailable={autoAvailable} onAuto={pickAuto} large allowed={cfg?.languages ?? DEFAULT_LANGUAGES} />
               <div className="relative">
                 {!listening && !micBlocked && (
-                  <span className="pointer-events-none absolute inset-0 animate-pulse rounded-full bg-blue-500/25 blur-xl" aria-hidden="true" />
+                  <span className="pointer-events-none absolute inset-0 animate-pulse rounded-full bg-primary/25 blur-xl" aria-hidden="true" />
                 )}
                 <button
                   onClick={toggleMic}
                   disabled={micBlocked}
-                  className="relative flex h-24 w-full items-center justify-center gap-5 rounded-full bg-gradient-to-b from-blue-500 to-blue-700 text-[28px] font-semibold text-white shadow-[0_20px_44px_-14px_rgba(37,99,235,0.75)] transition active:scale-[0.99] disabled:bg-none disabled:bg-gray-300 disabled:shadow-none portrait:h-40 portrait:text-[42px]"
+                  className="relative flex h-24 w-full items-center justify-center gap-5 rounded-full bg-gradient-to-b from-primary/85 to-primary text-[28px] font-semibold text-white shadow-[0_20px_44px_-14px_rgba(37,99,235,0.75)] transition active:scale-[0.99] disabled:bg-none disabled:bg-gray-300 disabled:shadow-none portrait:h-40 portrait:text-[42px]"
                 >
                   <span className="flex h-16 w-16 items-center justify-center rounded-full bg-white portrait:h-24 portrait:w-24">
-                    {listening ? <Square aria-hidden="true" className="h-7 w-7 fill-blue-600 text-blue-600" /> : <Mic aria-hidden="true" className="h-8 w-8 text-blue-600 portrait:h-12 portrait:w-12" />}
+                    {listening ? <Square aria-hidden="true" className="h-7 w-7 fill-primary text-primary" /> : <Mic aria-hidden="true" className="h-8 w-8 text-primary portrait:h-12 portrait:w-12" />}
                   </span>
                   {connecting ? t.connecting : listening ? t.listening : t.tapToSpeak}
                 </button>
@@ -1052,6 +1073,9 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
             )}
           </div>
         </div>
+        {cfg?.capture && orderId && contactDone !== orderId && !staff && (state === "PAY" || state === "BILL") && (
+          <ContactCard key={orderId} t={t} ask={cfg.capture} note={cfg.consentText ?? ""} onSave={saveContact} onSkip={() => setContactDone(orderId)} onActivity={() => setCustomerActs((n) => n + 1)} />
+        )}
       </div>
       {state === "BILL" && view && <PrintReceipt view={view} t={t} orderId={orderId} />}
     </>

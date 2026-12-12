@@ -111,7 +111,7 @@ export function FaceStage({
     <span
       className={`absolute flex h-10 items-center gap-2.5 rounded-full px-4 text-[15px] font-semibold shadow-sm backdrop-blur ${
         scene ? "left-6 landscape:top-2 portrait:top-1" : "left-5 top-5"
-      } ${listening ? "bg-blue-600 text-white" : "bg-white/90 text-slate-900"}`}
+      } ${listening ? "bg-primary text-white" : "bg-white/90 text-slate-900"}`}
     >
       <span
         className={`h-2.5 w-2.5 rounded-full ${
@@ -166,7 +166,7 @@ export function FaceStage({
     <figure
       className={`relative m-0 overflow-hidden rounded-[32px] shadow-[0_24px_60px_-24px_rgba(15,23,42,0.45)] ring-1 ring-slate-900/5 transition-shadow ${
         framed ? "bg-slate-200" : character ? "bg-gradient-to-b from-sky-100 via-blue-50 to-indigo-100" : "bg-gradient-to-b from-slate-100 to-slate-200"
-      } ${listening ? "ring-4 !ring-blue-500/80" : ""} ${className}`}
+      } ${listening ? "ring-4 !ring-primary/80" : ""} ${className}`}
     >
       {face}
       {badge}

@@ -95,6 +95,8 @@ export default async function CounterPage({ params }: { params: Promise<{ shop: 
     kioskStation: config.kioskStation,
     payment: paymentFor(config, pack),
     alsoSells: config.alsoSells ?? "none",
+    // Our team only: "" is the standard voice, or the shop's when the counter has none of its own.
+    ...(ctx.actor.role === "platform_admin" ? { "persona.voice.sarvam": config.persona?.voice?.sarvam ?? "", "persona.voice.deepgram": config.persona?.voice?.deepgram ?? "", "persona.voice.gemini": config.persona?.voice?.gemini ?? "" } : {}),
   };
   const sets = preset ? presetSets(preset) : {};
   const sources = Object.fromEntries(Object.keys(saved).map((k): [string, Source] => [k, has(mine, k) ? "here" : has(shop.settings, k) ? "shop" : k in sets ? "preset" : "standard"]));
@@ -116,6 +118,7 @@ export default async function CounterPage({ params }: { params: Promise<{ shop: 
         others={listVerticals().filter((v) => v !== pack).map((v) => ({ id: v, name: readManifest(v).name }))}
         presets={presetsFor(pack).map((p) => ({ id: p.id, name: p.name, summary: p.summary, manner: p.manner, sets: presetSets(p) }))}
         canHoldSeveral={canHoldSeveral}
+        technical={ctx.actor.role === "platform_admin"}
         standardManner={manifest.prompt}
         standard={standard}
         saved={saved}

@@ -66,6 +66,7 @@ describe("the Agent and Tools screens", () => {
         managerSaves: false,
         allowedHosts: ["orders.example.com"],
         secretSet: true,
+        ready: { whatsapp: false, email: false },
       }),
     );
     expect(html).toContain("The shop manager has switched");

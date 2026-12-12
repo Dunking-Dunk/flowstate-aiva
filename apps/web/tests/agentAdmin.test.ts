@@ -434,15 +434,98 @@ describe.skipIf(!URL)("agent and tools routes", () => {
     expect(hits.filter((h) => h.url === "/orders-live").map((h) => h.auth)).toEqual(["Bearer stock-key-123"]);
     await vi.waitFor(async () => expect((await db.query("select 1 from audit_log where what = 'order.sent' and shop_id = 'agt-t'")).rows.length).toBe(1));
 
+    // only once paid: the order is held when placed and sent when its payment succeeds
+    expect((await set({ ...hook, sendOn: "paid" })).status).toBe(200);
+    const paidSend = async (sessionId: string, step: Record<string, unknown>) => (await turn.POST(req("/api/turn", { bearer: "agent-secret-for-tests", body: { sessionId, lang: "en", shopId: "agt-t", ...step } }))).json();
+    await buy("order-3");
+    await new Promise((r) => setTimeout(r, 300));
+    expect(bodies.filter((b) => b.url === "/orders-live").length).toBe(1); // placed, not paid: nothing yet
+    const done = await paidSend("order-3", { source: "tap", tap: { kind: "button", value: TAP.paySuccess } });
+    expect(done.events.map((e: { type: string }) => e.type)).toContain("payment.success");
+    await vi.waitFor(() => expect(bodies.filter((b) => b.url === "/orders-live").length).toBe(2));
+    expect(JSON.parse(bodies.filter((b) => b.url === "/orders-live")[1].body)).toMatchObject({ event: "order.paid", shop: "agt-t", total: 150 });
+
     expect((await set({ ...hook, enabled: false })).status).toBe(200);
     await buy("order-2");
     await new Promise((r) => setTimeout(r, 400));
-    expect(bodies.filter((b) => b.url === "/orders-live").length).toBe(1); // nothing more was sent
+    expect(bodies.filter((b) => b.url === "/orders-live").length).toBe(2); // nothing more was sent (the two before: placed, then paid)
   });
 
   it("the demo shop has no page of its own for this", async () => {
     const tools = await import("@/app/api/admin/tools/route");
     const res = await tools.PATCH(req("/api/admin/tools?shop=demo", { method: "PATCH", cookie: platform, body: { tools: { custom: true } } }));
     expect(res.status).toBe(409);
+  });
+
+  it("a shop's colour and logo reach its counter, and a voice chosen for one counter reaches the voice assistant until it is handed back", async () => {
+    const persona = await import("@/app/api/admin/persona/route");
+    const counter = await import("@/app/api/admin/kiosks/[id]/route");
+    const pack = await import("@/app/api/agent/pack/route");
+    const config = await import("@/app/api/config/route");
+    await db.query("insert into kiosks (id, shop_id, name, pack) values ('agt-a-look', 'agt-a', 'Look', 'tv-retail') on conflict do nothing");
+    const params = { params: Promise.resolve({ id: "agt-a-look" }) };
+    const change = async (body: unknown) => (await counter.PATCH(req("/api/admin/kiosks/agt-a-look?shop=agt-a", { method: "PATCH", cookie: platform, body }), params)).status;
+    const voice = async () => (await (await pack.GET(req("/api/agent/pack?pack=tv-retail&shop=agt-a&kiosk=agt-a-look", { bearer: "agent-secret-for-tests" }))).json()).voice;
+
+    const logo = `/api/pictures/${"b".repeat(32)}.png`;
+    const saved = await persona.PATCH(req("/api/admin/persona?shop=agt-a", { method: "PATCH", cookie: platform, body: { persona: { voice: { sarvam: "priya" } }, brand: { accent: "#9d174d", logo } } }));
+    expect(saved.status, await saved.clone().text()).toBe(200);
+    expect((await persona.PATCH(req("/api/admin/persona?shop=agt-a", { method: "PATCH", cookie: manager, body: { brand: { accent: "#9d174d" } } }))).status).toBe(403);
+    expect((await persona.PATCH(req("/api/admin/persona?shop=agt-a", { method: "PATCH", cookie: platform, body: { brand: { accent: "#fde047" } } }))).status).toBe(400);
+
+    process.env.PUBLIC_KIOSKS = "agt-a-look";
+    const shown = await (await config.GET(req("/api/config", { cookie: "aiva_open=agt-a-look" }))).json();
+    delete process.env.PUBLIC_KIOSKS;
+    expect(shown.brand).toEqual({ accent: "#9d174d", logo });
+
+    expect(await voice()).toMatchObject({ sarvam: "priya" });
+    expect(await change({ draft: { persona: { voice: { sarvam: "rahul" } } } })).toBe(200);
+    expect(await voice()).toMatchObject({ sarvam: "priya" }); // a draft is not live
+    expect(await change({ publish: true })).toBe(200);
+    expect(await voice()).toMatchObject({ sarvam: "rahul" });
+    expect(await change({ draft: {}, reset: ["persona.voice.sarvam"] })).toBe(200);
+    expect(await change({ publish: true })).toBe(200);
+    expect(await voice()).toMatchObject({ sarvam: "priya" });
+    expect((await counter.PATCH(req("/api/admin/kiosks/agt-a-look", { method: "PATCH", cookie: manager, body: { draft: {}, reset: ["persona.voice.sarvam"] } }), params)).status).toBe(400);
+    await persona.PATCH(req("/api/admin/persona?shop=agt-a", { method: "PATCH", cookie: platform, body: { persona: { voice: { sarvam: "" } }, brand: { accent: "", logo: "" } } }));
+  });
+
+  it("a name and number are taken only when the shop asks, only for the visit's own order, shown on the order and deleted with age", async () => {
+    const data$ = await import("@/app/api/admin/data/route");
+    const contact = await import("@/app/api/kiosk/contact/route");
+    const orders = await import("@/app/api/admin/conversations/route");
+    const { maybePurge, purgeShop } = await import("@/core/retention");
+    await db.query("insert into kiosks (id, shop_id, name, pack) values ('agt-a-look', 'agt-a', 'Look', 'tv-retail') on conflict do nothing");
+    await db.query("insert into orders (order_id, session_id, pack, total, shop_id, created_at) values ('AIVA-C1', 's_c1', 'tv-retail', 100, 'agt-a', now()) on conflict do nothing");
+    process.env.PUBLIC_KIOSKS = "agt-a-look";
+    const give = async (body: Record<string, unknown>) => (await contact.POST(req("/api/kiosk/contact", { cookie: "aiva_open=agt-a-look", body: { sessionId: "s_c1", orderId: "AIVA-C1", ...body } }))).status;
+    const ask = async (capture: Record<string, string>) => (await data$.PATCH(req("/api/admin/data?shop=agt-a", { method: "PATCH", cookie: platform, body: { data: { capture, webhook: { enabled: false } } } }))).status;
+    const rows = async () => (await db.query("select name, phone from order_contacts where shop_id = 'agt-a'")).rows;
+
+    expect(await ask({ name: "off", phone: "off" })).toBe(200);
+    expect(await give({ name: "Asha" })).toBe(409); // not asked, not kept
+    expect(await ask({ name: "off", phone: "required" })).toBe(200);
+    expect(await give({ name: "Asha" })).toBe(400); // the number is required
+    expect(await give({ phone: "12345" })).toBe(400);
+    expect((await contact.POST(req("/api/kiosk/contact", { cookie: "aiva_open=agt-a-look", body: { sessionId: "s_other", orderId: "AIVA-C1", phone: "9876543210" } }))).status).toBe(404);
+    expect(await give({ name: "Asha", phone: "9876543210" })).toBe(200);
+    expect(await give({ phone: "9000000000" })).toBe(200); // the first answer stands
+    expect(await rows()).toEqual([{ name: null, phone: "9876543210" }]); // the name was not asked for
+    await vi.waitFor(async () => {
+      const audit = await db.query("select detail from audit_log where what = 'contact.taken' and shop_id = 'agt-a'");
+      expect(audit.rows.length).toBe(1);
+      expect(JSON.stringify(audit.rows)).not.toContain("9876543210");
+    });
+    expect((await data.listOrders(db, "agt-a")).find((o: { orderId: string }) => o.orderId === "AIVA-C1")?.contact).toMatchObject({ phone: "9876543210" });
+
+    await purgeShop("agt-a", 0, "test"); // no retention of its own: 30 days, so today's stays
+    expect(await rows()).toHaveLength(1);
+    maybePurge("agt-a", undefined, Date.now() + 31 * 86_400_000); // the hourly clean-up must reach a shop with no retention too
+    await vi.waitFor(async () => expect(await rows()).toHaveLength(0));
+    expect(await give({ phone: "9876543210" })).toBe(200);
+    expect((await orders.DELETE(req("/api/admin/conversations?shop=agt-a", { method: "DELETE", cookie: platform }))).status).toBe(200);
+    expect(await rows()).toHaveLength(0);
+    delete process.env.PUBLIC_KIOSKS;
+    await ask({ name: "off", phone: "off" });
   });
 });

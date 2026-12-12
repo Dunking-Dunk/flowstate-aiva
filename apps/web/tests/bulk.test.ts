@@ -411,7 +411,8 @@ describe.skipIf(!URL)("on a real database", () => {
       expect((await data.getShop(pool, "bk-a"))!.settings).toEqual({});
       // a shop that changed its own since keeps its value
       const settings = await import("@/app/api/admin/shop-settings/route");
-      const own = await settings.PATCH(req("/api/admin/shop-settings", { method: "PATCH", cookie: managers["bk-b"], body: { settings: { thresholds: { repromptMs: 20_000 } } } }));
+      const own = await settings.PATCH(req("/api/admin/shop-settings", { method: "PATCH", cookie: `${platform}; aiva_view_shop=bk-b`, body: { settings: { thresholds: { repromptMs: 20_000 } } } }));
+      expect((await settings.PATCH(req("/api/admin/shop-settings", { method: "PATCH", cookie: managers["bk-b"], body: { settings: { thresholds: { repromptMs: 1 } } } }))).status).toBe(400); // a manager cannot
       expect(own.status, await own.clone().text()).toBe(200);
       const conflict = await route.POST(req("/x", { cookie: platform, body: { shopId: "bk-b" } }), ctx);
       expect(conflict.status).toBe(409);

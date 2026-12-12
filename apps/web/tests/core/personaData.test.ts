@@ -8,6 +8,7 @@ import { sendWebhook, accepted, type OrderPayload } from "@/core/destinations";
 import { effectiveRole, readManifest } from "@/core/packManifest";
 import { PersonaSchema, agentVoice, personaLines } from "@/core/persona";
 import { settingsSchemaFor } from "@/core/shopSettings";
+import { AgentSettingsSchema } from "@/core/agentPrompt";
 import type { SafeResult } from "@/core/safeFetch";
 import { appendTurn, pruneConversations, readTurns, type TurnRecord } from "@/modules/analytics/conversations";
 
@@ -120,5 +121,15 @@ describe("sending an order to the shop's system", () => {
     expect(missing.calls.length).toBe(0);
     expect(await run({ enabled: true }, {}).result).toMatchObject({ ok: false });
     expect(accepted(await run({ enabled: true, url: "https://orders.example.com/o" }, {}, reply(500)).result)).toBe(false);
+  });
+});
+
+describe("welcome screen words", () => {
+  it("a shop may reword the three welcome lines in the product's languages, and nothing else", () => {
+    expect(AgentSettingsSchema.safeParse({ screen: { en: { greetingTitle: "Welcome to Satya Electronics", greetingSub: "Speak, type or tap." }, hi: { greetingTitle: "" } } }).success).toBe(true);
+    for (const bad of [{ fr: { greetingTitle: "Bonjour" } }, { en: { startOver: "Reset" } }, { en: { greetingTitle: "<b>Hi</b>" } }, { en: { greetingTitle: "see https://x.example" } }, { en: { greetingTitle: "x".repeat(121) } }]) {
+      expect(AgentSettingsSchema.safeParse({ screen: bad }).success, JSON.stringify(bad)).toBe(false);
+    }
+    expect(settingsSchemaFor("shop_manager").safeParse({ agent: { screen: { en: { greetingTitle: "Hi" } } } }).success).toBe(false);
   });
 });

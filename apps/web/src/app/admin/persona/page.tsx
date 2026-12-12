@@ -1,4 +1,5 @@
 import { adminContext } from "@/core/adminPage";
+import { BrandSchema } from "@/core/brand";
 import { currentConfig } from "@/core/configStore";
 import { PersonaSchema, type Face } from "@/core/persona";
 import { composeConfig } from "@/core/shops";
@@ -24,11 +25,12 @@ export default async function PersonaPage() {
     return <Empty>This shop&apos;s settings do not make a valid configuration: {(err as Error).message}</Empty>;
   }
   const parsed = PersonaSchema.safeParse(effective.persona ?? {});
+  const brand = BrandSchema.safeParse(effective.brand ?? {});
   const face: Face = effective.modules["avatar.video"]?.enabled === true ? "photoreal" : effective.modules["avatar.character"]?.enabled === false ? "drawn" : "character";
   return (
     <>
-      <PageHeader scope="shop" title="Persona" subtitle={`${shop.name}. Who the assistant is: its name, how it sounds and how it looks. Reaches the next customer.`} />
-      <PersonaConsole shop={{ id: shop.id, name: shop.name }} initial={parsed.success ? parsed.data : {}} face={face} />
+      <PageHeader scope="shop" title="Persona" subtitle={`${shop.name}. Who the assistant is: its name, how it sounds and how it looks, and the shop's colour and logo. Reaches the next customer.`} />
+      <PersonaConsole shop={{ id: shop.id, name: shop.name }} initial={parsed.success ? parsed.data : {}} face={face} brand={brand.success ? brand.data : {}} />
     </>
   );
 }

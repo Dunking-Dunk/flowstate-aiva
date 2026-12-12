@@ -65,7 +65,7 @@ export class ReceiptNotify implements NotificationModule {
   ) {}
 
   /** The template's three places: {{1}} the order number, {{2}} the total, {{3}} what was bought. */
-  async send(channel: "whatsapp" | "email" | "sms", to: string, payload: { orderId: string; total: number; message?: string; messageId?: string }): Promise<{ simulated: boolean }> {
+  async send(channel: "whatsapp" | "email" | "sms", to: string, payload: { orderId: string; total: number; message?: string; messageId?: string; subject?: string }): Promise<{ simulated: boolean }> {
     const message = payload.message ?? `Order ${payload.orderId}: Rs ${payload.total}`;
     if (channel === "whatsapp") {
       const w = this.whatsapp;
@@ -97,7 +97,7 @@ export class ReceiptNotify implements NotificationModule {
     }
     const e = this.email;
     if (!e) return { simulated: true };
-    await post(this.fetcher, "https://api.resend.com/emails", e.apiKey, { from: e.from, to: [to], subject: `Your receipt ${payload.orderId}`, text: message }, "Email", payload.messageId ? { "Idempotency-Key": payload.messageId } : {}); // a retry after a lost answer does not send it twice
+    await post(this.fetcher, "https://api.resend.com/emails", e.apiKey, { from: e.from, to: [to], subject: payload.subject ?? `Your receipt ${payload.orderId}`, text: message }, "Email", payload.messageId ? { "Idempotency-Key": payload.messageId } : {}); // a retry after a lost answer does not send it twice
     return { simulated: false };
   }
 }

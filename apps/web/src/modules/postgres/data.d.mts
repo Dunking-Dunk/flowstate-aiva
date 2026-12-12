@@ -115,6 +115,11 @@ export function setUserPassword(db: Db, id: string, passwordHash: string): Promi
 export function touchLogin(db: Db, id: string): Promise<void>;
 export function deleteTurnsOfShop(db: Db, shop: string): Promise<number>;
 export function deleteTurnsOlderThan(db: Db, shop: string, cutoffMs: number): Promise<number>;
+export interface Contact { order_id: string; name: string | null; phone: string | null }
+export function findOrder(db: Db, shop: string, orderId: string, sessionId: string): Promise<{ orderId: string; pack: string; total: number; lines: { label: string; qty: number; unitPrice: number }[] } | null>;
+export function saveContact(db: Db, shop: string, orderId: string, contact: { name?: string; phone?: string }): Promise<boolean>;
+export function deleteContactsOlderThan(db: Db, shop: string, cutoffMs: number): Promise<number>;
+export function deleteContactsOfShop(db: Db, shop: string): Promise<number>;
 export interface HistoryRow {
   id: number;
   itemId: string;
@@ -166,6 +171,7 @@ export function lastTouch(db: Db, shop: string, pack: string): Promise<Map<strin
 export function setTemplateVersion(db: Db, id: string, version: number): Promise<void>;
 
 export interface OrderView {
+  contact: Contact | null;
   orderId: string;
   sessionId: string;
   pack: string;

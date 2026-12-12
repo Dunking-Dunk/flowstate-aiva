@@ -9,7 +9,7 @@ import { DemoPayment } from "@/modules/payment/demo";
 import { postgresCatalog } from "@/modules/postgres/catalog";
 import { mirrorAudit, mirrorEvent, mirrorCallCancelled, mirrorOrder, mirrorTurn } from "@/modules/postgres/mirror";
 import { effectiveSave, summaryOf } from "./dataPolicy";
-import { accepted, sendWebhook, type OrderPayload } from "./destinations";
+import { orderOut } from "./orderOut";
 import { maybePurge } from "./retention";
 import { dbEnabled } from "@/modules/postgres/pool";
 import { PostgresSessionStore } from "@/modules/postgres/sessions";
@@ -220,10 +220,9 @@ export function runTurn(input: TurnInput, resolved?: Identity): Promise<TurnResu
       }
     }
     const created = result.events.find((e) => e.type === "order.created");
-    if (created?.type === "order.created" && shop.shopId && config.data?.webhook?.enabled && config.data.webhook.url) {
-      const hook = config.data.webhook;
-      const payload: OrderPayload = { event: "order.created", shop: shop.shopId, orderId: created.orderId, pack, total: created.total, lines: result.view.cart.map((l) => ({ label: l.label, qty: l.qty, unitPrice: l.unitPrice })), at: new Date().toISOString() };
-      void sendWebhook(hook, payload).then((r) => mirrorAudit("config", accepted(r) ? "order.sent" : "order.send_failed", null, { orderId: created.orderId, ...(r.ok ? { status: r.status } : { reason: r.reason, detail: r.detail }) }, shop.shopId, "app")).catch((err) => console.error("order webhook:", (err as Error).message));
+    if (shop.shopId) {
+      const id = shop.shopId;
+      orderOut({ shop: id, pack, events: result.events, lines: result.view.cart.map((l) => ({ label: l.label, qty: l.qty, unitPrice: l.unitPrice })), hook: config.data?.webhook, deps: { audit: (what, detail) => void Promise.resolve(mirrorAudit("config", what, null, detail, id, "app")).catch((err) => console.error("order webhook:", (err as Error).message)) } });
     }
     if (created?.type === "order.created") mirrorOrder({ orderId: created.orderId, sessionId: result.sessionId, pack, total: created.total, cart: result.view.cart, payMethod: result.view.pay?.method ?? "demo", ...shop });
     return result;

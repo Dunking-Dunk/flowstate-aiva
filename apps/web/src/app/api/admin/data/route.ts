@@ -5,6 +5,7 @@ import { failure, readBody } from "@/core/adminGuard";
 import { DataSettingsSchema } from "@/core/dataPolicy";
 import { purgeShop } from "@/core/retention";
 import { allowedHostsFrom } from "@/core/safeFetch";
+import { emailConfig, whatsappConfig } from "@/modules/notify/providers";
 import { saveSettings } from "@/core/shops";
 import { getShop } from "@/modules/postgres/data.mjs";
 import { getPool } from "@/modules/postgres/pool";
@@ -47,6 +48,8 @@ export async function PATCH(req: Request) {
       /* no address */
     }
     const warnings = host && !allowedHostsFrom().includes(host) ? [`${host} is not an approved host yet, so orders cannot be sent there. Ask for it to be added to TOOL_ALLOWED_HOSTS on the server.`] : [];
+    if (parsed.data.data.webhook?.whatsapp && !whatsappConfig()) warnings.push("WhatsApp is not set up on the server yet (WHATSAPP_TOKEN, WHATSAPP_PHONE_NUMBER_ID, WHATSAPP_TEMPLATE), so no WhatsApp message will go out.");
+    if (parsed.data.data.webhook?.email && !emailConfig()) warnings.push("Email is not set up on the server yet (RESEND_API_KEY, EMAIL_FROM), so no email will go out.");
     return NextResponse.json({ ok: true, appliesFrom: "the next customer", removed, warnings });
   } catch (err) {
     return failure(err);

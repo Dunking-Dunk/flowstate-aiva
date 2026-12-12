@@ -40,6 +40,7 @@ export default async function ShopSettingsPage() {
           thresholds: effective.thresholds,
         }}
         kinds={kinds}
+        technical={ctx.actor.role === "platform_admin"}
         defaults={{ repromptMs: effective.thresholds.repromptMs, resetMs: effective.thresholds.resetMs }}
       />
     </>

@@ -117,10 +117,21 @@ export const PhrasesSchema = z.record(z.string(), z.record(z.string(), z.string(
 });
 export type Phrases = z.infer<typeof PhrasesSchema>;
 
+/** The words on the kiosk's welcome screen that a shop may change. The heading is also spoken when a customer arrives. */
+export const SCREEN_LINES = [
+  { key: "greetingTitle", label: "Welcome heading", hint: "The big line on the welcome screen. It is also spoken when a customer arrives.", max: 80 },
+  { key: "greetingSub", label: "Line under it (with a choice of languages)", hint: "Shown when the customer can pick a language.", max: 120 },
+  { key: "greetingSubOne", label: "Line under it (one language)", hint: "Shown when the counter speaks only one language.", max: 120 },
+] as const;
+const ScreenLineSchema = z.string().max(120).refine((t) => !/[<>]|https?:\/\//i.test(t), "no links or markup");
+export const ScreenSchema = z.record(z.string().refine((l) => PHRASE_LANGS.includes(l), "not a language of this product"), z.strictObject({ greetingTitle: ScreenLineSchema, greetingSub: ScreenLineSchema, greetingSubOne: ScreenLineSchema }).partial());
+export type Screen = z.infer<typeof ScreenSchema>;
+
 export const AgentSettingsSchema = z
   .strictObject({
     sections: SectionsSchema,
     phrases: PhrasesSchema,
+    screen: ScreenSchema,
   })
   .partial()
   .superRefine((a, ctx) => {

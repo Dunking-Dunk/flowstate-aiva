@@ -3,6 +3,7 @@ import { currentConfig } from "@/core/configStore";
 import { DataSettingsSchema } from "@/core/dataPolicy";
 import { allowedHostsFrom } from "@/core/safeFetch";
 import { composeConfig } from "@/core/shops";
+import { emailConfig, whatsappConfig } from "@/modules/notify/providers";
 import DataConsole from "@/modules/admin/DataConsole";
 import { Empty, PageHeader } from "@/modules/admin/ui";
 import { getShop } from "@/modules/postgres/data.mjs";
@@ -35,6 +36,7 @@ export default async function DataPage() {
         managerSaves={effective.saveConversations}
         allowedHosts={allowedHostsFrom()}
         secretSet={!!(secret && process.env[secret])}
+        ready={{ whatsapp: !!whatsappConfig(), email: !!emailConfig() }}
       />
     </>
   );
