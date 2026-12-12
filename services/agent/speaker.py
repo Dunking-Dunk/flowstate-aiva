@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import time
 from dataclasses import dataclass, field
 from typing import Callable
@@ -21,10 +22,14 @@ BLEND = 0.2  # how much a new sentence moves the voiceprint
 MIN_FRAMES = 2  # the lips must be seen moving in at least this many camera frames of the sentence: one is a flicker
 MARGIN_S = 0.4  # camera frames this long before the sentence starts and after it ends still belong to it
 
+GONE_S = 2.0  # the orderer not seen by the camera for this long has left (or turned right away): a different face and voice then is somebody new
+STRICT_FRAMES = 5  # a sentence seen in this many camera frames (about a second) with the only person's lips still the whole time was not theirs
+STRICT_LIPS = os.environ.get("AIVA_STRICT_LIPS", "1").strip().lower() not in ("0", "off", "false", "no")
+
 COMPANY_FRAMES = 3  # this many camera messages with two people in them and the visit has more than one person (one or two can be a false face)
 
 ROLES = ("orderer", "companion", "unknown")
-ACTIONS = ("acted", "confirm", "repeat", "ignored")
+ACTIONS = ("acted", "confirm", "repeat", "ignored", "new_customer")
 
 # What she says when she could not tell who spoke. Plain and polite; spoken in the customer's language.
 REPEAT_LINE = {
@@ -59,7 +64,7 @@ class Person:
 class Verdict:
     """What was done with one spoken sentence, as the kiosk is told (`aiva.heard`)."""
 
-    action: str  # acted | confirm | repeat | ignored
+    action: str  # acted | confirm | repeat | ignored | new_customer (somebody else has taken the earlier customer's place: start afresh)
     role: str = "unknown"  # orderer | companion | unknown
     who: str | None = None  # the camera's id of the person it came from
     why: str = ""
@@ -115,6 +120,23 @@ class Presence:
         now = self.clock()
         last = self.frames[-1] if self.frames else None
         return last is not None and last[1] == "on" and now - last[0] <= self.keep
+
+    def seen_within(self, who: str, seconds: float) -> bool:
+        """Was this person in view in the last few seconds?"""
+        now = self.clock()
+        return any(now - at <= seconds and kind == "on" and any(p.id == who for p in people) for at, kind, people in self.frames)
+
+    def frames_between(self, start: float, end: float) -> int:
+        """How many camera messages (camera on) fell inside one spoken sentence."""
+        return sum(1 for at, kind, _ in self.frames if kind == "on" and start - MARGIN_S <= at <= end + MARGIN_S)
+
+    def may_interrupt(self) -> bool:
+        """Should sound while she is speaking cut her off? With a camera telling us who is there, only when somebody facing the screen has their lips moving:
+        a voice from behind, a phone call or the shop's radio does not stop her. With no camera it always may, as before."""
+        if not self.watching():
+            return True
+        people = self.frames[-1][2]
+        return any(p.talking and p.facing for p in people)
 
     def together(self, a: str, b: str) -> bool:
         """Were these two seen side by side lately? Then they are two people, not one person the camera lost and found again."""
@@ -181,6 +203,7 @@ class Speaker:
     prints: Voiceprints = field(default_factory=Voiceprints)
     orderer: str | None = None
     sure: bool = False  # the orderer's voiceprint has agreed with a later sentence at least once; until then it is one sample, and may be a bad one
+    _seen: int = 0  # camera messages during the sentence being judged
     asked: int = 0  # unclear sentences in a row: she asks to repeat once, then stops asking (the screen shows choices to tap)
 
     def reset(self) -> None:
@@ -196,6 +219,7 @@ class Speaker:
         `seconds` how much speech it was made from, `money` whether the screen is at a step a companion may not decide (confirming, paying)."""
         if not self.presence.watching():
             return Verdict("acted", why="no camera")  # exactly as before the camera existed
+        self._seen = self.presence.frames_between(start, end)
         verdict = self._decide(self.presence.window(start, end), embedding if seconds >= MIN_SPEECH_S else None, money)
         if verdict.action == "repeat":
             self.asked += 1
@@ -216,6 +240,25 @@ class Speaker:
         talkers = [p for p in people if p.talking and p.facing]
         company = self.presence.crowded >= COMPANY_FRAMES
         self.sure = self.sure or is_orderer
+
+        # Somebody new. The orderer has gone from view, one person facing the screen is speaking, and the voice is not the orderer's and is nobody's we know:
+        # it is another customer, not the first one come back. Everything starts afresh for them. (The same person returning has the same voice and goes
+        # on below, where their old camera id is swapped for the new one.)
+        if (
+            self.orderer is not None
+            and self.sure  # their voiceprint has agreed with them at least once: a single doubtful sample is never reason to send them away
+            and self.orderer not in here
+            and not self.presence.seen_within(self.orderer, GONE_S)
+            and len(talkers) == 1
+            and mine is not None
+            and mine < LONE_MATCH
+            and (new_voice or not prints.prints)
+        ):
+            p = talkers[0]
+            self.reset()
+            self.orderer = p.id
+            self.prints.learn(p.id, voice)
+            return Verdict("new_customer", "orderer", p.id, "a different person has taken the place of the earlier customer", mine)
 
         # One person, and nobody has ever been beside them: there is no companion to be. If the one sample of "their" voice has never agreed with them, the
         # sample is the likelier mistake (an echo, a television, a mumbled first word), so it is replaced rather than held against them.
@@ -300,6 +343,9 @@ class Speaker:
         if (new_voice and mine is not None) or elsewhere:  # "new" means nothing while the orderer has no voiceprint to differ from
             return Verdict("ignored", why="a voice nobody in view is making", voice=mine)
         facing = [p for p in people if p.facing]
+        # Their lips were watched for the whole sentence and never moved: somebody behind them, or on the phone, was talking, not them.
+        if STRICT_LIPS and self._seen >= STRICT_FRAMES and len(people) == 1 and people[0].facing:
+            return Verdict("ignored", why="the lips of the only person here stayed still the whole sentence", voice=mine)
         # One person, no voice to compare: the lips were most likely missed. The orderer need not face the screen: they look at the choices, a friend's phone, the
         # map on the wall, and "four tickets" said then must not be thrown away.
         if len(people) == 1 and (facing or people[0].id == self.orderer):

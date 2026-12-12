@@ -284,8 +284,8 @@ def test_a_lone_customer_under_a_new_number_is_never_a_companion_even_when_the_v
     speaker, clock = room()
     say(speaker, clock, [p("p1")], A)
     say(speaker, clock, [p("p1")], A2)
-    v = say(speaker, clock, [p("p3")], B, money=True)  # a hoarse voice, or the next person in line: asked to say it again, not to fetch "the orderer"
-    assert (v.action, v.role, v.who) == ("repeat", "orderer", "p3")
+    v = say(speaker, clock, [p("p3")], B, money=True)  # a different voice after the sure one has gone from view: the next person in line, a new customer
+    assert (v.action, v.role, v.who) == ("new_customer", "orderer", "p3")
 
 
 def test_face_labels_are_ids_like_any_other():
@@ -344,6 +344,56 @@ def test_voiceprints_move_towards_a_new_sentence_slowly():
     assert cosine(A, A) == 1.0 and cosine(A, B) == 0.0 and cosine([0, 0, 0], A) == 0.0
     assert prints.best(A) == ("p1", cosine(A, prints.prints["p1"]))
     assert Voiceprints().best(A) == (None, 0.0)
+
+
+# --- somebody new takes the place, and the background does not interrupt --------------------------------------------------------------------
+
+
+def test_a_different_person_after_the_orderer_has_left_is_a_new_customer():
+    speaker, clock = room()
+    say(speaker, clock, [p("p1")], A)
+    say(speaker, clock, [p("p1")], A2)  # their voice has agreed with itself
+    clock.t += 10  # p1 walks away
+    v = say(speaker, clock, [p("p2")], B)  # p2 steps up and speaks first, in another voice
+    assert v.action == "new_customer" and speaker.orderer == "p2"
+    assert "p1" not in speaker.prints.prints and "p2" in speaker.prints.prints
+
+
+def test_the_same_person_coming_back_carries_on():
+    speaker, clock = room()
+    say(speaker, clock, [p("p1")], A)
+    clock.t += 10
+    v = say(speaker, clock, [p("p7")], A2)  # a new camera id, the same voice
+    assert (v.action, v.role) == ("acted", "orderer") and speaker.orderer == "p7"
+
+
+def test_a_new_face_beside_the_orderer_is_a_companion_not_a_new_customer():
+    speaker, clock = room()
+    say(speaker, clock, [p("p1")], A)
+    v = say(speaker, clock, [p("p1", talking=False), p("p2")], B)  # p1 is still there
+    assert v.action != "new_customer" and v.role == "companion"
+
+
+def test_a_voice_from_behind_while_the_only_person_keeps_still_is_ignored():
+    speaker, clock = room()
+    start = clock.t + 3
+    clock.t = start
+    for _ in range(8):  # a long sentence, the person facing the screen with their lips still the whole time
+        clock.t += 0.2
+        speaker.presence.update({"camera": "on", "people": [p("p1", talking=False).__dict__]})
+    v = speaker.judge(start, clock.t, B, 2.0)
+    assert v.action == "ignored"
+
+
+def test_sound_only_interrupts_her_when_somebody_facing_is_speaking():
+    speaker, clock = room(p("p1", talking=False))
+    assert not speaker.presence.may_interrupt()  # a voice behind them
+    speaker.presence.update({"camera": "on", "people": [p("p1", talking=True).__dict__]})
+    assert speaker.presence.may_interrupt()
+    speaker.presence.update({"camera": "on", "people": [p("p1", talking=True, facing=False).__dict__]})
+    assert not speaker.presence.may_interrupt()
+    clock.t += 60  # the camera went quiet: as before, anything may interrupt
+    assert speaker.presence.may_interrupt()
 
 
 if __name__ == "__main__":
