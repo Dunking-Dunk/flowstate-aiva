@@ -30,7 +30,7 @@ LONG_GONE_S = 5.0  # gone this long, any voice that is not clearly theirs is som
 GONE_S = 2.0  # the orderer not seen by the camera for this long has left (or turned right away): a different face and voice then is somebody new
 LEVEL_RATIO = 0.45  # a sentence this much quieter than the orderer usually is (about 7 dB) came from further away: somebody behind them, a voice on a phone
 LEVEL_KEEP = 0.7  # how much of the orderer's usual loudness is kept when a new sentence of theirs is heard
-STILL_MARGIN = 0.03  # a still mouth only overrules a voice that scores under MATCH + this: the same person scores 0.55-0.7, relatives mostly under 0.5
+STILL_ROUGH = 0.45  # a still mouth only overrules a voice scoring under this: the camera often misses a real customer's lips (a live test dropped one at 0.51), so only a voice clearly unlike theirs loses to it
 STILL_FRAMES = 8  # about 1.6 s of camera: the orderer's mouth that did not move for this long while a voice only roughly like theirs spoke
 STRICT_FRAMES = 5  # a sentence seen in this many camera frames (about a second) with the only person's lips still the whole time was not theirs
 # Off unless asked for: the camera often misses a real customer's lips (angle, light, a mask), and then their own words were thrown away without a word
@@ -409,7 +409,7 @@ class Speaker:
             return Verdict("acted", "companion", p.id, "a companion, taken as an addition", mine)
 
         # Nobody's lips are seen moving.
-        if is_orderer and mine is not None and mine < MATCH + STILL_MARGIN and self._seen >= STILL_FRAMES and any(p.id == self.orderer and p.facing for p in people):
+        if is_orderer and mine is not None and mine < STILL_ROUGH and self._seen >= STILL_FRAMES and any(p.id == self.orderer and p.facing for p in people):
             # the orderer is there, facing the screen, and their mouth stayed still through a long sentence: a voice that only roughly sounds like them (a relative's)
             # is not them. A voice that matches well is still taken, whatever the camera saw.
             return Verdict("ignored", why="the orderer's lips stayed still and the voice is only roughly theirs", voice=mine)
