@@ -12,6 +12,9 @@ from livekit.agents import llm
 
 import agent as agent_mod
 from speaker import Person, Presence, Speaker
+import speaker as speaker_module
+
+speaker_module.GROUP_VISIT = False  # these tests are about a counter where each person is their own customer; the group visit is tested in test_speaker.py
 
 A = [1.0, 0.0, 0.0]
 B = [0.0, 1.0, 0.0]
