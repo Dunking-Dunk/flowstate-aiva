@@ -91,7 +91,7 @@ window.__say = (text, ms) => new Promise((done) => {
 THOUGHT = """() => ![...document.querySelectorAll('span,div')].some((e) => e.children.length === 0 && /^(Thinking|Soch rahe hain)$/.test((e.innerText || '').trim()))"""
 
 # seconds to stay on a step when no line is spoken on it (pass 2)
-HOLD = {"c_welcome": 3.2, "k_welcome": 3.2, "c_done": 3.4, "k_done": 2.6, "k_staff": 4.2, "h_lang": 1.3, "h_ask": 4.2}
+HOLD = {"c_welcome": 3.2, "k_welcome": 3.2, "c_done": 3.4, "k_done": 2.6, "k_staff": 4.2, "h_lang": 1.3, "t_lang": 1.3, "t_ask": 9.0}
 
 # Where the app drew the face window, and its corner radius: edit.py paints the moving face there.
 FACE = """() => { const i = document.querySelector('figure img[src="/api/avatar/poster"]'); if (!i) return null;
@@ -137,6 +137,13 @@ SCENES = {
         "steps": [
             ("h_lang", "tap", "Hinglish"),
             ("h_ask", "voice", "do ticket chahiye Marina Nights"),
+        ],
+    },
+    "tamil": {
+        "base": "http://localhost:3012",
+        "steps": [
+            ("t_lang", "tap", "தமிழ்"),
+            ("t_ask", "voice", "Marina Nights ரெண்டு டிக்கெட் வேணும்"),
         ],
     },
 }

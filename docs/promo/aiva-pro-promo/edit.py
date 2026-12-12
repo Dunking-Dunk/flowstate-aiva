@@ -1,14 +1,18 @@
-"""Cut the recorded kiosk sessions into the promo: fast cuts and punch-ins, captions, title cards, the voices and an original music bed.
+"""Cut the recorded kiosk sessions into the promo: a fast-cut opening of people asking in their own languages, then smooth glides and
+cross-fades, captions, title cards, the voices and an original music bed.
 
     python edit.py WORK_DIR OUT.mp4 [--stills DIR]
 
 WORK_DIR holds what voices.py (voices/), record.py (rec/) and capture_admin.py (shots/) made, plus the AI presenter clip rendered with ../ditto-cloud
 (presenter_aiva.mp4) and where each of her lines sits in it (aiva_offsets.json: line id -> [offset s, duration s]), plus a second clip of her for the face
-window on the kiosk (kiosk_aiva.mp4 and kiosk_offsets.json; it starts with a few silent seconds, used while she listens). --stills DIR saves one picture from the middle of every
-shot instead of rendering the video, to check the cut quickly. Needs numpy, opencv, Pillow and imageio-ffmpeg.
+window on the kiosk (kiosk_aiva.mp4 and kiosk_offsets.json; it starts with a few silent seconds, used while she listens), her later lines
+(aiva_more.mp4 and aiva_more_offsets.json) and the three people of the opening (young.mp4, man.mp4, elder.mp4, each rendered from the
+photo and the line with 0.3 s of silence before it). --stills DIR saves one picture from the middle of every shot instead of rendering the
+video, to check the cut quickly. Needs numpy, opencv, Pillow, imageio-ffmpeg and playwright with Chrome (Tamil and Hindi captions).
 """
 import argparse
 import bisect
+import io
 import json
 import math
 import subprocess
@@ -34,13 +38,15 @@ PANEL = (775, 100, 1145)       # top of the order panel (starts to the right of 
 PANEL_LOW = (775, 436, 1145)   # its buttons
 
 # Where each tapped button is on the recorded screen (read off the recordings).
-TAPS = {"c_done": (1377, 981), "k_done": (1377, 981), "h_lang": (1479, 435)}   # the only presses left: everything else is spoken
+TAPS = {"c_done": (1377, 981), "k_done": (1377, 981), "h_lang": (1479, 408), "t_lang": (1655, 408)}   # the only presses left: everything else is spoken
 
 # Captions where the written form reads better than the spoken one.
 CAPTIONS = {"c_ask_a": "Kept seats C4 and C5 for the 7:15 pm show. Say yes, or pick another time.", "c_seats_a": "Popcorn and cola for ₹260 more. Yes or no?", "c_yes_a": "Two tickets and the combo, ₹600. Shall I book it?",
             "k_ask_c": "I need a mixer grinder under ₹7,000.", "k_compare_a": "The 750 W has double the warranty. The 500 W saves you ₹1,500.",
             "k_choose_a": "Good choice! An extra chutney jar, ₹599 more. Yes or no?", "k_stove_a": "Two stoves fit. The 3 burner has a glass top and auto ignition.",
-            "k_stove_pick_a": "Add the gas hose and lighter set for ₹399?", "k_hose_a": "Total ₹10,478. Shall I go ahead?"}
+            "k_stove_pick_a": "Add the gas hose and lighter set for ₹399?", "k_hose_a": "Total ₹10,478. Shall I go ahead?",
+            "h_ask_c": "Do ticket chahiye, Marina Nights.", "h_ask_a": "7:15 pm show ke liye C2, C3 rakhi hain. Haan boliye, ya doosri seat chuniye.",
+            "t_ask_a": "7:15 pm காட்சிக்கு C4, C5 வைத்துள்ளேன். ஆம் என்று சொல்லுங்கள், அல்லது வேறு இருக்கையைத் தொடுங்கள்."}
 
 
 def font(size, path=FONT):
@@ -109,9 +115,37 @@ def blend(base: np.ndarray, over: Image.Image, alpha: float = 1.0, dy: int = 0):
     base[y0:y1, x0:x1] = (base[y0:y1, x0:x1] * (1 - k) + part[:, :, :3] * k).astype(np.uint8)
 
 
+_chrome = []
+
+
+def shaped_caption(who: str, colour: tuple, text: str, top: bool) -> tuple:
+    """The same caption box as below, drawn by Chrome, which puts Tamil and Devanagari vowel signs where they belong."""
+    from playwright.sync_api import sync_playwright
+
+    if not _chrome:
+        pw = sync_playwright().start()
+        browser = pw.chromium.launch(channel="chrome", headless=True)
+        _chrome.extend([pw, browser, browser.new_page(viewport={"width": W, "height": H})])
+    page = _chrome[2]
+    rgb = ",".join(map(str, colour))
+    place = "top:40px" if top else "bottom:46px"
+    page.set_content(f"""<meta charset="utf-8"><body style="margin:0;width:{W}px;height:{H}px;background:transparent">
+<div style="position:absolute;{place};left:0;right:0;display:flex;justify-content:center">
+<div style="display:flex;align-items:flex-start;padding:15px 36px 15px 28px;background:rgba(12,16,30,.925);border:2px solid rgba({rgb},.59);
+border-radius:24px;font-family:'Segoe UI','Nirmala UI'">
+<span style="font:700 26px 'Segoe UI';line-height:56px;color:rgb({rgb})">{who}</span><span id="m" style="width:{METER + 32}px;height:56px"></span>
+<span style="font-size:38px;line-height:56px;color:#f6f8fd;max-width:1350px">{text}</span></div></div>""")
+    page.evaluate("document.fonts.ready.then(() => 1)")
+    box = page.locator("#m").bounding_box()
+    ov = Image.open(io.BytesIO(page.screenshot(omit_background=True))).convert("RGBA")
+    return ov, (int(box["x"] + 18), int(box["y"] + box["height"] / 2), colour)
+
+
 @lru_cache(maxsize=64)
 def caption(role: str, text: str, top: bool) -> Image.Image:
     who, colour = ("AIVA", BLUE) if role == "aiva" else ("CUSTOMER", AMBER)
+    if any("\u0900" <= ch <= "\u0dff" for ch in text):
+        return shaped_caption(who, colour, text, top)
     ov = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(ov)
     f, tag = font(40), font(26, FONT_B)
@@ -287,16 +321,20 @@ class Cut:
 
     def __init__(self, work: Path):
         self.work, self.shots, self.sounds, self.t = work, [], [], 0.0
-        self.scenes = {n: Scene(work, n) for n in ("cinema", "kitchen", "hinglish")}
+        self.scenes = {n: Scene(work, n) for n in ("cinema", "kitchen", "hinglish", "tamil")}
         self.lines = json.loads((Path(__file__).with_name("lines.json")).read_text(encoding="utf-8"))["lines"]
         self.presenter = Presenter(work / "presenter_aiva.mp4")
         self.offsets = json.loads((work / "aiva_offsets.json").read_text(encoding="utf-8"))
         self.kiosk = Presenter(work / "kiosk_aiva.mp4")
         self.kiosk_offsets = json.loads((work / "kiosk_offsets.json").read_text(encoding="utf-8"))
+        self.more = Presenter(work / "aiva_more.mp4")
+        self.more_offsets = json.loads((work / "aiva_more_offsets.json").read_text(encoding="utf-8"))
         self.idle = [self.kiosk.at(i / FPS).copy() for i in range(5, 90)]
 
     def clip_of(self, lid: str) -> tuple:
-        """(clip, offset, duration) of her line; the kiosk clip wins, it is the newer render."""
+        """(clip, offset, duration) of her line; the newest render wins."""
+        if lid in self.more_offsets:
+            return (self.more, *self.more_offsets[lid])
         if lid in self.kiosk_offsets:
             return (self.kiosk, *self.kiosk_offsets[lid])
         return (self.presenter, *self.offsets[lid])
@@ -324,8 +362,8 @@ class Cut:
     def speak(self, lid: str, at: float):
         self.sounds.append(("voice", at, lid))
 
-    def add(self, length: float, draw, *, say: str | None = None, say_at: float = 0.12, cap: str | None = None, top=False, tag: str | None = None, flash=False, sfx=None):
-        shot = {"start": self.t, "len": length, "draw": draw, "cap": None, "top": top, "tag": tag, "flash": flash}
+    def add(self, length: float, draw, *, say: str | None = None, say_at: float = 0.12, cap: str | None = None, top=False, tag: str | None = None, fade=0.45, sfx=None, scene=None, cam_end=None):
+        shot = {"start": self.t, "len": length, "draw": draw, "cap": None, "top": top, "tag": tag, "fade": fade if self.shots else 0.0, "scene": scene, "cam_end": cam_end}
         if say:
             self.speak(say, self.t + say_at)
             cap = cap or say
@@ -338,10 +376,13 @@ class Cut:
         self.t += length
 
     def card(self, length: float, lines, **kw):
-        self.add(length, lambda t, _l: title(lines, t), sfx="whoosh", flash=True, **kw)
+        self.add(length, lambda t, _l: title(lines, t), sfx="whoosh", **kw)
 
     def clip(self, scene: str, t0: float, length: float, a, b=None, *, speed=1.0, stop: float | None = None, tap: str | None = None, line=None, **kw):
         sc, b, start = self.scenes[scene], b or a, self.t
+        # two shots of the same screen in a row: the camera glides on from where it was instead of jumping
+        came = self.shots[-1]["cam_end"] if self.shots and self.shots[-1]["scene"] == scene else None
+        glide = min(0.8, length * 0.8)
 
         def draw(t, total):
             src = t0 + t * speed
@@ -359,9 +400,16 @@ class Cut:
                     cv2.circle(over, (x, y), int(22 + 100 * age), BLUE, 7, cv2.LINE_AA)
                     cv2.circle(over, (x, y), 24, BLUE, -1, cv2.LINE_AA)
                     img = cv2.addWeighted(over, 0.75 * (1 - age), img, 1 - 0.75 * (1 - age), 0)
-            return camera(img, a, b, t / total)
+            q = ease(t / total)
+            rect = tuple(a[i] + (b[i] - a[i]) * q for i in range(3))
+            if came and t < glide:
+                k = ease(t / glide)
+                rect = tuple(came[i] + (rect[i] - came[i]) * k for i in range(3))
+            draw.rect = rect
+            return camera(img, rect, rect, 0.0)
 
-        self.add(length, draw, **kw)
+        draw.rect = a
+        self.add(length, draw, scene=scene, cam_end=b, fade=0.25 if came else 0.45, **kw)
 
     def still(self, name: str, length: float, a, b, **kw):
         img = load(str(self.work / "shots" / f"{name}.png"))
@@ -407,6 +455,47 @@ class Cut:
         self.add(length, draw, **kw)
         return began
 
+    def person(self, name: str, lid: str, language: str):
+        """Someone at a counter, asking in their own language: two quick framings, hard cuts."""
+        src = Presenter(self.work / f"{name}.mp4")
+        total = self.dur(lid) + 0.24
+        split = round(total * 0.52 * FPS) / FPS
+        for part, (zoom, length) in enumerate(((1.02, split), (1.22, total - split))):
+            def draw(t, of, zoom=zoom, skip=0.0 if part == 0 else split):
+                face = src.at(0.16 + skip + t)
+                if face.shape[1] != W or face.shape[0] != H:
+                    face = cv2.resize(face, (W, H), interpolation=cv2.INTER_CUBIC)
+                z = zoom + 0.04 * t / of
+                m = np.float32([[z, 0, W / 2 * (1 - z)], [0, z, H * 0.36 * (1 - z)]])
+                return cv2.warpAffine(face, m, (W, H), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
+
+            if part == 0:
+                self.speak(lid, self.t + 0.14)
+            self.add(length, draw, cap=lid, tag=language, fade=0.0, sfx="whoosh" if part == 0 else None)
+
+    def answering(self, lid: str, tag: str):
+        """AIVA, the fourth voice of the opening: sharp in the middle, a soft copy of the same picture behind."""
+        src, off, dur = self.clip_of(lid)
+        total = dur + 0.75
+        x, y, w, h = (W - CARD[2]) // 2, CARD[1], CARD[2], CARD[3]
+
+        def draw(t, of):
+            face = src.at(off - 0.16 + min(t, dur + 0.45))
+            fh, fw = face.shape[:2]
+            back = cv2.resize(face, (W // 8, int(fh * W / fw) // 8), interpolation=cv2.INTER_AREA)
+            top = max(0, (back.shape[0] - H // 8) // 3)
+            back = cv2.GaussianBlur(back[top : top + H // 8], (0, 0), 4)
+            frame = (cv2.resize(back, (W, H), interpolation=cv2.INTER_CUBIC) * 0.42).astype(np.uint8)
+            z = max(w / fw, h / fh) * (1.0 + 0.06 * t / of)
+            m = np.float32([[z, 0, w / 2 - fw / 2 * z], [0, z, (h - fh * z) * 0.3]])
+            card = cv2.warpAffine(face, m, (w, h), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
+            k = card_mask()
+            frame[y : y + h, x : x + w] = (frame[y : y + h, x : x + w] * (1 - k) + card * k).astype(np.uint8)
+            return frame
+
+        self.speak(lid, self.t + 0.16)
+        self.add(total, draw, cap=lid, tag=tag, fade=0.0, sfx="whoosh")
+
     # --- the kinds of step ----------------------------------------------------------------------------------------------------------------
 
     def spoken(self, scene: str, sid: str, reply: str | None, hear, shots, tag=None, silent=1.6):
@@ -414,10 +503,10 @@ class Cut:
         sc = self.scenes[scene]
         e = sc.ev[sid]
         said = self.dur(f"{sid}_c")
-        self.clip(scene, e["t_type"] - 0.15, said + 0.6, *hear, stop=sc.answered(sid) - 0.06, say=f"{sid}_c", say_at=0.15, tag=tag)
+        self.clip(scene, e["t_type"] - 0.15, said + 0.75, *hear, stop=sc.answered(sid) - 0.06, say=f"{sid}_c", say_at=0.15, tag=tag)
         self.answer(scene, sid, reply, shots, tag, silent=silent)
 
-    def answer(self, scene: str, sid: str, reply: str | None, shots, tag=None, tail=0.3, silent=1.6):
+    def answer(self, scene: str, sid: str, reply: str | None, shots, tag=None, tail=0.45, silent=1.6):
         sc = self.scenes[scene]
         e, t0 = sc.ev[sid], sc.answered(sid)
         total = self.dur(reply) + tail if reply else silent
@@ -435,17 +524,16 @@ class Cut:
         lead = 0.7
         self.clip(scene, e["t_tap"] - lead, lead, *before, stop=e["t_tap"] - 0.02, tag=tag)
         # the ripple is drawn on the last frames before the screen changes
-        self.shots[-1]["draw"] = self._ripple(self.shots[-1]["draw"], sid, lead, before)
+        self.shots[-1]["draw"] = self._ripple(self.shots[-1]["draw"], sid, lead)
         self.sounds.append(("click", self.t - 0.08, None))
         self.answer(scene, sid, reply, shots, tag, silent=silent)
 
-    def _ripple(self, draw, sid, lead, cam):
+    def _ripple(self, draw, sid, lead):
         def out(t, total):
             frame = draw(t, total)
             age = t - (lead - 0.35)
             if age >= 0 and sid in TAPS:
-                q = ease(t / total)
-                x, y, w = (cam[0][i] + (cam[1][i] - cam[0][i]) * q for i in range(3))
+                x, y, w = draw.rect   # where the camera really is, gliding or not
                 px, py = int((TAPS[sid][0] - x) * W / w), int((TAPS[sid][1] - y) * W / w)
                 over = frame.copy()
                 cv2.circle(over, (px, py), int(30 + 200 * age), BLUE, 9, cv2.LINE_AA)
@@ -463,19 +551,22 @@ HEAR_CLOSE = ((0, 130, 1690), (0, 165, 1620))   # a little closer, the head kept
 
 def story(c: Cut):
     white, blue = (246, 248, 253), BLUE
-    cin, shop, hin = c.scenes["cinema"], c.scenes["kitchen"], c.scenes["hinglish"]
+    cin, shop, hin, tam = c.scenes["cinema"], c.scenes["kitchen"], c.scenes["hinglish"], c.scenes["tamil"]
 
-    # open: the problem, then the presenter
-    c.card(1.7, [("At a busy counter,", 104, white), ("people wait.", 104, blue)])
-    c.host("meet", c.dur("meet") + 0.45, "YOUR NEW COUNTER ASSISTANT", "Meet AIVA.", size=150, logo=True, flash=True, sfx="whoosh")
-    began = c.host("tag", 2.3, "VOICE FIRST", "Just talk. AIVA takes the order.", size=104, sfx="tick")
+    # open: four voices, fast; then the problem in one card, then the presenter
+    c.person("young", "o_en_c", "English")
+    c.person("man", "o_hi_c", "Hindi")
+    c.person("elder", "o_ta_c", "Tamil")
+    c.answering("o_aiva", "AIVA")
+    c.card(1.8, [("Every customer.", 104, white), ("Every language.", 104, blue)], fade=0.3)
+    c.host("meet", c.dur("meet") + 0.45, "YOUR NEW COUNTER ASSISTANT", "Meet AIVA.", size=150, logo=True, sfx="whoosh")
+    began = c.host("tag", 2.3, "VOICE FIRST", "Just talk. AIVA takes the order.", size=104)
     rest = max(1.6, c.dur("tag") + 0.35 - 2.3)
-    for scene, t0, cam in (("cinema", cin.answered("c_ask") + 1, AIVA), ("kitchen", shop.answered("k_compare") + 1, PANEL),
-                           ("cinema", cin.answered("c_done") + 0.5, WIDE), ("kitchen", shop.answered("k_stove") + 1, AIVA_IN)):
-        c.clip(scene, t0, rest / 4, cam, (cam[0] + 30, cam[1] + 16, cam[2] - 60), cap="tag", sfx="tick", line=("tag", began))
+    for scene, t0, cam in (("cinema", cin.answered("c_ask") + 1, AIVA), ("kitchen", shop.answered("k_compare") + 1, PANEL)):
+        c.clip(scene, t0, rest / 2, cam, (cam[0] + 30, cam[1] + 16, cam[2] - 60), cap="tag", line=("tag", began))
 
     # cinema: every turn is spoken
-    c.host("host_cinema", c.dur("host_cinema") + 0.45, "CINEMA", "Watch me book two tickets, just by talking.", flash=True, sfx="whoosh")
+    c.host("host_cinema", c.dur("host_cinema") + 0.45, "CINEMA", "Watch me book two tickets, just by talking.", sfx="whoosh")
     c.spoken("cinema", "c_ask", "c_ask_a", HEAR, [(WIDE, PUSH), (PANEL, (800, 130, 1100))], tag="Just say it")
     c.spoken("cinema", "c_seats", "c_seats_a", HEAR_CLOSE, [(AIVA, AIVA_IN), (PANEL_LOW, (800, 450, 1100))], tag="Picks your seats")
     c.spoken("cinema", "c_yes", "c_yes_a", HEAR_CLOSE, [(WIDE, PUSH), (PANEL, (800, 230, 1100))], tag="Upsells, politely")
@@ -483,7 +574,7 @@ def story(c: Cut):
     c.tapped("cinema", "c_done", (PANEL_LOW, PANEL_LOW), [(WIDE, PUSH), (AIVA, AIVA_IN)], reply="c_done_a", tag="Booked")
 
     # shop floor
-    c.host("host_shop", c.dur("host_shop") + 0.45, "SHOP FLOOR", "On the shop floor, I know the whole catalogue.", flash=True, sfx="whoosh")
+    c.host("host_shop", c.dur("host_shop") + 0.45, "SHOP FLOOR", "On the shop floor, I know the whole catalogue.", sfx="whoosh")
     c.spoken("kitchen", "k_ask", "k_ask_a", HEAR, [(AIVA, AIVA_IN)], tag="SHOP")
     c.spoken("kitchen", "k_compare", "k_compare_a", HEAR_CLOSE, [(WIDE, PUSH), (PANEL, (800, 110, 1100))], tag="Compares")
     c.spoken("kitchen", "k_choose", "k_choose_a", HEAR_CLOSE, [(AIVA, AIVA_IN), (PANEL_LOW, (800, 450, 1100))], tag="Upsells")
@@ -495,30 +586,32 @@ def story(c: Cut):
     c.tapped("kitchen", "k_done", (PANEL_LOW, PANEL_LOW), [(PANEL, (800, 200, 1100))], tag="Receipt", silent=1.2)
 
     # languages
-    c.host("lang", c.dur("lang") + 0.4, "LANGUAGES", "English, Hindi, Tamil, Hinglish.", size=104, flash=True, sfx="whoosh")
-    c.clip("hinglish", hin.ev["h_lang"]["t_tap"] - 0.6, 2.0, (790, 220, 1130), (960, 290, 860), tap="h_lang", tag="Tamil too")
-    c.spoken("hinglish", "h_ask", None, HEAR, [(WIDE, PUSH)], tag="Speaks Hinglish", silent=2.0)
+    c.host("lang", c.dur("lang") + 0.4, "LANGUAGES", "English, Hindi, Tamil, Hinglish.", size=104, sfx="whoosh")
+    c.clip("tamil", tam.ev["t_lang"]["t_tap"] - 0.6, 1.6, (790, 220, 1130), (960, 270, 860), tap="t_lang", tag="Speaks Tamil")
+    c.spoken("tamil", "t_ask", "t_ask_a", HEAR, [(WIDE, PUSH), (PANEL, (800, 200, 1100))], tag="Speaks Tamil")
+    c.clip("hinglish", hin.ev["h_lang"]["t_tap"] - 0.6, 1.6, (790, 220, 1130), (960, 270, 860), tap="h_lang", tag="Speaks Hinglish")
+    c.spoken("hinglish", "h_ask", "h_ask_a", HEAR, [(WIDE, PUSH), (PANEL, (800, 200, 1100))], tag="Speaks Hinglish")
 
     # behind the counter
-    began = c.host("admin", 2.2, "BEHIND THE COUNTER", "Your manager stays in charge.", size=96, flash=True, sfx="whoosh")
+    began = c.host("admin", 2.2, "BEHIND THE COUNTER", "Your manager stays in charge.", size=96, sfx="whoosh")
     total = max(2.8, c.dur("admin") + 0.6 - 2.2)
     c.still("adm_over0", total * 0.3, (0, 0, 1920), (420, 130, 1360), tag="Sales and drop-offs (sample data)", cap="admin")
-    c.still("adm_over1", total * 0.2, (440, 190, 1300), (500, 240, 1180), tag="What shoppers ask for (sample data)", cap="admin", sfx="tick")
-    c.still("adm_conv0", total * 0.25, (380, 220, 1420), (480, 380, 1200), tag="Every conversation", cap="admin", sfx="tick")
-    c.still("adm_cat0", total * 0.25, (420, 260, 1440), (500, 380, 1200), tag="Change a price in seconds", cap="admin", sfx="tick")
+    c.still("adm_over1", total * 0.2, (440, 190, 1300), (500, 240, 1180), tag="What shoppers ask for (sample data)", cap="admin")
+    c.still("adm_conv0", total * 0.25, (380, 220, 1420), (480, 380, 1200), tag="Every conversation", cap="admin")
+    c.still("adm_cat0", total * 0.25, (420, 260, 1440), (500, 380, 1200), tag="Change a price in seconds", cap="admin")
 
     # a person when needed
     c.spoken("kitchen", "k_staff", "staff", HEAR, [(WIDE, PUSH)], tag="A person, when needed")
 
     # close
     close = c.dur("close")
-    began = c.host("close", close * 0.34, "ONE ENGINE", "Many counters.", size=130, flash=True, sfx="whoosh")
+    began = c.host("close", close * 0.34, "ONE ENGINE", "Many counters.", size=130, sfx="whoosh")
     part = close * 0.4 / 3
     for scene, t0, cam in (("cinema", cin.answered("c_ask") + 1, WIDE), ("kitchen", shop.answered("k_ask") + 1, WIDE)):
-        c.clip(scene, t0, part, PUSH, cam, cap="close", flash=True, sfx="tick", line=("close", began))
+        c.clip(scene, t0, part, PUSH, cam, cap="close", line=("close", began))
     c.card(part, [("Canteens.", 110, white), ("Metro.", 110, blue)], cap="close")
-    c.host("close", close * 0.26 + 0.5, "AI PRESENTER", "Meet AIVA.", at=began, size=150, logo=True, sfx="tick")
-    c.add(3.0, lambda t, _l: end_card(t, "One engine, many counters."), sfx="whoosh", flash=True)
+    c.host("close", close * 0.26 + 0.5, "AI PRESENTER", "Meet AIVA.", at=began, size=150, logo=True)
+    c.add(3.2, lambda t, _l: end_card(t, "One engine, many counters."), sfx="whoosh", fade=0.6)
 
 
 # --- sound -----------------------------------------------------------------------------------------------------------------------------------
@@ -552,12 +645,11 @@ def music(length: float) -> np.ndarray:
         tb = t_of(beat * 0.9)
         for b in range(4):
             put((np.sin(2 * np.pi * hz(notes[0] - 12) * tb) * np.exp(-tb * 4) * 0.16).astype(np.float32), at + b * beat)
-            if k >= 1:  # the beat comes in after the first bar
-                tk = t_of(0.18)
-                put((np.sin(2 * np.pi * (48 + 70 * np.exp(-tk * 40)) * tk) * np.exp(-tk * 18) * 0.32).astype(np.float32), at + b * beat)
-                th = t_of(0.05)
-                noise = np.diff(rng.standard_normal(len(th) + 1))
-                put((noise * np.exp(-th * 90) * 0.035).astype(np.float32), at + (b + 0.5) * beat)
+            tk = t_of(0.18)
+            put((np.sin(2 * np.pi * (48 + 70 * np.exp(-tk * 40)) * tk) * np.exp(-tk * 18) * 0.32).astype(np.float32), at + b * beat)
+            th = t_of(0.05)
+            noise = np.diff(rng.standard_normal(len(th) + 1))
+            put((noise * np.exp(-th * 90) * 0.035).astype(np.float32), at + (b + 0.5) * beat)
         tp = t_of(0.35)
         for s, idx in enumerate((0, 2, 1, 3, 2, 3, 1, 2)):
             put((np.sin(2 * np.pi * hz(notes[idx] + 12) * tp) * np.exp(-tp * 11) * 0.055).astype(np.float32), at + s * beat / 2)
@@ -569,7 +661,7 @@ def effect(kind: str) -> np.ndarray:
     if kind == "whoosh":
         t = np.arange(int(0.45 * SR)) / SR
         noise = np.convolve(rng.standard_normal(len(t)), np.ones(24) / 24, "same")
-        return (noise * np.sin(np.pi * t / 0.45) ** 2 * 0.3).astype(np.float32)
+        return (noise * np.sin(np.pi * t / 0.45) ** 2 * 0.22).astype(np.float32)
     t = np.arange(int(0.08 * SR)) / SR
     f, gain = (1500, 0.16) if kind == "click" else (900, 0.09)
     return (np.sin(2 * np.pi * f * t) * np.exp(-t * 70) * gain).astype(np.float32)
@@ -628,18 +720,36 @@ def mix(c: Cut, out: Path):
 # --- picture ---------------------------------------------------------------------------------------------------------------------------------
 
 
-def frame_of(shot, t: float, foot: Image.Image, levels: np.ndarray) -> np.ndarray:
+def frame_of(shots: list, k: int, t: float, foot: Image.Image, levels: np.ndarray) -> np.ndarray:
+    shot, before = shots[k], shots[k - 1] if k else None
+    fade = shot["fade"]
     frame = shot["draw"](t, shot["len"]).copy()
-    if shot["tag"]:
-        blend(frame, chip(shot["tag"]), ease(t / 0.18) if t < 0.18 else 1.0)
+    if before and t < fade:
+        was = before["draw"](before["len"] + t, before["len"])
+        frame = cv2.addWeighted(frame, ease(t / fade), was, 1 - ease(t / fade), 0)
+    soft = max(fade, 0.3) if before and fade else 0.0   # hard cuts change their labels at once
+    rising = ease((t - soft / 2) / (soft / 2)) if soft else 1.0
+    leaving = 1 - ease(t / (soft / 2)) if soft else 0.0
+    old_tag = before["tag"] if before else None
+    if shot["tag"] == old_tag:
+        if shot["tag"]:
+            blend(frame, chip(shot["tag"]))
+    else:
+        if old_tag and leaving > 0:
+            blend(frame, chip(old_tag), leaving)
+        if shot["tag"] and rising > 0:
+            blend(frame, chip(shot["tag"]), rising)
+    old_cap = before["cap"] if before else None
+    if old_cap and old_cap != shot["cap"] and leaving > 0:
+        blend(frame, caption(old_cap[0], old_cap[1], before["top"])[0], leaving)
     if shot["cap"]:
         over, at = caption(shot["cap"][0], shot["cap"][1], shot["top"])
-        blend(frame, over)
-        meter(frame, at, levels[min(len(levels) - 1, int((shot["start"] + t) * FPS))], shot["start"] + t)
+        a = 1.0 if shot["cap"] == old_cap else rising
+        if a > 0:
+            blend(frame, over, a)
+            if a > 0.9:
+                meter(frame, at, levels[min(len(levels) - 1, int((shot["start"] + t) * FPS))], shot["start"] + t)
     blend(frame, foot)
-    if shot["flash"] and t < 0.16:
-        k = 1 - t / 0.16
-        frame = (frame * (1 - 0.6 * k) + 255 * 0.6 * k).astype(np.uint8)
     return frame
 
 
@@ -661,7 +771,7 @@ def main():
     if a.stills:
         a.stills.mkdir(parents=True, exist_ok=True)
         for i, s in enumerate(c.shots):
-            Image.fromarray(frame_of(s, s["len"] * 0.75, foot, levels)).resize((480, 270)).save(a.stills / f"{i:03d}.jpg")
+            Image.fromarray(frame_of(c.shots, i, s["len"] * 0.75, foot, levels)).resize((480, 270)).save(a.stills / f"{i:03d}.jpg")
         return
     import imageio_ffmpeg
 
@@ -676,7 +786,7 @@ def main():
         now = f / FPS
         while k + 1 < len(c.shots) and now >= c.shots[k + 1]["start"]:
             k += 1
-        proc.stdin.write(frame_of(c.shots[k], now - c.shots[k]["start"], foot, levels).tobytes())
+        proc.stdin.write(frame_of(c.shots, k, now - c.shots[k]["start"], foot, levels).tobytes())
     proc.stdin.close()
     if proc.wait():
         raise SystemExit("ffmpeg failed")

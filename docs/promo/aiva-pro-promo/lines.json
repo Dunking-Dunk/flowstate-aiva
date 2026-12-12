@@ -1,5 +1,5 @@
 {
-  "note": "Every spoken line of the promo. role: aiva = the woman (Sarvam ritu), cust = the customer (Sarvam shubh). Prices and facts come from the demo packs; AIVA's lines are the app's real replies, shortened for speech.",
+  "note": "Every spoken line of the promo. role: aiva = the woman (Sarvam ritu), cust = the customer (Sarvam shubh); lang and speaker override these (the other languages and the people in the opening). Prices and facts come from the demo packs; AIVA's lines are the app's real replies, shortened for speech.",
   "lines": {
     "meet": {
       "role": "aiva",
@@ -127,7 +127,46 @@
     },
     "h_ask_c": {
       "role": "cust",
-      "text": "Do ticket chahiye, Marina Nights."
+      "text": "दो ticket चाहिए, Marina Nights.",
+      "lang": "hi-IN"
+    },
+    "h_ask_a": {
+      "role": "aiva",
+      "text": "सेवन फिफ्टीन शो के लिए C two और C three रखी हैं। हाँ बोलिए, या दूसरी seat चुनिए।",
+      "lang": "hi-IN"
+    },
+    "t_ask_c": {
+      "role": "cust",
+      "text": "Marina Nights-க்கு ரெண்டு டிக்கெட் வேணும்.",
+      "lang": "ta-IN",
+      "speaker": "vijay"
+    },
+    "t_ask_a": {
+      "role": "aiva",
+      "text": "ஏழு பதினைந்து காட்சிக்கு C four, C five வைத்துள்ளேன். ஆம் என்று சொல்லுங்கள், அல்லது வேறு இருக்கையைத் தொடுங்கள்.",
+      "lang": "ta-IN"
+    },
+    "o_en_c": {
+      "role": "cust",
+      "text": "Two tickets for tonight, please.",
+      "speaker": "priya"
+    },
+    "o_hi_c": {
+      "role": "cust",
+      "text": "भैया, एक अच्छा mixer दिखाइए।",
+      "lang": "hi-IN",
+      "speaker": "amit"
+    },
+    "o_ta_c": {
+      "role": "cust",
+      "text": "ஒரு மசாலா தோசை, ஒரு காபி.",
+      "lang": "ta-IN",
+      "speaker": "roopa"
+    },
+    "o_aiva": {
+      "role": "aiva",
+      "text": "हाँ जी, अभी करती हूँ!",
+      "lang": "hi-IN"
     }
   }
 }

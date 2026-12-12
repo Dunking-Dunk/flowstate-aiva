@@ -20,8 +20,8 @@ def api_key():
     sys.exit("no SARVAM_API_KEY or SARVAM_KEY in .env")
 
 
-def speak(key, text, speaker, pace):
-    body = {"text": text, "target_language_code": "en-IN", "model": "bulbul:v3", "speaker": speaker, "pace": pace,
+def speak(key, text, speaker, pace, lang="en-IN"):
+    body = {"text": text, "target_language_code": lang, "model": "bulbul:v3", "speaker": speaker, "pace": pace,
             "speech_sample_rate": SR, "output_audio_codec": "wav"}
     req = urllib.request.Request("https://api.sarvam.ai/text-to-speech", data=json.dumps(body).encode(),
                                  headers={"api-subscription-key": key, "Content-Type": "application/json"})
@@ -49,7 +49,7 @@ def main():
         f = out / f"{lid}.wav"
         if not f.exists():
             who, pace = (a.aiva, 1.05) if l["role"] == "aiva" else (a.cust, 1.05)
-            f.write_bytes(speak(key, l["text"], who, pace))
+            f.write_bytes(speak(key, l["text"], l.get("speaker", who), pace, l.get("lang", "en-IN")))
         info[lid] = round(dur(f), 3)
         print(lid, info[lid], flush=True)
     # per-recording-step view for record.py pass 2
