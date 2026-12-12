@@ -99,7 +99,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
   const [poke, setPoke] = useState(0);
   const [customerActs, setCustomerActs] = useState(0);
   const [health, setHealth] = useState<Health | null>(null);
-  const [showSetup, setShowSetup] = useState(true); // the setup note: on every load of the page, and again from the Help button
+  const [showSetup, setShowSetup] = useState(true); // the setup note: on every load of the demo page (a named shop's customers never see it unasked), and again from the Help button
   const [pack, setPack] = useState<string>("ticketing");
   const [stubMode, setStubMode] = useState(false);
   const [micNotice, setMicNotice] = useState<"noSpeech" | "network" | null>(null);
@@ -189,6 +189,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
       .then((c: KioskConfig | null) => {
         if (!c) return; // keep what the screen has; the built-in defaults still work
         setCfg(c);
+        if (c.shopName) setShowSetup(false);
         if (!engineMode().stub) setPack(c.activePack); // the brain sells the configured pack, so the screen must show it
         setLang((l) => (c.languages.includes(l) ? l : (c.languages[0] ?? "en")));
       })
