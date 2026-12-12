@@ -80,6 +80,22 @@ def may_be_side_talk(text: str, view: dict) -> bool:
     return not shopper.is_yes_or_no(text)
 
 
+def gate_interruptions(session, who: speaker_mod.Speaker) -> None:  # noqa: ANN001
+    """Sound while she is speaking cuts her off only when the camera sees someone facing the screen talking (speaker.Presence.may_interrupt). A voice from
+    behind, a phone call or another customer in the queue no longer stops her mid-sentence. With no camera message the library's own rule stands."""
+    activity = getattr(session, "_activity", None)
+    original = getattr(activity, "_interrupt_by_audio_activity", None)
+    if activity is None or original is None:  # a library change: keep the old behaviour rather than break the agent
+        log.warning("interruptions are not gated by the camera: this LiveKit version has no hook for it")
+        return
+
+    def gated() -> None:
+        if who.presence.may_interrupt():
+            original()
+
+    activity._interrupt_by_audio_activity = gated
+
+
 def room_start_options(env=None) -> dict:
     """Extra options for starting the session. AIVA_NOISE_CANCEL=bvc removes other voices and noise before anything hears the microphone; =nc removes noise only."""
     env = os.environ if env is None else env
@@ -477,6 +493,12 @@ class BrainAgent(Agent):
         if not text:
             return
         verdict = await self.hear_who()
+        if verdict and verdict.action == "new_customer":
+            # Somebody else has stepped up in place of the customer who left: the order, the memory of the visit and the voices of the last one are
+            # dropped, and what they just said is answered as the first words of a new visit.
+            log.info("a new customer has taken the counter: starting afresh")
+            self.visit.reset()
+            await self.respond(tap={"value": "restart"})
         self.speaking_now = visit_mod.who_label(verdict.who, verdict.role) if verdict else "customer"
         if verdict and verdict.action == "ignored":
             log.info("turn left unanswered (%s): %s", verdict.why, text[:80])
@@ -747,6 +769,7 @@ async def entrypoint(ctx: JobContext) -> None:
     inbox["fn"] = on_input
 
     await session.start(agent=agent, room=ctx.room, **room_start_options())
+    gate_interruptions(session, who)
     if want_avatar:
         # The face: a second participant plays the agent's voice with moving video. If it cannot start, the agent simply keeps
         # speaking directly and the kiosk keeps its drawn face.

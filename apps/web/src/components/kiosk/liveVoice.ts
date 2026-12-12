@@ -21,7 +21,7 @@ import type { PresenceMessage } from "@/modules/vision/people";
 export interface Heard {
   from: string | null;
   role: "orderer" | "companion" | "unknown";
-  action: "acted" | "confirm" | "repeat" | "ignored";
+  action: "acted" | "confirm" | "repeat" | "ignored" | "new_customer";
   why: string;
   voice: number | null;
 }
