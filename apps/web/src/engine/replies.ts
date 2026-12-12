@@ -90,6 +90,30 @@ export const SHARED_REPLIES: Replies = {
   },
 };
 
+const PLACEHOLDERS = /\{(\w+)\}/g;
+
+/**
+ * The pack's replies with a shop's own wording laid over them: `phrases[lang][key]` replaces that language's line of that reply. A line is taken only if the
+ * reply exists, it holds no {placeholder} the original lacks (the engine would leave it empty), and it is at most two sentences. Anything else is ignored,
+ * so a stored line can never break a turn.
+ */
+export function overlayPhrases(replies: Replies, phrases: Record<string, Record<string, string>> | undefined): Replies {
+  if (!phrases) return replies;
+  let out: Replies | null = null;
+  for (const [lang, lines] of Object.entries(phrases)) {
+    for (const [key, text] of Object.entries(lines ?? {})) {
+      const entry = replies[key];
+      const line = typeof text === "string" ? text.trim() : "";
+      if (!entry || !line || limitSentences(line) !== line) continue;
+      const original = new Set([...(entry.en ?? "").matchAll(PLACEHOLDERS)].map((m) => m[1]));
+      if ([...line.matchAll(PLACEHOLDERS)].some((m) => !original.has(m[1]))) continue;
+      out ??= { ...replies };
+      out[key] = { ...(out[key] ?? entry), [lang]: line };
+    }
+  }
+  return out ?? replies;
+}
+
 /** Keeps the first `max` sentences. Sentences end with . ! ? or the Devanagari danda. */
 export function limitSentences(text: string, max: number = SENTENCE_LIMIT): string {
   return text.trim().split(/(?<=[.!?।])\s+/).slice(0, max).join(" ");

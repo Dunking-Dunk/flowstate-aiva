@@ -31,7 +31,7 @@ export async function GET(req: Request) {
     // A counter that does two things names both, for the welcome screen.
     const packs = offeredPacks(config);
     const offers = packs.length > 1 ? packs.map((pack) => ({ pack, name: readManifest(pack).name })) : undefined;
-    return NextResponse.json({ ...(offers ? { offers } : {}), tenant, activePack, languages, turnMode, handsFree, camera, thresholds, faceStill: faceStillOn, avatar, settings, admin, demo, ...(who.identity.shop ? { shopName: who.identity.shop.name } : {}), ...(who.identity.preview ? { preview: { name: who.identity.kiosk?.name ?? "" } } : {}) });
+    return NextResponse.json({ ...(offers ? { offers } : {}), tenant, activePack, languages, turnMode, handsFree, camera, thresholds, faceStill: faceStillOn, avatar, settings, admin, demo, ...(who.identity.shop ? { shopName: who.identity.shop.name } : {}), ...(config.data?.consentText ? { consentText: config.data.consentText } : {}), ...(who.identity.preview ? { preview: { name: who.identity.kiosk?.name ?? "" } } : {}) });
   } catch (err) {
     console.error(err);
     return NextResponse.json({ error: "config_invalid" }, { status: 500 });

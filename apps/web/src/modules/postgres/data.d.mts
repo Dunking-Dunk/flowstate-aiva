@@ -114,6 +114,7 @@ export function setUserDisabled(db: Db, id: string, disabled: boolean): Promise<
 export function setUserPassword(db: Db, id: string, passwordHash: string): Promise<void>;
 export function touchLogin(db: Db, id: string): Promise<void>;
 export function deleteTurnsOfShop(db: Db, shop: string): Promise<number>;
+export function deleteTurnsOlderThan(db: Db, shop: string, cutoffMs: number): Promise<number>;
 export interface HistoryRow {
   id: number;
   itemId: string;

@@ -1,6 +1,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
+import { DataSettingsSchema } from "./dataPolicy";
+import { PersonaSchema } from "./persona";
+import { AgentSettingsSchema } from "./agentPrompt";
+import { ToolsSettingsSchema } from "./customTools";
 import { hasLiveKeys } from "./modes";
 import { NotesSchema, PaymentSchema, SellingSchema, StagesSchema, PresetSchema } from "./presets";
 import { VerticalSchema } from "./verticals";
@@ -58,6 +62,12 @@ export const ConfigSchema = z.strictObject({
   roles: z
     .record(VerticalSchema, z.strictObject({ prompt: z.string().trim().max(800).optional(), web: z.boolean().optional() }))
     .default({}),
+  /** How the assistant of one shop is worded (sections of manner, and lines it says on its own). Set by the platform team per shop; style only. */
+  agent: AgentSettingsSchema.optional(),
+  persona: PersonaSchema.optional(),
+  data: DataSettingsSchema.optional(),
+  /** The shop's own tools (calls to the store's web services) and which optional built-in tools are off. Set by the platform team per shop. */
+  tools: ToolsSettingsSchema.optional(),
   /** Keep what customers say (numbers and emails hidden) for the admin's Conversations page. */
   saveConversations: z.boolean().default(true),
   thresholds: z

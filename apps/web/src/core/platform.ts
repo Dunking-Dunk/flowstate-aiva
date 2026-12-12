@@ -7,7 +7,10 @@ import { createLlmFromEnv, type LlmEnv, type LlmNlu } from "@/modules/llm";
 import { SimulatedNotify } from "@/modules/notify/simulated";
 import { DemoPayment } from "@/modules/payment/demo";
 import { postgresCatalog } from "@/modules/postgres/catalog";
-import { mirrorEvent, mirrorCallCancelled, mirrorOrder, mirrorTurn } from "@/modules/postgres/mirror";
+import { mirrorAudit, mirrorEvent, mirrorCallCancelled, mirrorOrder, mirrorTurn } from "@/modules/postgres/mirror";
+import { effectiveSave, summaryOf } from "./dataPolicy";
+import { accepted, sendWebhook, type OrderPayload } from "./destinations";
+import { maybePurge } from "./retention";
 import { dbEnabled } from "@/modules/postgres/pool";
 import { PostgresSessionStore } from "@/modules/postgres/sessions";
 import { PostgresSeats } from "@/modules/postgres/seats";
@@ -171,6 +174,7 @@ export function runTurn(input: TurnInput, resolved?: Identity): Promise<TurnResu
       // An order staff must find again, or Stripe must name, or one that holds seats, gets a number that does not come round again soon.
       ...(method === "demo" && !dbEnabled() ? {} : { newOrderId: () => `AIVA-${crypto.randomInt(100_000, 1_000_000)}` }),
       defaultPack: pack,
+      phrases: config.agent?.phrases,
       timezone: identity.shop?.timezone, // the hours an item is served are the shop's own
       confidenceThreshold: config.thresholds.sttConfidence,
       maxQuestions: config.thresholds.maxQuestions,
@@ -205,14 +209,22 @@ export function runTurn(input: TurnInput, resolved?: Identity): Promise<TurnResu
     if (identity.preview) return result; // an admin trying a counter out: no conversation, no figures, no order in the shop's books
     recordTurn(input, result, config, pack, shop);
     if (input.tap?.kind === "button" && (input.tap.value === TAP.staffCancel || input.tap.value === TAP.restart)) mirrorCallCancelled(result.sessionId);
-    if (config.saveConversations) {
-      const line = turnRecord(input, result, pack, Date.now(), shop);
+    const save = effectiveSave(config.saveConversations, config.data);
+    if (save !== "off") {
+      const full = turnRecord(input, result, pack, Date.now(), shop);
+      const line = full && (save === "summary" ? summaryOf(full) : full); // summary: what happened, not what was said
       if (line) {
         appendTurn(line);
         mirrorTurn(line);
+        maybePurge(shop.shopId ?? "demo", config.data?.retentionDays);
       }
     }
     const created = result.events.find((e) => e.type === "order.created");
+    if (created?.type === "order.created" && shop.shopId && config.data?.webhook?.enabled && config.data.webhook.url) {
+      const hook = config.data.webhook;
+      const payload: OrderPayload = { event: "order.created", shop: shop.shopId, orderId: created.orderId, pack, total: created.total, lines: result.view.cart.map((l) => ({ label: l.label, qty: l.qty, unitPrice: l.unitPrice })), at: new Date().toISOString() };
+      void sendWebhook(hook, payload).then((r) => mirrorAudit("config", accepted(r) ? "order.sent" : "order.send_failed", null, { orderId: created.orderId, ...(r.ok ? { status: r.status } : { reason: r.reason, detail: r.detail }) }, shop.shopId, "app")).catch((err) => console.error("order webhook:", (err as Error).message));
+    }
     if (created?.type === "order.created") mirrorOrder({ orderId: created.orderId, sessionId: result.sessionId, pack, total: created.total, cart: result.view.cart, payMethod: result.view.pay?.method ?? "demo", ...shop });
     return result;
   });

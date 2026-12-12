@@ -5,6 +5,10 @@ services:
     build:
       context: .
       dockerfile: apps/web/Dockerfile
+    # Secrets of the shop's tools (TOOL_SECRET_*), one per line, kept out of git and out of the admin screens: copy .env.tools.example to .env.tools.
+    env_file:
+      - path: .env.tools
+        required: false
     ports:
       - "3000:3000"
     environment:
@@ -51,6 +55,10 @@ services:
       KIOSK_PAIRING: ${KIOSK_PAIRING:-}
       # Counters anyone may open at /shop/<kiosk id> without pairing, for a demo to send to someone. Ids separated by commas.
       PUBLIC_KIOSKS: ${PUBLIC_KIOSKS:-}
+      # The shop's own tools (admin > Tools) may call ONLY these hosts (comma separated). Empty means no tool can call anything. See .env.example.
+      TOOL_ALLOWED_HOSTS: ${TOOL_ALLOWED_HOSTS:-}
+      # "1" lets tools call private addresses (a service on this machine). For local testing only; never set it anywhere real.
+      AIVA_TOOLS_ALLOW_PRIVATE: ${AIVA_TOOLS_ALLOW_PRIVATE:-}
       AVATAR_FACE_DIR: /app/face
     volumes:
       - ./data:/app/data

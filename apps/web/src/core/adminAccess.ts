@@ -20,6 +20,8 @@ export const PERMISSIONS = {
   "platform.settings": "platform",
   /** Settings of one shop, from the allowed list. */
   "shop.settings": "shop",
+  /** How one shop's assistant is worded and which tools it has: our team's work, a shop manager never sees it (docs/AGENT-CONFIG-PLAN.md 2.1). */
+  "shop.agent": "platform",
   "catalog.read": "shop",
   "catalog.edit": "shop",
   /** Lists of names (stations, sizes) are shared by every shop of a vertical, so only the platform admin changes them. */

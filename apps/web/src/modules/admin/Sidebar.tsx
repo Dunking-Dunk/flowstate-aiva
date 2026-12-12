@@ -7,6 +7,9 @@ import { useEffect, useState } from "react";
 import {
   BarChart3,
   BellRing,
+  Bot,
+  Database,
+  UserRound,
   Boxes,
   ExternalLink,
   IndianRupee,
@@ -22,6 +25,7 @@ import {
   Store,
   Settings,
   Users,
+  Wrench,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -52,6 +56,10 @@ const ITEMS: Item[] = [
   { href: "/admin/catalog", label: "What you sell", hint: "Items, prices, what is sold out", icon: Boxes, group: "shop", show: () => true },
   { href: "/admin/kiosks", label: "Counters", hint: "Pair a screen, see who is online", icon: MonitorSmartphone, group: "shop", show: (c) => c.ownShop && c.database },
   { href: "/admin/shop", label: "Shop settings", hint: "Languages, timers, how it sounds", icon: SlidersHorizontal, group: "shop", show: (c) => c.ownShop && c.database },
+  { href: "/admin/agent", label: "Agent", hint: "How it talks, the lines it says", icon: Bot, group: "shop", show: (c) => c.platform && c.ownShop && c.database },
+  { href: "/admin/persona", label: "Persona", hint: "Name, voice, face", icon: UserRound, group: "shop", show: (c) => c.platform && c.ownShop && c.database },
+  { href: "/admin/data", label: "Data", hint: "What is kept, orders sent out", icon: Database, group: "shop", show: (c) => c.platform && c.ownShop && c.database },
+  { href: "/admin/tools", label: "Tools", hint: "Web services it may ask, such as stock", icon: Wrench, group: "shop", show: (c) => c.platform && c.ownShop && c.database },
   { href: "/admin/team", label: "Team", hint: "Who can sign in", icon: Users, group: "shop", show: (c) => c.ownShop && c.database },
   { href: "/admin/usage", label: "Usage and cost", hint: "Chats, orders, what it costs", icon: IndianRupee, group: "shop", show: (c) => c.database },
   { href: "/admin/places", label: "What the assistant understands", hint: "Places, sizes, uses: every shop of this kind", icon: Sparkles, group: "shared", show: (c) => c.platform },

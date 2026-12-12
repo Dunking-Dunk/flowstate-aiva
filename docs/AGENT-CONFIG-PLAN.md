@@ -193,6 +193,13 @@ These are small and can start before the admin pieces.
 | 8 | MCP source for the registry | 1.5 days | after the hackathon |
 | 9 | Create a store type from a template in the admin (N4); settings migration (N10); per-customer forget-me (N16) | 2.5 days | before the second real store |
 
+**Status, 12 December.** Steps 1 to 4 are built and tested (pages under Admin: Agent, Tools, Persona, Data; platform team only).
+- Step 1: HTTP tools with Test, host list, secret by name, per-call audit, kill switches. Built.
+- Step 2: five prompt sections, assembled preview, the six counter lines per language. Built. The kiosk's own welcome texts (`i18n.ts`) are not yet overridable.
+- Step 3: persona name and manner (prompt lines), voice per provider and pace (Sarvam), face through the existing module switches. Built. Not built: logo and accent colour, a photo for the photoreal face, per-counter voice (N17).
+- Step 4: what is kept (off, summary, full; the manager's switch can only tighten), retention (checked hourly and on save), consent line on the welcome screen, order webhook with a test button, delete-all. Built. Not built: asking the customer for name or phone (N2: needs a screen step run by the app), webhook retries, WhatsApp or email destinations.
+- Not done from the model in section 2.1: moving the manager-visible technical keys (`thresholds`, `stages`, `notes`, `selling`, `roles`, `kioskStation`) to platform-only, and the manager's plain-word page.
+
 The sizes are estimates. Steps 2 and 3 touch the same schema file and one person should do them in order; steps 1 and 4 touch different files and can go in parallel.
 
 ## 8. Second pass: gaps found by checking the plan against the code (12 December)

@@ -1,0 +1,34 @@
+import { adminContext } from "@/core/adminPage";
+import { currentConfig } from "@/core/configStore";
+import { PersonaSchema, type Face } from "@/core/persona";
+import { composeConfig } from "@/core/shops";
+import PersonaConsole from "@/modules/admin/PersonaConsole";
+import { Empty, PageHeader } from "@/modules/admin/ui";
+import { getShop } from "@/modules/postgres/data.mjs";
+import { getPool, readOrNull } from "@/modules/postgres/pool";
+
+export const dynamic = "force-dynamic";
+
+/** Who the assistant is for this shop: name, manner, voice, pace and face. Our team's page; a shop manager never sees it. */
+export default async function PersonaPage() {
+  const ctx = await adminContext("shop.agent");
+  if (!ctx) return <Empty>This page is for the platform team.</Empty>;
+  const pool = getPool();
+  if (!pool || ctx.shop === "demo") return <Empty>Open a shop first: the demo shop uses the platform settings.</Empty>;
+  const shop = await readOrNull(() => getShop(pool, ctx.shop), "read shop");
+  if (!shop) return <Empty>That shop could not be read.</Empty>;
+  let effective;
+  try {
+    effective = composeConfig(currentConfig().config, shop);
+  } catch (err) {
+    return <Empty>This shop&apos;s settings do not make a valid configuration: {(err as Error).message}</Empty>;
+  }
+  const parsed = PersonaSchema.safeParse(effective.persona ?? {});
+  const face: Face = effective.modules["avatar.video"]?.enabled === true ? "photoreal" : effective.modules["avatar.character"]?.enabled === false ? "drawn" : "character";
+  return (
+    <>
+      <PageHeader scope="shop" title="Persona" subtitle={`${shop.name}. Who the assistant is: its name, how it sounds and how it looks. Reaches the next customer.`} />
+      <PersonaConsole shop={{ id: shop.id, name: shop.name }} initial={parsed.success ? parsed.data : {}} face={face} />
+    </>
+  );
+}

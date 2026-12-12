@@ -5,6 +5,8 @@ import { defineConfig } from "vitest/config";
 import { fileURLToPath } from "node:url";
 
 export default defineConfig({
+  // Next keeps jsx as "preserve"; the tests that render a screen need it compiled.
+  oxc: { jsx: { runtime: "automatic" } },
   test: {
     include: ["tests/**/*.test.ts"],
     // Tests must never read or write the real data folder (edited catalogs, saved conversations, logs):

@@ -64,7 +64,7 @@ type Health = {
 };
 
 /** What the store has chosen in the admin (GET /api/config). Read at load and for every new customer. */
-type KioskConfig = SetupConfig & { activePack: string; shopName?: string; demo?: boolean; languages: LangCode[]; handsFree?: boolean; camera?: boolean; faceStill?: boolean; avatar?: "photoreal" | "character" | "drawn"; thresholds: { repromptMs: number; resetMs: number }; preview?: { name: string }; offers?: { pack: string; name: string }[] };
+type KioskConfig = SetupConfig & { activePack: string; shopName?: string; consentText?: string; demo?: boolean; languages: LangCode[]; handsFree?: boolean; camera?: boolean; faceStill?: boolean; avatar?: "photoreal" | "character" | "drawn"; thresholds: { repromptMs: number; resetMs: number }; preview?: { name: string }; offers?: { pack: string; name: string }[] };
 const DEFAULT_LANGUAGES: LangCode[] = ["en", "hi", "hinglish"];
 
 const newSessionId = () => `s_${Math.random().toString(36).slice(2, 10)}`;
@@ -951,6 +951,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
               <div className="flex flex-col gap-3">
                 <h1 className="m-0 text-[52px] font-extrabold leading-[1.05] tracking-tight portrait:text-7xl landscape:text-[40px]">{t.greetingTitle}</h1>
                 <p className="m-0 text-xl text-slate-500 portrait:text-3xl">{(cfg?.languages ?? DEFAULT_LANGUAGES).length > 1 || autoAvailable ? t.greetingSub : t.greetingSubOne}</p>
+                {cfg?.consentText && <p className="m-0 max-w-[60ch] text-base text-slate-500 portrait:text-2xl">{cfg.consentText}</p>}
               </div>
               <LanguagePicker lang={lang} onLang={pickLang} auto={autoLang} autoAvailable={autoAvailable} onAuto={pickAuto} large allowed={cfg?.languages ?? DEFAULT_LANGUAGES} />
               <div className="relative">

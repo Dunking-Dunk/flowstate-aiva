@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import re
 
 import aiohttp
 
@@ -226,7 +227,16 @@ DEFAULT_VOICES = {
 }
 
 
-def sarvam_settings(lang: str) -> dict:
+_VOICE_ID = re.compile(r"[A-Za-z0-9_.:-]{1,40}")
+
+
+def chosen(choice: dict | None, key: str) -> str:
+    """The voice the shop picked for one provider (admin > Persona), or "" for the standard. Only plain ids are taken: a value from the network is never trusted as it is."""
+    v = (choice or {}).get(key)
+    return v if isinstance(v, str) and _VOICE_ID.fullmatch(v) else ""
+
+
+def sarvam_settings(lang: str, choice: dict | None = None) -> dict:
     """How Sarvam speaks one language. SARVAM_TTS_MODEL and SARVAM_SPEAKER are the defaults; SARVAM_TTS_MODEL_HI / _SPEAKER_HI (also _EN, _TA) override them for one
     language, because bulbul:v4-flash voices belong to one language each (and has no woman's voice in Tamil), while bulbul:v3 voices speak every language.
     SARVAM_PACE (0.5 to 2), SARVAM_TEMPERATURE (0.01 to 1: lower is steadier, higher more expressive), SARVAM_PITCH (-0.5 to 0.5), SARVAM_LOUDNESS (0.1 to 2.5)
@@ -248,6 +258,12 @@ def sarvam_settings(lang: str) -> dict:
             out[key] = v
     if os.environ.get("SARVAM_PREPROCESS", "").strip().lower() in ("1", "true", "yes", "on"):
         out["enable_preprocessing"] = True
+    speaker_choice = chosen(choice, "sarvam")
+    if speaker_choice:  # one voice for every language of this shop: the v3 voices speak them all
+        out["model"], out["speaker"] = "bulbul:v3", speaker_choice
+    pace = (choice or {}).get("pace")
+    if isinstance(pace, (int, float)) and not isinstance(pace, bool) and 0.5 <= pace <= 2.0:
+        out["pace"] = float(pace)
     return out
 
 
@@ -277,28 +293,29 @@ def speaks(lang: str, mode: str = "brain", voice: str = "auto") -> bool:
     return bool(tts_chain(lang, mode, voice))
 
 
-def _gemini(lang: str):
+def _gemini(lang: str, choice: dict | None = None):
     return google.beta.GeminiTTS(
         model=GEMINI_TTS_MODEL,
-        voice_name=GEMINI_VOICE,
+        voice_name=chosen(choice, "gemini") or GEMINI_VOICE,
         api_key=os.environ.get("LLM_API_KEY", "").strip(),
         instructions=_STYLE[lang],
     )
 
 
-def _sarvam(lang: str):
+def _sarvam(lang: str, choice: dict | None = None):
     return sarvam.TTS(
         target_language_code=SARVAM_LANGUAGE[lang],
         speech_sample_rate=SAMPLE_RATE,
         api_key=sarvam_key(),
-        **sarvam_settings(lang),
+        **sarvam_settings(lang, choice),
     )
 
 
-def tts_for(lang: str, mode: str = "brain", voice: str = "auto"):
+def tts_for(lang: str, mode: str = "brain", voice: str = "auto", choice: dict | None = None):
+    """The voices for one language, first choice first. `choice` is what the shop picked in the admin (Role.voice): a speaker per provider and a pace."""
     voices = []
     for name in tts_chain(lang, mode, voice):
-        voices.append(deepgram.TTS(model=TTS_MODEL) if name == "deepgram" else _sarvam(lang) if name == "sarvam" else _gemini(lang))
+        voices.append(deepgram.TTS(model=chosen(choice, "deepgram") or TTS_MODEL) if name == "deepgram" else _sarvam(lang, choice) if name == "sarvam" else _gemini(lang, choice))
     if not voices:
         return None
     # One voice that fails (a quota, an outage) hands over to the next, within the same reply.

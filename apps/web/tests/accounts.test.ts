@@ -173,6 +173,7 @@ describe.skipIf(!URL)("roles on a real database", () => {
       "shops.manage": { platform: true, manager: false },
       "platform.settings": { platform: true, manager: false },
       "shop.settings": { platform: true, manager: true },
+      "shop.agent": { platform: true, manager: false },
       "catalog.read": { platform: true, manager: true },
       "catalog.edit": { platform: true, manager: true },
       "lists.read": { platform: true, manager: true },

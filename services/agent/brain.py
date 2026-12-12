@@ -57,6 +57,20 @@ class Brain:
             log.warning("brain unreachable: %s", e)
             return None
 
+    async def custom_tool(self, name: str, args: dict[str, Any]) -> dict[str, Any] | None:
+        """Runs one of the shop's own tools in the app (the address and secrets stay there). {"ok": True, "facts": {...}} or {"ok": False}; None if the app did not answer."""
+        body: dict[str, Any] = {"name": name, "args": args}
+        if self.shop:
+            body["shopId"] = self.shop
+            if self.kiosk:
+                body["kioskId"] = self.kiosk
+        try:
+            async with self.http.post(f"{ENGINE_URL}/api/agent/tool", json=body, headers={"Authorization": f"Bearer {_secret()}"}, timeout=aiohttp.ClientTimeout(total=6)) as r:
+                return await r.json() if r.status == 200 else None
+        except Exception as e:  # noqa: BLE001 - network, timeout, bad JSON: the tool simply failed
+            log.warning("custom tool %s: app unreachable: %s", name, e)
+            return None
+
 
 async def read_by_rules(http: aiohttp.ClientSession, text: str, lang: str, pack: str) -> set[str]:
     """The details the rules read in this sentence ("destination", "passengers"). Empty on any doubt."""
@@ -93,9 +107,16 @@ async def understood(http: aiohttp.ClientSession, text: str, lang: str, pack: st
         return True
 
 
-async def log_chat(http: aiohttp.ClientSession, session_id: str, lang: str, said: str, reply: str, confidence: float | None) -> None:
-    """Records a turn Gemini answered by itself, so the admin's Conversations page shows the whole chat."""
-    body = {"sessionId": session_id, "lang": lang, "said": said[:500], "reply": reply[:500]}
+async def log_chat(http: aiohttp.ClientSession, session_id: str, lang: str, said: str, reply: str, confidence: float | None, shop: str = "", kiosk: str = "", preview: bool = False) -> None:
+    """Records a turn Gemini answered by itself, so the admin's Conversations page shows the whole chat. It names the shop, so the shop's own save setting decides
+    whether anything is kept, and an admin's preview is never kept."""
+    body: dict[str, Any] = {"sessionId": session_id, "lang": lang, "said": said[:500], "reply": reply[:500]}
+    if shop:
+        body["shopId"] = shop
+        if kiosk:
+            body["kioskId"] = kiosk
+    if preview:
+        body["preview"] = True
     if confidence is not None:
         body["confidence"] = confidence
     try:

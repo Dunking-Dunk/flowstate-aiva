@@ -460,7 +460,7 @@ class BrainAgent(Agent):
             metro = await metro_data.get(self.http)
             if metro is None:
                 return None
-            tools = shopper.MetroTools(metro, self.here, self.lang)
+            tools = shopper.MetroTools(metro, self.here, self.lang, role)
         view = (self.last_result or {}).get("view", {})
         state = view.get("state")
         if state in ("PAY", "BILL", "END"):
@@ -533,7 +533,7 @@ class BrainAgent(Agent):
         self.remember_turn(text, reply, question)
         self.visit.screen(shown.get("view", {}))
         await self.publish(TOPIC_TURN, {"result": shown, "spoken": self.spoken()})
-        await log_chat(self.http, self.brain.session_id, self.brain.lang, text, reply, confidence)
+        await log_chat(self.http, self.brain.session_id, self.brain.lang, text, reply, confidence, self.brain.shop, self.brain.kiosk, self.brain.preview)
         return reply
 
     async def say_in_own_words(self, result: dict, fields: dict) -> dict:
@@ -636,7 +636,7 @@ class BrainAgent(Agent):
         # The kiosk shows the same screen with Gemini's words; events are emptied so nothing is replayed.
         shown = {**self.last_result, "reply": {**self.last_result["reply"], "text": said}, "events": []}
         await self.publish(TOPIC_TURN, {"result": shown, "spoken": self.spoken()})
-        await log_chat(self.http, self.brain.session_id, self.brain.lang, text, said, confidence)
+        await log_chat(self.http, self.brain.session_id, self.brain.lang, text, said, confidence, self.brain.shop, self.brain.kiosk, self.brain.preview)
         return said
 
     async def llm_node(self, chat_ctx, tools, model_settings):  # noqa: ANN001  (signature fixed by LiveKit)
@@ -785,7 +785,7 @@ async def entrypoint(ctx: JobContext) -> None:
 
     session = AgentSession(
         stt=stt_for("auto" if auto else lang, keyterms, hearing),
-        tts=tts_for(lang, mode, voice_pref),
+        tts=tts_for(lang, mode, voice_pref, early_role.voice if early_role else None),
         tts_text_transforms=["filter_markdown", "filter_emoji", native_script],
         llm=NoLLM(),
         vad=ctx.proc.userdata["vad"],
@@ -811,7 +811,7 @@ async def entrypoint(ctx: JobContext) -> None:
         """The customer speaks another language: the brain answers in it, the right voice speaks it, and the kiosk follows."""
         old, agent.lang = agent.lang, new
         brain.lang = BRAIN_LANGUAGE.get(new, new)
-        voice = tts_for(new, mode, voice_pref)
+        voice = tts_for(new, mode, voice_pref, agent.role.voice if agent.role else None)
         if voice is not None:
             agent.update_options(tts=voice)
         session.output.set_audio_enabled(speaks(new, mode, voice_pref) and not agent.voice_failed)

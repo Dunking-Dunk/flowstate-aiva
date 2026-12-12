@@ -1,4 +1,8 @@
 import { z } from "zod";
+import { DataSettingsSchema } from "./dataPolicy";
+import { PersonaSchema } from "./persona";
+import { AgentSettingsSchema } from "./agentPrompt";
+import { ToolsSettingsSchema } from "./customTools";
 import { LangSchema } from "./config";
 import { PresetIdSchema, NotesSchema, PaymentSchema, SellingSchema, StagesSchema } from "./presets";
 import { VerticalSchema } from "./verticals";
@@ -43,6 +47,11 @@ export type ShopSettings = z.infer<typeof ShopSettingsSchema>;
 
 /** What the platform admin may set for a shop: the above, and what the shop manager never sees. */
 export const PlatformShopSettingsSchema = ShopSettingsSchema.extend({
+  /** How the assistant is worded for this shop, and which tools it has. Our team sets these; a shop manager never sees them (docs/AGENT-CONFIG-PLAN.md 2.1). */
+  agent: AgentSettingsSchema.optional(),
+  persona: PersonaSchema.optional(),
+  data: DataSettingsSchema.optional(),
+  tools: ToolsSettingsSchema.optional(),
   turnMode: z.enum(["manual", "stt"]).optional(),
   speech: z.strictObject({ hearing: z.enum(["auto", "deepgram", "sarvam"]), voice: z.enum(["auto", "sarvam", "deepgram"]) }).partial().optional(),
   modules: z.record(z.string(), z.strictObject({ enabled: z.union([z.boolean(), z.literal("auto")]) })).optional(),

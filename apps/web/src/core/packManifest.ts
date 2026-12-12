@@ -6,6 +6,9 @@ import type { PackId } from "./packData";
 import { listVerticals } from "./verticals";
 import { PACKS_DIR } from "./paths";
 import { notesFor, presetOf, sellingFor, stagesFor, type Notes } from "./presets";
+import { agentVoice, personaLines, type AgentVoice } from "./persona";
+import { composePrompt } from "./agentPrompt";
+import { declarationOf, liveTools, type AgentToolDeclaration } from "./customTools";
 
 /**
  * A pack is an add-on: its data (flow, slots, catalog, replies) plus `pack.json`, which says what kind of assistant it is. The manifest holds
@@ -56,6 +59,10 @@ export interface EffectiveRole {
   needs: "ask" | "skip";
   /** Told to the assistant for one point of the sale: finding what they need, offering an add-on. */
   notes: Notes;
+  /** The shop's own tools, as the model is told of them: how to call each, never where it goes or which secret it uses. */
+  customTools: AgentToolDeclaration[];
+  /** The voice this shop chose for the assistant (empty when it takes the standard one). */
+  voice: AgentVoice;
 }
 
 export function effectiveRole(pack: PackId, config: AppConfig): EffectiveRole {
@@ -70,16 +77,19 @@ export function effectiveRole(pack: PackId, config: AppConfig): EffectiveRole {
     config.tone?.trim() && `The shop's tone: ${config.tone.trim()}`,
     config.note?.trim() && `About this counter: ${config.note.trim()}`,
   ].filter(Boolean).join("\n\n");
+  const explainOff = config.tools?.off?.includes("explain") === true;
   return {
     pack,
     name: m.name,
     role: m.role,
     place: m.place,
-    prompt: over?.prompt?.trim() ? over.prompt.trim() : standard,
+    prompt: composePrompt(over?.prompt?.trim() ? over.prompt.trim() : standard, config.agent?.sections, personaLines(config.persona)),
     upsell: sellingFor(config, pack).upsell !== false,
     needs: stagesFor(config, pack).needs ?? "ask",
     notes: notesFor(config, pack),
-    tools: m.tools.filter((t) => t !== "explain" || (sources.length > 0 && over?.web !== false)),
-    web: { enabled: sources.length > 0 && over?.web !== false, sources },
+    tools: m.tools.filter((t) => t !== "explain" || (sources.length > 0 && over?.web !== false && !explainOff)),
+    web: { enabled: sources.length > 0 && over?.web !== false && !explainOff, sources },
+    customTools: liveTools(config.tools).map(declarationOf),
+    voice: agentVoice(config.persona),
   };
 }

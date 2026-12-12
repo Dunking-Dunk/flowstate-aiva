@@ -30,7 +30,7 @@ import {
 } from "@/nlu";
 import { comboIds, modifierDelta, modifierWords, sellingPoints, servedAt } from "@/modules/catalog/rules";
 import { loadPack } from "./pack";
-import { hasReply, inr, limitSentences, renderReply, replyLang } from "./replies";
+import { hasReply, inr, limitSentences, overlayPhrases, renderReply, replyLang } from "./replies";
 import { chipsFor, displayValue, plainValue } from "./view";
 import { bestSeats, clock12, hallOf, rowWish, seatsInText, showInText, showKey, showTimes, upcomingShows, validSeat, type RowWish } from "./seats";
 
@@ -50,6 +50,8 @@ export interface EngineOptions {
   /** The pack every new session starts with (tenant.config.json `activePack`). */
   defaultPack: string;
   packsDir?: string;
+  /** Lines this shop worded itself, by language then reply key (`agent.phrases`). A line that cannot be used (see overlayPhrases) is ignored. */
+  phrases?: Record<string, Record<string, string>>;
   now?: () => number;
   /** The shop's time zone, for the hours an item is served (menu_from and menu_to). Default Asia/Kolkata. */
   timezone?: string;
@@ -206,7 +208,8 @@ async function runTurn(opts: EngineOptions, input: TurnInput): Promise<TurnResul
   const criticalThreshold = opts.criticalConfidence ?? 0.9;
   const now = opts.now ?? Date.now;
   const pack = loadPack(opts.defaultPack, opts.packsDir);
-  const { flow, machine, slots: specs, replies, upsell } = pack;
+  const { flow, machine, slots: specs, upsell } = pack;
+  const replies = overlayPhrases(pack.replies, opts.phrases);
   const lang = input.lang;
   const data = loadLangData(lang, opts.packsDir);
   const events: BusEvent[] = [];

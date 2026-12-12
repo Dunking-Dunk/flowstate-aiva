@@ -3,7 +3,7 @@ import os
 
 os.environ.setdefault("DEEPGRAM_API_KEY", "test-deepgram")  # the agent always runs with it; tests assume English is spoken
 
-from voice import BRAIN_LANGUAGE, KEYTERM_TOKEN_BUDGET, STT_LANGUAGE, SPEAKS, _cost, fit_keyterms, sarvam_settings, sarvam_vad_options, side_talk, speaks, stalled_turn
+from voice import BRAIN_LANGUAGE, KEYTERM_TOKEN_BUDGET, STT_LANGUAGE, SPEAKS, _cost, chosen, fit_keyterms, sarvam_settings, sarvam_vad_options, side_talk, speaks, stalled_turn
 
 # the list that made Deepgram answer HTTP 400: Devanagari and Tamil names mixed in with Latin ones
 MIXED = ["Central", "Airport", "सेंट्रल", "சென்ட்ரல்", "central station", "sentral", "विमान", "பழைய கோட்டை"] * 8
@@ -236,6 +236,22 @@ def test_latin_hinglish_is_turned_into_native_script_only_for_the_voice_and_neve
         assert asyncio.run(to_native_script(None, "  ", "thanglish")) == "  "
     finally:
         _keys(True, False)
+
+
+
+def test_a_shops_own_voice_replaces_the_standard_one_and_bad_values_are_ignored():
+    import role as role_mod
+
+    plain = sarvam_settings("hi")
+    assert plain["model"] == "bulbul:v4-flash" and "pace" not in plain
+    own = sarvam_settings("hi", {"sarvam": "priya", "pace": 0.85})
+    assert own["model"] == "bulbul:v3" and own["speaker"] == "priya" and own["pace"] == 0.85  # the v3 voices speak every language
+    assert sarvam_settings("ta", {"sarvam": "priya"})["speaker"] == "priya"
+    bad = sarvam_settings("hi", {"sarvam": "x; drop table", "pace": 9, "deepgram": 3})
+    assert bad["model"] == "bulbul:v4-flash" and "pace" not in bad  # not an id, out of range
+    assert chosen({"gemini": "Charon"}, "gemini") == "Charon" and chosen({"gemini": ""}, "gemini") == "" and chosen(None, "gemini") == ""
+    assert role_mod.from_json({"pack": "tv-retail", "voice": {"sarvam": "priya"}}).voice == {"sarvam": "priya"}
+    assert role_mod.from_json({"pack": "tv-retail", "voice": "nope"}).voice == {}
 
 
 if __name__ == "__main__":

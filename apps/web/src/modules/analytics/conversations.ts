@@ -140,6 +140,20 @@ export function clearConversations(file: string = CONVERSATIONS_FILE, shop?: str
   return removed;
 }
 
+/** Deletes one shop's saved turns older than `cutoff` (milliseconds since 1970), from the current file and the rotated one. Returns how many were removed. */
+export function pruneConversations(shop: string, cutoff: number, file: string = CONVERSATIONS_FILE): number {
+  let removed = 0;
+  for (const f of [file, `${file}.1`]) {
+    const all = readTurns(f);
+    const keep = all.filter((t) => shopOfTurn(t) !== shop || t.ts >= cutoff);
+    if (keep.length !== all.length) {
+      removed += all.length - keep.length;
+      rewrite(f, keep);
+    }
+  }
+  return removed;
+}
+
 // --- grouping ------------------------------------------------------------------------------------
 
 export type ConversationOutcome = "Paid" | "Staff called" | "Timed out" | "Started over" | "Finished" | "In progress" | "Left";

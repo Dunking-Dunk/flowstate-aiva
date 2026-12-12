@@ -634,6 +634,11 @@ export async function deleteTurnsOfShop(db, shop) {
   return (await db.query("delete from turns where shop_id = $1", [shopOf(shop)])).rowCount ?? 0;
 }
 
+/** Removes a shop's saved conversations older than a time (retention). Returns how many turns went. */
+export async function deleteTurnsOlderThan(db, shop, cutoffMs) {
+  return (await db.query("delete from turns where shop_id = $1 and ts < to_timestamp($2 / 1000.0)", [shopOf(shop), cutoffMs])).rowCount ?? 0;
+}
+
 /** The change log of one pack's catalog in a shop, newest first. */
 export async function catalogHistory(db, shop, pack, limit = 50) {
   return (

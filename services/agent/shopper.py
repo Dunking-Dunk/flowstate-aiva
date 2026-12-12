@@ -413,6 +413,38 @@ METRO_DECLS = [
 ]
 
 
+_GEMINI_TYPES = {"string": "STRING", "integer": "INTEGER", "number": "NUMBER", "boolean": "BOOLEAN"}
+
+CUSTOM_RULE = """
+- The store added tools of its own ({names}). They ask the store's own systems and return what those know (store_data). Call one when the customer asks for what it covers, and fill in a detail only when the customer said it or it is clear from the screen; never guess an optional one. Then say only what it returned. If a tool says it could not be reached, tell the customer plainly that you cannot check that just now and offer to call staff; never guess the answer."""
+
+
+def custom_declarations(tools: list[dict]) -> list[dict]:
+    """The shop's own tools as the model is told of them. The app holds the address and the secrets; the agent only knows how to call each."""
+    out = []
+    for t in tools:
+        props: dict = {}
+        for p in t.get("params", []):
+            said = p["description"] if p.get("description") else ""
+            note = "" if p.get("required") else " (optional: send it only if the customer said it)"
+            props[p["name"]] = {"type": _GEMINI_TYPES[p["type"]], **({"description": said + note} if said or note else {}), **({"enum": p["values"]} if p.get("values") else {})}
+        out.append(_decl(t["name"], t["description"], props if props else None, [p["name"] for p in t.get("params", []) if p.get("required")]))
+    return out
+
+
+async def run_custom_tool(tool: dict, args: dict, ctx: "Ctx") -> "Outcome":
+    """One of the shop's own tools. What comes back is only the fields the admin chose, and the model may quote them (the guard counts them as facts)."""
+    if ctx.on_wait:
+        ctx.on_wait()
+    out = await ctx.brain.custom_tool(tool["name"], args if isinstance(args, dict) else {})
+    facts = out.get("facts") if isinstance(out, dict) and out.get("ok") else None
+    if isinstance(facts, dict) and facts:
+        log.info("custom tool %s: answered", tool["name"])
+        return Outcome({"ok": True, "store_data": facts, "note": "From the store's own system. Say only this."}, local=True)
+    log.info("custom tool %s: no answer", tool["name"])
+    return Outcome({"ok": False, "store_says": "The store's system could not be reached just now. Tell the customer plainly that you cannot check that right now and offer to call staff. Do not guess."})
+
+
 def describe_details(details: dict) -> str:
     out = []
     for slot, spec in (details or {}).items():
@@ -492,7 +524,8 @@ class SalesTools:
         self.shop, self.role, self.several = shop, role, several
         self.extras = {i["id"]: i for i in role.items if (i.get("attrs") or {}).get("kind") == "addon" and (i.get("attrs") or {}).get("stock") is not False}
         self.can_look_up = role.has("explain") and role.web_enabled and bool(role.sources) and webexplain.available()
-        self.declarations = sales_declarations(shop, role.details, self.can_look_up, several)
+        self.custom = {t["name"]: t for t in role.custom_tools}
+        self.declarations = sales_declarations(shop, role.details, self.can_look_up, several) + custom_declarations(role.custom_tools)
 
     def system(self, role: Role, lang: str, style: str) -> str:
         extras = "\n".join(f"{i['id']} | {i['label']} | Rs {int(i['price'])}" for i in self.extras.values()) or "none"
@@ -502,7 +535,7 @@ class SalesTools:
             lookup=LOOK_UP_RULE if self.can_look_up else "",
             place=role.place or "a television showroom", language=chat.LANGUAGE_NAME.get(lang, "English"), style=style,
             catalog=self.shop.rows(), extras=extras, details=describe_details(role.details),
-        ) + (SEVERAL_RULE if self.several else "") + ("" if role.upsell else NO_OFFER_RULE) + (NO_QUESTIONS_RULE if role.needs == "skip" else "") + stage_notes(role)
+        ) + (SEVERAL_RULE if self.several else "") + ("" if role.upsell else NO_OFFER_RULE) + (NO_QUESTIONS_RULE if role.needs == "skip" else "") + stage_notes(role) + (CUSTOM_RULE.format(names=", ".join(self.custom)) if self.custom else "")
 
     def facts_for(self, said: str) -> str:
         """The catalogue rows of the products the reply names (in full, or as "Orbit 1000"), so a spec or price quoted for the product it belongs to is a fact."""
@@ -569,6 +602,8 @@ class SalesTools:
         return None
 
     async def call(self, name: str, args: dict, ctx: Ctx) -> Outcome:
+        if name in self.custom:
+            return await run_custom_tool(self.custom[name], args, ctx)
         if name == "look_up":
             return await self._look_up(args, ctx)
         if name == "product_details":
@@ -627,10 +662,10 @@ class SalesTools:
 
 
 class MetroTools:
-    declarations = METRO_DECLS
-
-    def __init__(self, metro: Metro, here: str, lang: str) -> None:
+    def __init__(self, metro: Metro, here: str, lang: str, role: Role | None = None) -> None:
         self.metro, self.here, self.lang = metro, here, lang
+        self.custom = {t["name"]: t for t in (role.custom_tools if role else [])}
+        self.declarations = METRO_DECLS + custom_declarations(role.custom_tools if role else [])
 
     def system(self, role: Role, lang: str, style: str) -> str:
         m = self.metro
@@ -640,7 +675,7 @@ class MetroTools:
             source="the tools returned or the screen shows",
             place=role.place or "a Chennai Metro ticket counter", here_name=m.stations.get(self.here, {}).get("name", "Chennai Central"),
             language=chat.LANGUAGE_NAME.get(lang, "English"), style=style, stations=stations, places=m.catalog_for_model(),
-        )
+        ) + (CUSTOM_RULE.format(names=", ".join(self.custom)) if self.custom else "")
 
     def facts_for(self, said: str) -> str:
         return ""  # a route, a stop count and a fare are only ever what a tool returned
@@ -657,6 +692,8 @@ class MetroTools:
 
     async def call(self, name: str, args: dict, ctx: Ctx) -> Outcome:
         m, lang = self.metro, ctx.lang
+        if name in self.custom:
+            return await run_custom_tool(self.custom[name], args, ctx)
         if name == "set_trip":
             slots: dict = {}
             if args.get("destination") is not None:
@@ -868,7 +905,7 @@ async def run_tools(
     limits = SALES_LIMITS if selling else METRO_LIMITS
     declarations = tools.declarations
     if answer_only:
-        allowed = {"look_up", "product_details", "add_extra"} if is_adding(text) else {"look_up", "product_details"}
+        allowed = ({"look_up", "product_details", "add_extra"} if is_adding(text) else {"look_up", "product_details"}) | set(getattr(tools, "custom", {}))  # the shop's own tools only read
         declarations = [d for d in declarations if d["name"] in allowed]
         system += "\n\nThe store is waiting for the customer's answer to its question. Answer what they asked and ask nothing: the store repeats its question itself. Only add an extra if they clearly asked you to."
     if may_stay_silent:

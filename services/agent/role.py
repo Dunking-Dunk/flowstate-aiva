@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 from dataclasses import dataclass, field
 
 import aiohttp
@@ -32,9 +33,34 @@ class Role:
     upsell: bool = True  # whether this counter offers add-ons on its own
     needs: str = "ask"  # "skip": show products without asking about them first
     notes: dict = field(default_factory=dict)  # wording for one point of the sale: "finding", "offering"
+    voice: dict = field(default_factory=dict)  # the voice this shop chose (admin > Persona): sarvam, deepgram, gemini speaker ids and a pace; empty is the standard voice
+    custom_tools: list = field(default_factory=list)  # the shop's own tools, as declared by the app: name, description, params (never an address or a secret)
 
     def has(self, tool: str) -> bool:
         return tool in self.tools
+
+
+_PARAM_TYPES = ("string", "integer", "number", "boolean")
+
+
+def _custom_tools(raw: object) -> list[dict]:
+    """The tools the shop added, kept only if they are well formed (a tool the model cannot call properly is left out, not half-offered)."""
+    out: list[dict] = []
+    for t in raw if isinstance(raw, list) else []:
+        try:
+            name = str(t["name"])
+            if not re.fullmatch(r"[a-z][a-z0-9_]{2,39}", name) or any(c["name"] == name for c in out):
+                continue
+            params = []
+            for p in t.get("params") or []:
+                if not re.fullmatch(r"[a-z][a-z0-9_]{0,29}", str(p["name"])) or p.get("type") not in _PARAM_TYPES:
+                    raise ValueError("parameter")
+                values = [str(v) for v in p.get("values") or []][:20]
+                params.append({"name": str(p["name"]), "type": p["type"], "description": str(p.get("description", ""))[:120], "required": p.get("required") is True, **({"values": values} if values else {})})
+            out.append({"name": name, "description": str(t["description"])[:300], "params": params[:6]})
+        except Exception:  # noqa: BLE001 - one malformed tool must not take the others down
+            continue
+    return out[:8]
 
 
 def from_json(data: dict) -> Role | None:
@@ -47,7 +73,7 @@ def from_json(data: dict) -> Role | None:
             name=str(data.get("name", "")),
             kind="sales" if data.get("role") == "sales" else "guide",
             place=str(data.get("place", ""))[:200],
-            prompt=str(data.get("prompt", "")).strip()[:2200],  # the catalogue type's words, a preset's manner, the shop's tone and a counter's note
+            prompt=str(data.get("prompt", "")).strip()[:5200],  # the catalogue type's words, a preset's manner, the shop's tone, a counter's note and the shop's own sections (3000 at most)
             tools=tools,
             web_enabled=bool(web.get("enabled")),
             sources=[s for s in web.get("sources", []) if isinstance(s, str)],
@@ -56,6 +82,8 @@ def from_json(data: dict) -> Role | None:
             items=[i for i in data.get("items", []) if isinstance(i, dict) and "id" in i and "price" in i],
             details=data.get("details") if isinstance(data.get("details"), dict) else {},
             upsell=data.get("upsell") is not False,
+            custom_tools=_custom_tools(data.get("customTools")),
+            voice=data.get("voice") if isinstance(data.get("voice"), dict) else {},
         )
     except Exception:  # noqa: BLE001 - a reply of the wrong shape
         return None
