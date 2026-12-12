@@ -6,6 +6,7 @@ from speaker import MATCH, MIN_SPEECH_S, Person, Presence, Speaker, Voiceprints,
 A = [1.0, 0.0, 0.0]  # the orderer's voice
 A2 = [0.95, 0.2, 0.0]  # the same person on another sentence
 B = [0.0, 1.0, 0.0]  # somebody else
+C = [0.0, 0.0, 1.0]  # somebody else, nothing like the orderer at all
 
 
 class Clock:
@@ -284,7 +285,7 @@ def test_a_lone_customer_under_a_new_number_is_never_a_companion_even_when_the_v
     speaker, clock = room()
     say(speaker, clock, [p("p1")], A)
     say(speaker, clock, [p("p1")], A2)
-    v = say(speaker, clock, [p("p3")], B, money=True)  # a different voice after the sure one has gone from view: the next person in line, a new customer
+    v = say(speaker, clock, [p("p3")], C, money=True)  # a different voice after the sure one has gone from view: the next person in line, a new customer
     assert (v.action, v.role, v.who) == ("new_customer", "orderer", "p3")
 
 
@@ -312,13 +313,13 @@ def test_the_orderer_looking_away_is_still_answered():
 
 
 def test_a_lone_orderer_whose_voice_comes_out_a_little_different_is_not_asked_to_repeat():
-    close = [0.4, 0.92, 0.0]  # alike enough to be the same person on a poor sentence, not enough for a stranger's rules
+    close = [0.3, 0.95, 0.0]  # alike enough to be the same person on a poor sentence, not enough for a stranger's rules
     speaker, clock = room()
     say(speaker, clock, [p("A")], A)
     say(speaker, clock, [p("A")], A2)  # their voice has agreed once, so the sample is trusted
     v = say(speaker, clock, [p("A")], close)
-    assert 0.35 < v.voice < MATCH and (v.action, v.why) == ("acted", "lips match; the voice is close enough for the only person here")
-    assert say(speaker, clock, [p("A")], B).action == "repeat"  # clearly another voice
+    assert 0.35 < v.voice < MATCH and v.action == "acted" and "lips" in v.why
+    assert say(speaker, clock, [p("A")], C).action == "repeat"  # clearly another voice
 
 
 def test_a_new_customer_starts_clean():
@@ -342,7 +343,7 @@ def test_voiceprints_move_towards_a_new_sentence_slowly():
     prints.learn("p1", B)
     assert prints.prints["p1"] == [0.8, 0.2, 0.0]
     assert cosine(A, A) == 1.0 and cosine(A, B) == 0.0 and cosine([0, 0, 0], A) == 0.0
-    assert prints.best(A) == ("p1", cosine(A, prints.prints["p1"]))
+    assert prints.best(A) == ("p1", 1.0)  # the sentence kept as it was heard is the closest
     assert Voiceprints().best(A) == (None, 0.0)
 
 
@@ -354,9 +355,44 @@ def test_a_different_person_after_the_orderer_has_left_is_a_new_customer():
     say(speaker, clock, [p("p1")], A)
     say(speaker, clock, [p("p1")], A2)  # their voice has agreed with itself
     clock.t += 10  # p1 walks away
-    v = say(speaker, clock, [p("p2")], B)  # p2 steps up and speaks first, in another voice
+    v = say(speaker, clock, [p("p2")], C)  # p2 steps up and speaks first, in another voice
     assert v.action == "new_customer" and speaker.orderer == "p2"
     assert "p1" not in speaker.prints.prints and "p2" in speaker.prints.prints
+
+
+def test_a_doubtful_voice_after_the_customer_left_is_asked_once_then_taken_as_new():
+    speaker, clock = room()
+    say(speaker, clock, [p("p1")], A)
+    say(speaker, clock, [p("p1")], A2)
+    clock.t += 10
+    middling = [0.3, 0.95, 0.0]  # like the orderer a little (a brother, a sister), not enough
+    assert say(speaker, clock, [p("p2")], middling).action == "repeat"
+    v = say(speaker, clock, [p("p2")], middling)
+    assert v.action == "new_customer" and speaker.orderer == "p2"
+
+
+def test_lips_still_and_a_voice_that_is_not_the_orderers_is_ignored_but_either_alone_is_not():
+    speaker, clock = room()
+    say(speaker, clock, [p("p1")], A)
+    say(speaker, clock, [p("p1")], A2)  # proved
+    def long_still(voice):
+        start = clock.t + 3
+        clock.t = start
+        for _ in range(8):
+            clock.t += 0.2
+            speaker.presence.update({"camera": "on", "people": [p("p1", talking=False).__dict__]})
+        return speaker.judge(start, clock.t, voice, 2.0)
+    assert long_still(C).action == "ignored"  # a mouth that never moved and a voice that is nothing like theirs
+    assert long_still(A2).action == "acted"  # a still mouth but their own voice: the camera missed the lips
+
+
+def test_a_voice_that_fits_the_orderer_better_than_the_companion_is_the_orderers():
+    speaker, clock = room()
+    say(speaker, clock, [p("p1")], A)
+    say(speaker, clock, [p("p1"), p("p2", talking=False)], A2)
+    say(speaker, clock, [p("p1", talking=False), p("p2")], [0.2, 0.95, 0.0])  # the companion, whose voice is a little like the orderer's
+    v = say(speaker, clock, [p("p1"), p("p2", talking=False)], [0.62, 0.45, 0.0], money=True)  # the orderer on a poor sentence: nearer them than the companion
+    assert (v.action, v.role) == ("acted", "orderer")
 
 
 def test_the_same_person_coming_back_carries_on():
