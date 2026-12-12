@@ -51,8 +51,11 @@ services:
       KIOSK_PAIRING: ${KIOSK_PAIRING:-}
       # Counters anyone may open at /shop/<kiosk id> without pairing, for a demo to send to someone. Ids separated by commas.
       PUBLIC_KIOSKS: ${PUBLIC_KIOSKS:-}
+      AVATAR_FACE_DIR: /app/face
     volumes:
       - ./data:/app/data
+      # The photo the photoreal face is drawn from, so the kiosk shows that person before the video connects (no poster needed).
+      - ${DITTO_FACE_DIR:-./services/avatar/input}:/app/face:ro
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/health"]
       start_period: 5s
