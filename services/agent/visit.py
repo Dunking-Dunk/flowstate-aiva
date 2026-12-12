@@ -51,12 +51,18 @@ class Visit:
         self.notes: list[tuple[str, str]] = []  # who, what to remember
         self.looked_at: list[str] = []
         self.declined: list[str] = []
+        self.background: list[str] = []  # what was heard from nobody in view (not her customer): never answered, only known
         self._view: dict = {}
 
     def heard(self, who: str, said: str, reply: str, personal: bool = False) -> None:
         if personal or not said:
             return
         self.turns = (self.turns + [(who, said[:SAID_CHARS], (reply or "")[:REPLY_CHARS])])[-TURNS_KEPT:]
+
+    def overheard(self, said: str) -> None:
+        """A sentence that was not the customer's (a voice nobody in view was making). Kept short and only the last few, so she knows the room is not quiet."""
+        if said and not re.search(r"\d{6,}|@", said):
+            self.background = (self.background + [said[:SAID_CHARS]])[-3:]
 
     def note(self, who: str, facts: list[str], number: int | None = None) -> None:
         """`number` is the visit the sentence belonged to: a note that arrives after that visit has ended is dropped."""
@@ -93,13 +99,14 @@ class Visit:
 
     def for_model(self, speaking: str = "customer") -> dict:
         """The block the model is given with each sentence. Empty before anything has happened."""
-        if not (self.turns or self.notes or self.looked_at or self.declined):
+        if not (self.turns or self.notes or self.looked_at or self.declined or self.background):
             return {}
         return {
             "speaking_now": speaking,
             **({"what_you_know": [f"{who}: {fact}" for who, fact in self.notes]} if self.notes else {}),
             **({"looked_at": self.looked_at} if self.looked_at else {}),
             **({"declined_offers": self.declined} if self.declined else {}),
+            **({"overheard_not_for_you": self.background} if self.background else {}),
             **({"earlier": [{"who": w, "said": s, "you_answered": r} for w, s, r in self.turns[-TURNS_SHOWN:]]} if self.turns else {}),
         }
 
