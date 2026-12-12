@@ -162,6 +162,15 @@ class Presence:
         people = self.frames[-1][2]
         return any(p.talking and p.facing for p in people)
 
+    def lips_last_moved(self) -> float | None:
+        """When somebody facing the screen last had their lips moving, on this presence's clock; None when nobody has in the camera's memory (or there is no camera)."""
+        if not self.watching():
+            return None
+        for at, kind, people in reversed(self.frames):
+            if kind == "on" and any(p.talking and p.facing for p in people):
+                return at
+        return None
+
     def together(self, a: str, b: str) -> bool:
         """Were these two seen side by side lately? Then they are two people, not one person the camera lost and found again."""
         return any({a, b} <= {p.id for p in people} for _, _, people in self.frames)

@@ -80,6 +80,22 @@ def may_be_side_talk(text: str, view: dict) -> bool:
     return not shopper.is_yes_or_no(text)
 
 
+LIPS_QUIET_S = 1.0  # the customer's mouth has been still this long
+LIPS_MIN_OPEN_S = 1.5  # and the turn has been open at least this long
+
+
+def lips_say_done(turn: dict, presence: "speaker_mod.Presence", now: float) -> bool:
+    """A voice that never stops (a relative talking behind the customer, a TV) keeps the library's turn open for ever, so the customer is never answered. The camera
+    knows better: they spoke (their lips moved during this turn) and their mouth has been still for a second. Only with a camera, and only when they did move."""
+    if turn["user"] != "speaking" or now - turn["since"] < LIPS_MIN_OPEN_S:
+        return False
+    moved = presence.lips_last_moved()
+    if moved is None:
+        return False
+    began = max(turn["since"], turn["committed_at"])
+    return moved > began and now - moved >= LIPS_QUIET_S
+
+
 def gate_interruptions(session, who: speaker_mod.Speaker, agent: "BrainAgent") -> None:  # noqa: ANN001
     """Two places where the library cuts her off, both made to ask the camera and the voice first:
       1. sound while she speaks (the voice detector, or the first words the recogniser hears): only when somebody facing the screen has their lips moving
@@ -381,7 +397,9 @@ class BrainAgent(Agent):
         about_product = state == "UPSELL" and role.kind == "sales" and any(str(i["attrs"].get("brand") or "").lower() in text.lower() for i in tools.shop.items.values() if i["attrs"].get("brand"))
         if waiting and not (adding_more or about_product or shopper.is_asking(text) or shopper.is_adding(text)):
             return None
-        answer_only = not adding_more and (waiting or (state == "UPSELL" and (about_product or shopper.is_asking(text))))
+        # Every tool stays open at every step: the model decides what the sentence needs (show the list, change the order, answer in words). A plain yes or no
+        # never reaches it (the rules take those above), and the tools' own guards still refuse a wrong or invented change.
+        answer_only = False
         if role.kind != "sales" and not shopper.is_asking(text) and " from " not in f" {text.lower()} ":
             # "2 tickets to Egmore": the rules read both every time, the model dropped one of them about half the time
             if {"destination", "passengers"} <= await read_by_rules(self.http, text, self.brain.lang, self.brain.pack):
@@ -689,7 +707,7 @@ async def entrypoint(ctx: JobContext) -> None:
     log.info("role: %s", f"{agent.role.name} (tools: {', '.join(agent.role.tools) or 'none'}, web {'on' if agent.role.web_enabled else 'off'})" if agent.role else "built-in")
 
     heard_words = {"n": 0}
-    turn = {"user": "listening", "interim": "", "text_at": 0.0, "since": 0.0}  # what the customer's turn looks like right now (see voice.stalled_turn)
+    turn = {"user": "listening", "interim": "", "text_at": 0.0, "since": 0.0, "committed_at": 0.0}  # what the customer's turn looks like right now (see voice.stalled_turn)
 
     def apply_language(new: str) -> None:
         """The customer speaks another language: the brain answers in it, the right voice speaks it, and the kiosk follows."""
@@ -741,6 +759,13 @@ async def entrypoint(ctx: JobContext) -> None:
             if stalled_turn(turn["user"], turn["interim"], turn["text_at"], now):
                 log.info("turn closed on the text: the voice detector still heard sound %.1f s after the last word (%d characters)", now - turn["text_at"], len(turn["interim"]))
                 turn["interim"] = ""
+                try:
+                    await session.commit_user_turn()
+                except Exception as e:  # noqa: BLE001 - never let the safety net end the conversation
+                    log.warning("could not close the turn: %s", type(e).__name__)
+            elif lips_say_done(turn, who.presence, now):
+                log.info("turn closed on the lips: the customer's mouth stopped %.1f s ago, but a voice behind them kept the sound going", now - (who.presence.lips_last_moved() or now))
+                turn["committed_at"] = now
                 try:
                     await session.commit_user_turn()
                 except Exception as e:  # noqa: BLE001 - never let the safety net end the conversation

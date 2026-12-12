@@ -539,6 +539,18 @@ def test_two_models_signatures_joined_have_the_average_cosine_of_the_models():
     assert abs(speaker_module.cosine(one.embed(x), two.embed(x)) - 0.48) < 1e-6
 
 
+def test_the_camera_knows_when_the_customers_lips_last_moved():
+    speaker, clock = room()
+    assert speaker.presence.lips_last_moved() is None
+    clock.t += 1
+    speaker.presence.update({"camera": "on", "people": [p("p1", talking=True).__dict__]})
+    moved = clock.t
+    for _ in range(5):
+        clock.t += 0.2
+        speaker.presence.update({"camera": "on", "people": [p("p1", talking=False).__dict__]})
+    assert speaker.presence.lips_last_moved() == moved
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):
