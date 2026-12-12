@@ -711,6 +711,14 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
     },
   });
 
+  // "Are you still there?" answers a silence. Once the customer speaks, taps or types, it is out of date, even while the reply to that is still coming.
+  const [repromptAt, setRepromptAt] = useState<number | null>(null);
+  const reprompting = view?.banner === "reprompt";
+  useEffect(() => {
+    setRepromptAt((at) => (reprompting ? (at ?? customerActs) : null));
+  }, [reprompting, customerActs]);
+  const repromptShown = reprompting && repromptAt === customerActs;
+
   const activity: FaceActivity = listening ? "listening" : speaking ? "speaking" : thinking ? "thinking" : "idle";
   const expression: Expression = view?.options?.length
     ? "sorry"
@@ -833,7 +841,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
         setTyped("");
       }}
     >
-      <label className="flex flex-1 flex-col gap-1">
+      <label className="flex min-w-0 flex-1 flex-col gap-1">
         <span
           className={cn("truncate text-sm portrait:text-lg", micBlocked || micNotice ? "font-semibold text-blue-700" : "text-slate-600", dock && "w-fit max-w-full rounded-full bg-white/80 px-3 backdrop-blur")}
         >
@@ -852,7 +860,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
           onChange={(e) => setTyped(e.target.value)}
           placeholder={t.typeHere}
           aria-label={t.orType}
-          className="h-14 w-full rounded-2xl bg-card px-5 text-lg shadow-sm focus-visible:ring-2 portrait:h-16 portrait:text-[22px] md:text-lg portrait:md:text-[22px]"
+          className="h-14 w-full min-w-0 rounded-2xl bg-card px-5 text-lg shadow-sm focus-visible:ring-2 portrait:h-16 portrait:text-[22px] md:text-lg portrait:md:text-[22px]"
         />
       </label>
       <Button type="submit" size="touch" aria-label={t.send} className={cn("h-14 text-[17px] portrait:h-16 portrait:text-xl", dock ? "w-14 px-0 portrait:w-20" : "px-6")}>
@@ -914,7 +922,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
             />
             <div className="absolute left-6 max-w-[300px] landscape:top-[128px] portrait:top-[176px] portrait:max-w-[420px]">{strip}</div>
             {/* Over her caption, so it never hides anything there is to press. */}
-            {(!onGreeting && (view?.banner === "reprompt" || (secondsLeft !== null && !presence.present))) && (
+            {(!onGreeting && (repromptShown || (secondsLeft !== null && !presence.present))) && (
               <div
                 role="status"
                 className={`absolute inset-x-6 bottom-1 z-10 flex items-center justify-between gap-3 rounded-2xl px-5 py-3 text-lg font-medium shadow-lg portrait:text-2xl ${
@@ -986,18 +994,25 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
                 </main>
               )
             ) : (
-              <main className="flex min-h-0 flex-1 flex-col overflow-y-auto px-7 py-6 portrait:px-10 portrait:py-8">
-                {/* keyed by what is on screen, so a change the assistant makes (new tickets, a route, the confirmation) eases in */}
-                <div
-                  key={`${staff ? "staff" : state}|${v.options?.map((o) => o.id).join(",") ?? ""}|${v.cards.map((c) => c.id).join(",")}|${v.route ? v.route.to : ""}`}
-                  className="screen-in flex flex-1 flex-col"
-                >
-                  {!staff && <Steps state={state} t={t} />}
-                  {v.route && !staff && <RouteCardView route={v.route} />}
-                  {screen}
-                  {v.several && !staff && v.cart.length > 0 && (state === "DISCOVER" || state === "BROWSE" || state === "COMPARE") && <OrderBar view={v} t={t} onTap={onTap} />}
-                </div>
-              </main>
+              <div className="flex min-h-0 flex-1 flex-col">
+                <main className="flex min-h-0 flex-1 flex-col overflow-y-auto px-7 py-6 portrait:px-10 portrait:py-8">
+                  {/* keyed by what is on screen, so a change the assistant makes (new tickets, a route, the confirmation) eases in */}
+                  <div
+                    key={`${staff ? "staff" : state}|${v.options?.map((o) => o.id).join(",") ?? ""}|${v.cards.map((c) => c.id).join(",")}|${v.route ? v.route.to : ""}`}
+                    className="screen-in flex flex-1 flex-col"
+                  >
+                    {!staff && <Steps state={state} t={t} />}
+                    {v.route && !staff && <RouteCardView route={v.route} />}
+                    {screen}
+                  </div>
+                </main>
+                {/* The order so far sits under the scrolling part, never on top of the buttons that part holds. */}
+                {v.several && !staff && v.cart.length > 0 && (state === "DISCOVER" || state === "BROWSE" || state === "COMPARE") && (
+                  <div className="shrink-0 px-5 pb-4 portrait:px-8 portrait:pb-6">
+                    <OrderBar view={v} t={t} onTap={onTap} />
+                  </div>
+                )}
+              </div>
             )}
           </div>
 
@@ -1023,7 +1038,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
             ) : (
               <>
                 {!staff && state !== "END" && (
-                  <footer className="flex items-end gap-3">
+                  <footer className="flex min-w-0 items-end gap-3">
                     {micButton}
                     {typeBox(true)}
                     <Button type="button" variant="secondary" size="pill" onClick={() => onTap("button", TAP.restart)} className="h-14 shrink-0 bg-white/90 portrait:h-16">

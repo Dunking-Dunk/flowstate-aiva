@@ -445,7 +445,7 @@ function EditableLine({ line, t, onTap }: { line: CartLine; t: Strings; onTap: T
 /** Under the choices, while an order of several products is being put together: what is in it, and the way to finish. */
 export function OrderBar({ view, t, onTap }: { view: ViewModel; t: Strings; onTap: Tap }) {
   return (
-    <section aria-label={t.order} className={cn(panel, "sticky -bottom-3 z-10 mt-5 flex shrink-0 flex-wrap items-center gap-3 rounded-2xl border-primary/40 px-4 py-3 shadow-lg")}>
+    <section aria-label={t.order} className={cn(panel, "flex shrink-0 flex-wrap items-center gap-3 rounded-2xl border-primary/40 px-4 py-3 shadow-lg")}>
       <h2 className={cn("m-0 flex items-center gap-2", eyebrow)}>
         <ShoppingBag aria-hidden="true" className="h-5 w-5" />
         {t.order}
@@ -599,13 +599,14 @@ export function CompareScreen({ view, t, onTap }: { view: ViewModel; t: Strings;
         </p>
       )}
       {/* Held in view: choosing is never below the fold. */}
-      <div className="sticky -bottom-6 z-10 mt-auto flex gap-3 bg-background/95 py-2 portrait:-bottom-8 portrait:flex-wrap">
+      {/* The choices share the width; calling staff is a quieter line under them, so no button is squeezed into three lines. */}
+      <div className="sticky -bottom-6 z-10 mt-auto grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-3 bg-background/95 py-2 portrait:-bottom-8">
         {view.cards.map((c, i) => (
-          <Button size="touch" variant={i === 0 ? "default" : "outline"} key={c.id} onClick={() => onTap("option", c.id)} className="h-auto min-h-16 flex-1 whitespace-normal py-3 leading-snug portrait:min-h-24">
+          <Button size="touch" variant={i === 0 ? "default" : "outline"} key={c.id} onClick={() => onTap("option", c.id)} className="h-auto min-h-16 whitespace-normal py-3 leading-snug portrait:min-h-24">
             {t.choose} {c.title}
           </Button>
         ))}
-        <Button size="touch" variant="secondary" onClick={() => onTap("button", TAP.staff)} className="h-auto min-h-16 text-lg portrait:w-full">
+        <Button size="touch" variant="ghost" onClick={() => onTap("button", TAP.staff)} className="col-span-full h-12 text-base text-muted-foreground">
           {t.holdCallStaff}
         </Button>
       </div>
