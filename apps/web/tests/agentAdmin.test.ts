@@ -528,4 +528,37 @@ describe.skipIf(!URL)("agent and tools routes", () => {
     delete process.env.PUBLIC_KIOSKS;
     await ask({ name: "off", phone: "off" });
   });
+
+  it("a shop follows its type's manner until it chooses one, and a save of something else does not freeze it", async () => {
+    const persona = await import("@/app/api/admin/persona/route");
+    const data$ = await import("@/app/api/admin/data/route");
+    const { composeConfig, composeForPack } = await import("@/core/shops");
+    const { loadConfig } = await import("@/core/config");
+    const { effectiveRole } = await import("@/core/packManifest");
+    await db.query("insert into shops (id, name, vertical) values ('agt-cafe', 'Cafe', 'cafe') on conflict do nothing");
+    const effective = async () => composeConfig(loadConfig(), (await data.getShop(db, "agt-cafe"))!);
+    const stored = async () => (await data.getShop(db, "agt-cafe"))!.settings as { persona?: Record<string, unknown>; data?: Record<string, unknown> };
+    const save = async (route: { PATCH: (r: Request) => Promise<Response> }, path: string, body: unknown) => (await route.PATCH(req(`${path}?shop=agt-cafe`, { method: "PATCH", cookie: platform, body }))).status;
+
+    expect((await effective()).persona?.warmth).toBe("friendly");
+    expect(effectiveRole("cafe", await effective()).prompt).toContain("Be friendly and relaxed");
+    // A counter of another type in the same shop takes that type's manner.
+    expect(composeForPack(loadConfig(), (await data.getShop(db, "agt-cafe"))!, "tv-retail").persona?.warmth).toBe("formal");
+
+    expect(await save(persona, "/api/admin/persona", { persona: { name: "Meera" } })).toBe(200);
+    expect((await stored()).persona).toEqual({ name: "Meera" });
+    expect((await effective()).persona).toEqual({ name: "Meera", warmth: "friendly" });
+
+    expect(await save(persona, "/api/admin/persona", { persona: { warmth: "" } })).toBe(200); // "Standard" chosen: neither
+    expect((await effective()).persona?.warmth).toBe("");
+    expect(effectiveRole("cafe", await effective()).prompt).not.toContain("Be friendly and relaxed");
+
+    // Data: a save that carries one field keeps the others, and the clean-up uses the shop's own retention.
+    expect(await save(data$, "/api/admin/data", { data: { retentionDays: 90, webhook: { enabled: false, whatsapp: "9876543210" } } })).toBe(200);
+    const res = await data$.PATCH(req("/api/admin/data?shop=agt-cafe", { method: "PATCH", cookie: platform, body: { data: { consentText: "Hello" } } }));
+    expect(res.status).toBe(200);
+    expect((await res.json()).warnings.join(" ")).toContain("WhatsApp is not set up");
+    expect((await stored()).data).toMatchObject({ retentionDays: 90, consentText: "Hello" });
+    expect(await save(data$, "/api/admin/data", { data: {} })).toBe(200);
+  });
 });

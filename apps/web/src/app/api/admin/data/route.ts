@@ -39,17 +39,18 @@ export async function PATCH(req: Request) {
   const parsed = Body.safeParse(read.body);
   if (!parsed.success) return NextResponse.json({ error: "invalid", message: z.prettifyError(parsed.error) }, { status: 400 });
   try {
-    await saveSettings({ shopId: access.shop }, { data: parsed.data.data }, "platform_admin", access.who);
-    const removed = await purgeShop(access.shop, parsed.data.data.retentionDays, access.who);
+    const effective = await saveSettings({ shopId: access.shop }, { data: parsed.data.data }, "platform_admin", access.who);
+    const data = effective.data ?? {}; // the whole of it: a save carries only what was changed
+    const removed = await purgeShop(access.shop, data.retentionDays, access.who);
     let host = "";
     try {
-      host = new URL(parsed.data.data.webhook?.url ?? "").hostname.toLowerCase();
+      host = new URL(data.webhook?.url ?? "").hostname.toLowerCase();
     } catch {
       /* no address */
     }
     const warnings = host && !allowedHostsFrom().includes(host) ? [`${host} is not an approved host yet, so orders cannot be sent there. Ask for it to be added to TOOL_ALLOWED_HOSTS on the server.`] : [];
-    if (parsed.data.data.webhook?.whatsapp && !whatsappConfig()) warnings.push("WhatsApp is not set up on the server yet (WHATSAPP_TOKEN, WHATSAPP_PHONE_NUMBER_ID, WHATSAPP_TEMPLATE), so no WhatsApp message will go out.");
-    if (parsed.data.data.webhook?.email && !emailConfig()) warnings.push("Email is not set up on the server yet (RESEND_API_KEY, EMAIL_FROM), so no email will go out.");
+    if (data.webhook?.whatsapp && !whatsappConfig()) warnings.push("WhatsApp is not set up on the server yet (WHATSAPP_TOKEN, WHATSAPP_PHONE_NUMBER_ID, WHATSAPP_TEMPLATE), so no WhatsApp message will go out.");
+    if (data.webhook?.email && !emailConfig()) warnings.push("Email is not set up on the server yet (RESEND_API_KEY, EMAIL_FROM), so no email will go out.");
     return NextResponse.json({ ok: true, appliesFrom: "the next customer", removed, warnings });
   } catch (err) {
     return failure(err);

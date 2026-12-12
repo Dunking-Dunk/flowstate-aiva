@@ -90,7 +90,7 @@ export default function AgentConsole({ shop, initial, kinds, defaults }: { shop:
             </div>
           );
         })}
-        <p className={`${look.hint} tabular-nums`}>Together {check.total} of {SECTIONS_TOTAL_MAX}.</p>
+        <p className={`${look.hint} tabular-nums`}>Together {check.total} of {SECTIONS_TOTAL_MAX}. An empty box adds nothing: the counter keeps its standard manner, shown in full below.</p>
       </Section>
 
       <Section title="What the assistant is sent" note="The standard manner of this kind of counter, then what is written above. This is the real text, not a sketch.">
@@ -103,6 +103,7 @@ export default function AgentConsole({ shop, initial, kinds, defaults }: { shop:
       </Section>
 
       <Section title="Lines the counter says on its own" note="Said without asking the assistant, so they are instant and always the same. Leave a box empty to use the standard line (shown faintly). At most two sentences.">
+        {kinds.length > 1 && <p className={`${look.hint} mt-0`}>This shop has more than one type of counter. The faint text is the {kinds[0].name} line where it has one; the others have their own. What you write here replaces the line at every counter.</p>}
         {PHRASES.filter((p) => defaults[p.key]).map((p) => (
           <div key={p.key} className="mt-4 first:mt-0">
             <p className={look.label}>{p.label}</p>

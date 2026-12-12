@@ -2,5 +2,8 @@
   "thresholds": {
     "repromptMs": 10000,
     "resetMs": 45000
+  },
+  "persona": {
+    "warmth": "friendly"
   }
 }

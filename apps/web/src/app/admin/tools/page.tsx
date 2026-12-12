@@ -1,6 +1,10 @@
 import { adminContext } from "@/core/adminPage";
+import { currentConfig } from "@/core/configStore";
 import { ToolsSettingsSchema } from "@/core/customTools";
+import { effectiveRole } from "@/core/packManifest";
 import { allowedHostsFrom } from "@/core/safeFetch";
+import { shopPacks } from "@/core/shopCatalog";
+import { composeForPack } from "@/core/shops";
 import ToolsConsole from "@/modules/admin/ToolsConsole";
 import { Empty, PageHeader } from "@/modules/admin/ui";
 import { getShop } from "@/modules/postgres/data.mjs";
@@ -18,12 +22,22 @@ export default async function ToolsPage() {
   if (!shop) return <Empty>That shop could not be read.</Empty>;
   const parsed = ToolsSettingsSchema.safeParse(shop.settings.tools ?? {});
   const names = new Set((parsed.success ? (parsed.data.list ?? []) : []).flatMap((t) => t.headers.map((h) => h.secret)));
+  let kinds: { id: string; name: string; tools: string[] }[] = [];
+  try {
+    kinds = (await shopPacks(ctx.shop)).map((id) => {
+      const role = effectiveRole(id, composeForPack(currentConfig().config, shop, id));
+      return { id, name: role.name, tools: role.tools };
+    });
+  } catch (err) {
+    return <Empty>This shop&apos;s settings do not make a valid configuration: {(err as Error).message}</Empty>;
+  }
   return (
     <>
       <PageHeader scope="shop" title="Tools" subtitle={`${shop.name}. Web services the assistant may ask while it talks, such as stock or a booking. It only ever says the fields you choose from the answer.`} />
       <ToolsConsole
         shop={{ id: shop.id, name: shop.name }}
         initial={parsed.success ? parsed.data : {}}
+        kinds={kinds}
         allowedHosts={allowedHostsFrom()}
         secrets={Object.fromEntries([...names].map((n) => [n, !!process.env[n]]))}
       />

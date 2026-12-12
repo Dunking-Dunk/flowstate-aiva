@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { BrandSchema, type Brand } from "@/core/brand";
 import { DEEPGRAM_VOICES, GEMINI_VOICES, SARVAM_VOICES, PersonaSchema, type Face, type Persona, type VoiceChoice } from "@/core/persona";
-import { api, look } from "./client";
+import { api, look, onlyChanged } from "./client";
 import { Choice, SaveBar, Section } from "./form";
 import Notice from "./Notice";
 
@@ -34,7 +34,7 @@ function VoiceSelect({ id, label, hint, list, value, onChange }: { id: string; l
  * Who the assistant is for one shop. The voices are a short list checked by ear; nothing here is typed as an id. The standard value is always "": clearing a
  * choice sends an empty value, because a stored one cannot be removed by leaving it out.
  */
-export default function PersonaConsole({ shop, initial, face: initialFace, brand: initialBrand = {} }: { shop: { id: string; name: string }; initial: Persona; face: Face; brand?: Brand }) {
+export default function PersonaConsole({ shop, initial, face: initialFace, brand: initialBrand = {}, starts = [], warmthChosen = false }: { shop: { id: string; name: string }; initial: Persona; face: Face; brand?: Brand; starts?: { name: string; warmth: string }[]; warmthChosen?: boolean }) {
   const router = useRouter();
   const [name, setName] = useState(initial.name ?? "");
   const [warmth, setWarmth] = useState<string>(initial.warmth ?? "");
@@ -48,6 +48,7 @@ export default function PersonaConsole({ shop, initial, face: initialFace, brand
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
 
   const persona = { name: name.trim(), warmth, pace, voice };
+  const opened = { name: initial.name ?? "", warmth: initial.warmth ?? "", pace: initial.pace ?? "", voice: { sarvam: initial.voice?.sarvam ?? "", deepgram: initial.voice?.deepgram ?? "", gemini: initial.voice?.gemini ?? "" } };
   const check = PersonaSchema.safeParse(persona);
   const brand = { accent: accent.trim(), logo };
   const checkedBrand = BrandSchema.safeParse(brand);
@@ -74,7 +75,9 @@ export default function PersonaConsole({ shop, initial, face: initialFace, brand
     if (!check.success || !checkedBrand.success) return;
     setBusy(true);
     setNote(null);
-    const r = await api("/api/admin/persona", "PATCH", { persona: check.data, ...(face !== initialFace ? { face } : {}), ...(brandChanged ? { brand: checkedBrand.data } : {}) });
+    const voiceChanged = onlyChanged(persona.voice, opened.voice);
+    const changed = { ...onlyChanged(persona, opened), ...(Object.keys(voiceChanged).length ? { voice: voiceChanged } : {}) };
+    const r = await api("/api/admin/persona", "PATCH", { persona: changed, ...(face !== initialFace ? { face } : {}), ...(brandChanged ? { brand: checkedBrand.data } : {}) });
     setBusy(false);
     setNote(r.ok ? { ok: true, text: "Saved. The next customer gets it." } : { ok: false, text: r.message });
     if (r.ok) router.refresh();
@@ -93,11 +96,17 @@ export default function PersonaConsole({ shop, initial, face: initialFace, brand
           <div>
             <p className={look.label}>Manner</p>
             <Choice label="Manner" options={[["", "Standard"], ["friendly", "Friendly"], ["formal", "Formal"]]} value={warmth} onChange={setWarmth} />
+            {starts.length > 0 && (
+              <p className={look.hint}>
+                {warmthChosen ? "Chosen for this shop, for every counter. With nothing chosen: " : "Not chosen for this shop, so each type of counter uses its own: "}
+                {starts.map((s) => `${s.name} ${s.warmth || "standard"}`).join(", ")}.
+              </p>
+            )}
           </div>
         </div>
       </Section>
 
-      <Section title="Voice" note="Picked from voices the platform checked. A choice replaces the standard voice for every customer of this shop, in the languages that provider speaks.">
+      <Section title="Voice" note="Picked from voices the platform checked. The standard voice is a woman's, picked for each language, unless the server is set otherwise. A choice replaces the standard voice for every customer of this shop, in the languages that provider speaks.">
         <div className="grid gap-4 md:grid-cols-2">
           <VoiceSelect id="pe-sarvam" label="Indian languages and English (Sarvam)" hint="Used for English, Hindi and Tamil when Sarvam is the voice. One voice for all of them." list={SARVAM_VOICES} value={voice.sarvam} onChange={(v) => setVoice({ ...voice, sarvam: v })} />
           <VoiceSelect id="pe-deepgram" label="English (Deepgram)" hint="Used for English when Deepgram speaks." list={DEEPGRAM_VOICES} value={voice.deepgram} onChange={(v) => setVoice({ ...voice, deepgram: v })} />

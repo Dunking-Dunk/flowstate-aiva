@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { CONSENT_MAX, CONTACT_DEFAULT_DAYS, DataSettingsSchema, RETENTION_MAX_DAYS, type CaptureMode, type DataSettings, type SaveMode } from "@/core/dataPolicy";
-import { api, look } from "./client";
+import { api, look, onlyChanged } from "./client";
 import { Choice, SaveBar, Section, SwitchRow } from "./form";
 import Notice from "./Notice";
 
@@ -26,7 +26,8 @@ export default function DataConsole({ shop, initial, managerSaves, allowedHosts,
   const [save, setSave] = useState<SaveMode>(initial.save ?? "full");
   const [days, setDays] = useState(String(initial.retentionDays ?? 0));
   const [consent, setConsent] = useState(initial.consentText ?? "");
-  const [hook, setHook] = useState({ enabled: initial.webhook?.enabled ?? false, url: initial.webhook?.url ?? "", headerName: initial.webhook?.headerName ?? "Authorization", secret: initial.webhook?.secret ?? "", prefix: initial.webhook?.prefix ?? "Bearer ", sendOn: initial.webhook?.sendOn ?? "placed", whatsapp: initial.webhook?.whatsapp ?? "", email: initial.webhook?.email ?? "" });
+  const openedHook = { enabled: initial.webhook?.enabled ?? false, url: initial.webhook?.url ?? "", headerName: initial.webhook?.headerName ?? "Authorization", secret: initial.webhook?.secret ?? "", prefix: initial.webhook?.prefix ?? "Bearer ", sendOn: initial.webhook?.sendOn ?? "placed", whatsapp: initial.webhook?.whatsapp ?? "", email: initial.webhook?.email ?? "" };
+  const [hook, setHook] = useState(openedHook);
   const [capture, setCapture] = useState<{ name: CaptureMode; phone: CaptureMode }>({ name: initial.capture?.name ?? "off", phone: initial.capture?.phone ?? "off" });
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
@@ -45,6 +46,12 @@ export default function DataConsole({ shop, initial, managerSaves, allowedHosts,
   const asks = capture.name !== "off" || capture.phone !== "off";
   const data = { save, retentionDays: Number(days) || 0, consentText: consent.trim(), ...(anywhere || initial.webhook ? { webhook } : {}), ...(asks || initial.capture ? { capture } : {}) };
   const check = DataSettingsSchema.safeParse(data);
+  // What the page opened with, in the same shape, so that only what was changed is saved.
+  const opened = {
+    save: initial.save ?? "full", retentionDays: initial.retentionDays ?? 0, consentText: initial.consentText ?? "",
+    webhook: { enabled: openedHook.enabled, url: openedHook.url, headerName: openedHook.headerName, secret: openedHook.secret, prefix: openedHook.prefix, sendOn: openedHook.sendOn, ...(openedHook.whatsapp ? { whatsapp: openedHook.whatsapp } : {}), ...(openedHook.email ? { email: openedHook.email } : {}) },
+    capture: { name: initial.capture?.name ?? "off", phone: initial.capture?.phone ?? "off" },
+  };
   const host = (() => {
     try {
       return new URL(webhook.url).hostname.toLowerCase();
@@ -58,7 +65,7 @@ export default function DataConsole({ shop, initial, managerSaves, allowedHosts,
     if (!check.success) return;
     setBusy(true);
     setNote(null);
-    const r = await api<{ removed?: number; warnings?: string[] }>("/api/admin/data", "PATCH", { data: check.data });
+    const r = await api<{ removed?: number; warnings?: string[] }>("/api/admin/data", "PATCH", { data: onlyChanged<Record<string, unknown>>(check.data, opened) });
     setBusy(false);
     const parts = ["Saved. The next customer gets it.", ...(r.data.removed ? [`${r.data.removed} older conversation turns were deleted.`] : []), ...(r.data.warnings ?? [])];
     setNote(r.ok ? { ok: true, text: parts.join("\n") } : { ok: false, text: r.message });
@@ -95,7 +102,7 @@ export default function DataConsole({ shop, initial, managerSaves, allowedHosts,
 
       <Section title="What the customer is told" note="One line on the welcome screen, for example what is kept and why. Leave empty to show nothing.">
         <label htmlFor="d-consent" className="sr-only">Line on the welcome screen</label>
-        <Textarea id="d-consent" rows={2} maxLength={CONSENT_MAX + 50} value={consent} onChange={(e) => setConsent(e.target.value)} placeholder="This counter keeps a short record of your visit to improve service. Phone numbers and emails are never kept." />
+        <Textarea id="d-consent" rows={2} maxLength={CONSENT_MAX + 50} value={consent} onChange={(e) => setConsent(e.target.value)} placeholder="Nothing is shown. For example: We keep a short record of your visit to improve service." />
         <p className={`${look.hint} tabular-nums`}>{consent.trim().length}/{CONSENT_MAX}</p>
       </Section>
 
@@ -139,12 +146,12 @@ export default function DataConsole({ shop, initial, managerSaves, allowedHosts,
         <div className="mt-4 grid gap-4 md:grid-cols-2">
           <div>
             <label htmlFor="d-wa" className={look.label}>WhatsApp number of the shop</label>
-            <Input id="d-wa" inputMode="numeric" value={hook.whatsapp} placeholder="9876543210" onChange={(e) => setHook({ ...hook, whatsapp: e.target.value })} />
+            <Input id="d-wa" inputMode="numeric" value={hook.whatsapp} placeholder="None" onChange={(e) => setHook({ ...hook, whatsapp: e.target.value })} />
             <p className={`${look.hint} ${whatsapp && !ready.whatsapp ? "text-destructive" : ""}`}>{ready.whatsapp ? "10 digits, without +91." : "WhatsApp is not set up on the server yet, so nothing can be sent this way."}</p>
           </div>
           <div>
             <label htmlFor="d-em" className={look.label}>Email of the shop</label>
-            <Input id="d-em" type="email" value={hook.email} placeholder="orders@example.com" onChange={(e) => setHook({ ...hook, email: e.target.value })} />
+            <Input id="d-em" type="email" value={hook.email} placeholder="None" onChange={(e) => setHook({ ...hook, email: e.target.value })} />
             <p className={`${look.hint} ${email && !ready.email ? "text-destructive" : ""}`}>{ready.email ? "Gets one email for each order." : "Email is not set up on the server yet, so nothing can be sent this way."}</p>
           </div>
         </div>

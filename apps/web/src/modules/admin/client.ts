@@ -31,6 +31,14 @@ const REASONS: Record<string, string> = {
   demo_uses_platform_settings: "The demo shop uses the platform settings.",
 };
 
+/**
+ * The keys whose value differs from what the page opened with. A settings page saves only these: a value the shop never chose stays the pack's or the standard one,
+ * and keeps following it.
+ */
+export function onlyChanged<T extends Record<string, unknown>>(now: T, before: T): Partial<T> {
+  return Object.fromEntries(Object.entries(now).filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(before[key]))) as Partial<T>;
+}
+
 export const look = {
   label: "mb-1 block text-sm font-semibold",
   hint: "mt-1 text-sm text-muted-foreground",

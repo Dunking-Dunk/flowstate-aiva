@@ -79,7 +79,16 @@ const labelFor = (path: string) => {
  * answer, and ticks the fields the assistant may use. Only those fields ever reach the assistant. The secret itself is never typed here: only the NAME of a
  * setting on the server, which the platform team fills in there.
  */
-export default function ToolsConsole({ shop, initial, allowedHosts, secrets }: { shop: { id: string; name: string }; initial: ToolsSettings; allowedHosts: string[]; secrets: Record<string, boolean> }) {
+/** The built-in tools (core/packManifest TOOLS) in plain words. */
+const BUILT_IN: Record<string, string> = {
+  guide: "Routes, fares and places to visit",
+  nearest: "The nearest station to a place",
+  screen: "Shows choices and takes the order",
+  advise: "Recommends and compares the shop's products",
+  explain: "Looks a term up on trusted websites",
+};
+
+export default function ToolsConsole({ shop, initial, allowedHosts, secrets, kinds = [] }: { shop: { id: string; name: string }; initial: ToolsSettings; allowedHosts: string[]; secrets: Record<string, boolean>; kinds?: { id: string; name: string; tools: string[] }[] }) {
   const router = useRouter();
   const [custom, setCustom] = useState(initial.custom ?? false);
   const [explainOff, setExplainOff] = useState(initial.off?.includes("explain") ?? false);
@@ -157,6 +166,17 @@ export default function ToolsConsole({ shop, initial, allowedHosts, secrets }: {
 
   return (
     <form onSubmit={save} className="flex flex-col gap-6">
+      {kinds.length > 0 && (
+        <Section title="Built in" note="What the assistant can already do at each type of counter, before any tool of the shop's own. This comes with the type.">
+          {kinds.map((k) => (
+            <div key={k.id} className="mt-3 first:mt-0">
+              <p className={look.label}>{k.name}</p>
+              <p className={`${look.hint} mt-0`}>{k.tools.map((t) => BUILT_IN[t] ?? t).join(" · ") || "Nothing"}</p>
+            </div>
+          ))}
+        </Section>
+      )}
+
       <Section title="Switches" note={`These apply to ${shop.name} only and reach the next customer.`}>
         <SwitchRow label="Use this shop's own tools" hint="One switch for every tool below. Turn it off and the assistant stops calling them at once." checked={custom} onChange={setCustom} />
         <SwitchRow label="Turn off the web look-up" hint="The assistant can look up general product knowledge on trusted websites. Turn it off for a shop that wants answers only from its own data." checked={explainOff} onChange={setExplainOff} />
