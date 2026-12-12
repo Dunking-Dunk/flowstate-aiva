@@ -15,6 +15,6 @@ RUN git clone https://github.com/antgroup/ditto-talkinghead /opt/ditto && git -C
 WORKDIR /opt/ditto
 # compile Ditto's one Cython piece now, not on every start
 RUN python -c "from core.utils.blend import blend_images_cy"
-COPY server.py /opt/server.py
+COPY server.py chunking.py /opt/
 EXPOSE 8010
 CMD ["python", "/opt/server.py"]

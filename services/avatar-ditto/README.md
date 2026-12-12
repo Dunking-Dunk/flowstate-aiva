@@ -47,9 +47,12 @@ docker compose --profile voice up -d agent
 
 - **12.5 drawn frames a second.** Ditto draws about 20 a second on an RTX 4070 and speech needs 25, so every second frame is drawn.
   Motion is a little less smooth than the MuseTalk face.
-- **A reply is collected, then drawn.** The agent's voice is gathered until the reply is complete, so the face starts later than
-  with MuseTalk. It starts talking only when the drawing is far enough ahead, so a reply is not broken in the middle.
-- **Measured on an RTX 4070** through the agent's own face client: the first picture is ready 0.8 s after a 2 s sentence has
+- **A reply is drawn in pieces, as its voice arrives.** The voice is cut at pauses between words (`chunking.py`): the first piece is at
+  least 1.2 s, later ones at least 2.5 s and never more than 4.5 s. Each piece is drawn while the earlier ones play (Ditto draws faster than
+  speech), so the face starts after about the first second of voice instead of after the whole reply, and a long reply waits no longer than a short
+  one. A piece starts playing only when its drawing is far enough ahead. The head makes a small jump at each join, which falls in a pause.
+  `python test_chunking.py` checks where the cuts fall.
+- **Measured on an RTX 4070, before the voice was cut into pieces** (so a reply waited for all its voice), through the agent's own face client: the first picture is ready 0.8 s after a 2 s sentence has
   arrived and 2.2 s after a 7.8 s one; add the 0.35 s pause and the time the voice takes to arrive. No stalls while speaking, and
   an interruption stops it at once. Not yet watched in the kiosk screen itself.
 - **What the customer waits.** In the same test, with the voice arriving at about twice speaking speed, the face began talking

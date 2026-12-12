@@ -2,8 +2,9 @@
 (/offer, /humanaudio, /is_speaking, /interrupt_talk, and /end_talk when a reply is complete) and returns video and audio over WebRTC.
 
 How it keeps up: Ditto draws about 20 frames a second on an RTX 4070, so only every second frame is drawn (12.5 a second), which leaves
-room to spare. Ditto needs a whole reply of audio: the voice is collected until the agent says it is complete, then drawn. Playing starts
-only when the drawing is far enough ahead that it will not be caught up with, so a reply is never broken in the middle.
+room to spare. Ditto draws a piece of audio at a time, so a reply's voice is cut into pieces at pauses between words (chunking.py): the first is short
+and is drawn as soon as it has arrived, the next ones are drawn while the earlier ones play. Playing a piece starts only when the drawing is far enough
+ahead that it will not be caught up with, so a piece is never broken in the middle, and the pieces follow each other without a gap.
 """
 from __future__ import annotations
 
@@ -35,7 +36,9 @@ STEPS = int(os.environ.get("DITTO_STEPS", "10"))  # diffusion steps for the moti
 PORT = int(os.environ.get("PORT", "8010"))
 SIZE = int(os.environ.get("DITTO_SIZE", "512"))  # the size the agent publishes: larger pictures only cost encoding time
 sys.path.insert(0, CODE)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from stream_pipeline_offline import StreamSDK  # noqa: E402
+import chunking  # noqa: E402
 
 log = logging.getLogger("aiva.ditto")
 
@@ -159,6 +162,7 @@ class Session:
     def __init__(self, renderer: Renderer) -> None:
         self.renderer = renderer
         self.pending = bytearray()
+        self.cut_any = False  # a piece of this reply has been handed to the renderer already
         self.last_upload = 0.0
         self.playlist: deque[Utterance] = deque()
         self.last: np.ndarray | None = None  # the picture on screen when a reply ended, faded into the still one
@@ -169,14 +173,31 @@ class Session:
     def add(self, pcm: bytes) -> None:
         self.pending += pcm
         self.last_upload = time.monotonic()
+        self._cut()
+
+    def _send(self, pcm: bytes) -> None:
+        u = Utterance(pcm)
+        self.playlist.append(u)
+        self.renderer.jobs.put(u)
+        self.cut_any = True
+
+    def _cut(self, final: bool = False) -> None:
+        """Hand the renderer every piece of the waiting voice that is ready to be drawn."""
+        while self.pending:
+            audio = np.frombuffer(bytes(self.pending), dtype=np.int16)
+            at = chunking.find_cut(audio, RATE, first=not self.cut_any, final=final)
+            if at is None or at <= 0 or at >= len(audio):
+                break
+            self._send(audio[:at].tobytes())
+            del self.pending[: at * 2]
+        if final and self.pending:
+            self._send(bytes(self.pending))
+            self.pending.clear()
 
     def end(self) -> None:
-        """The reply is complete: draw it."""
-        if self.pending:
-            u = Utterance(bytes(self.pending))
-            self.pending.clear()
-            self.playlist.append(u)
-            self.renderer.jobs.put(u)
+        """The reply is complete: draw what is left of it."""
+        self._cut(final=True)
+        self.cut_any = False
 
     async def _build(self) -> None:
         while True:
@@ -186,6 +207,7 @@ class Session:
 
     def interrupt(self) -> None:
         self.pending.clear()
+        self.cut_any = False
         for u in self.playlist:
             u.cancelled.set()
         self.playlist.clear()
@@ -219,6 +241,8 @@ class Session:
             self.last = u.frames[min(int(max(0, u.pos - PICTURE_DELAY) / RATE * FPS), len(u.frames) - 1)]
             self.fade = FADE
             return self.last
+        if u is not None and self.last is not None and self.fade == FADE:
+            return self.last  # the next piece of the same reply is being drawn: keep the face as it was for those few milliseconds
         if self.fade and self.last is not None:  # no snap from the last word back to the still picture
             self.fade -= 1
             return cv2.addWeighted(self.last, self.fade / FADE, self.renderer.idle, 1 - self.fade / FADE, 0)
