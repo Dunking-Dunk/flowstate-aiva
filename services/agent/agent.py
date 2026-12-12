@@ -768,7 +768,7 @@ async def entrypoint(ctx: JobContext) -> None:
 
     brain = Brain(http, session_id, BRAIN_LANGUAGE.get(lang, lang), pack, shop, kiosk, preview=meta.get("preview") is True)
     # the store's own names (so the recogniser expects them) and the assistant's role: fetched together, not one after the other
-    keyterms, early_role = await asyncio.gather(fetch_keyterms(http, pack, shop), role_mod.fetch(http, pack, shop, kiosk))
+    keyterms, early_role = await asyncio.gather(fetch_keyterms(http, pack, shop), role_mod.fetch(http, pack, shop, kiosk, meta.get("preview") is True))
     if early_role is not None and early_role.kind == "guide":
         asyncio.create_task(metro_data.get(http))  # the metro dataset is read before the first question, not during it
     log.info("keyterms for the recogniser: %d", len(keyterms))
@@ -803,6 +803,8 @@ async def entrypoint(ctx: JobContext) -> None:
     agent.role = early_role  # fetched at the start of each customer: an edit in the admin reaches the next one
     log.info("language model: %s", model_layer.describe())
     log.info("role: %s", f"{agent.role.name} (tools: {', '.join(agent.role.tools) or 'none'}, web {'on' if agent.role.web_enabled else 'off'})" if agent.role else "built-in")
+    if agent.role and agent.role.live:
+        log.info("settings in force:\n  %s", "\n  ".join(agent.role.live))
 
     heard_words = {"n": 0}
     turn = {"user": "listening", "interim": "", "text_at": 0.0, "since": 0.0, "committed_at": 0.0}  # what the customer's turn looks like right now (see voice.stalled_turn)

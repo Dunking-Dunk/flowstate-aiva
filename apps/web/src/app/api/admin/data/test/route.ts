@@ -1,3 +1,4 @@
+import { mirrorAudit } from "@/modules/postgres/mirror";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { authorize } from "@/core/adminAccess";
@@ -30,8 +31,11 @@ export async function POST(req: Request) {
   if (!parsed.success) return NextResponse.json({ error: "invalid", message: z.prettifyError(parsed.error) }, { status: 400 });
   const hook = parsed.data.webhook;
   const payload: OrderPayload = { event: "test", shop: access.shop, orderId: "TEST-0000", pack: "test", total: 0, lines: [{ label: "Test item", qty: 1, unitPrice: 0 }], at: new Date().toISOString() };
+  // Kept for the settings check: whether this shop's orders have been seen to arrive.
+  const tried = (ok: boolean) => mirrorAudit("config", "order.test", null, { ok }, access.shop, access.who);
   if (!hook.whatsapp && !hook.email) {
     const r = await sendWebhook(hook, payload);
+    tried(r.ok && accepted(r));
     if (r.ok) return NextResponse.json({ ok: accepted(r), status: r.status, ms: r.ms, message: said(r) });
     return NextResponse.json({ ok: false, reason: r.reason, message: said(r), detail: r.detail, ms: r.ms });
   }
@@ -42,5 +46,7 @@ export async function POST(req: Request) {
   const results = await Promise.all(ways.map(async ([name, sending]) => [name, await sending] as const));
   // A message service's refusal is worded as its own status; a missing key says so in the detail.
   const message = results.map(([name, r]) => `${name}: ${accepted(r) ? "accepted." : r.ok ? `answered ${r.status}, not accepted.` : r.detail}`).join("\n");
-  return NextResponse.json({ ok: results.every(([, r]) => accepted(r)), message });
+  const ok = results.every(([, r]) => accepted(r));
+  tried(ok);
+  return NextResponse.json({ ok, message });
 }

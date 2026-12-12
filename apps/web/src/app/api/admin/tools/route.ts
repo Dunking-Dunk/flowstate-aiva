@@ -4,13 +4,14 @@ import { authorize } from "@/core/adminAccess";
 import { failure, readBody } from "@/core/adminGuard";
 import { ToolsSettingsSchema } from "@/core/customTools";
 import { allowedHostsFrom } from "@/core/safeFetch";
+import { saveDraft } from "@/core/publish";
 import { saveSettings } from "@/core/shops";
 import { getShop } from "@/modules/postgres/data.mjs";
 import { getPool } from "@/modules/postgres/pool";
 
 export const dynamic = "force-dynamic";
 
-const Body = z.strictObject({ tools: ToolsSettingsSchema });
+const Body = z.strictObject({ tools: ToolsSettingsSchema, draft: z.boolean().optional() });
 
 /**
  * GET: this shop's tools, the hosts the platform approved, and for each secret a tool names, whether the server has it (never its value).
@@ -42,7 +43,8 @@ export async function PATCH(req: Request) {
   const parsed = Body.safeParse(read.body);
   if (!parsed.success) return NextResponse.json({ error: "invalid", message: z.prettifyError(parsed.error) }, { status: 400 });
   try {
-    await saveSettings({ shopId: access.shop }, { tools: parsed.data.tools }, "platform_admin", access.who);
+    if (parsed.data.draft) await saveDraft({ shopId: access.shop }, { tools: parsed.data.tools }, [], "platform_admin");
+    else await saveSettings({ shopId: access.shop }, { tools: parsed.data.tools }, "platform_admin", access.who);
     return NextResponse.json({ ok: true, appliesFrom: "the next customer" });
   } catch (err) {
     return failure(err);

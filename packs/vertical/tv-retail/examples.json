@@ -1,0 +1,6 @@
+[
+  {"id": "tv-movies", "says": ["55 inch TV under 60000", "movies"], "expect": [{"kind": "shows", "count": 2}, {"kind": "true_prices"}]},
+  {"id": "compare", "says": ["55 inch TV under 60000", "movies", "compare the first two"], "expect": [{"kind": "shows", "count": 2}, {"kind": "true_prices"}]},
+  {"id": "asks-budget", "says": ["show me 55 inch TVs"], "expect": [{"kind": "says", "text": "budget"}]},
+  {"id": "staff", "says": ["call a staff member"], "expect": [{"kind": "staff"}]}
+]

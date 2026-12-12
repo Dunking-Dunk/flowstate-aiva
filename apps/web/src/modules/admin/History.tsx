@@ -39,7 +39,7 @@ export default function History({ versions, url, method }: { versions: VersionVi
             <span className="min-w-0 text-[15px]">
               <span className="font-semibold">Version {v.version}</span>
               {i === 0 && <span className="ml-2 rounded-full bg-info px-2 py-0.5 text-xs font-semibold text-info-foreground">live</span>}
-              <span className={`block ${look.hint}`}>{v.at} · {v.by}{v.changed.length > 0 ? ` · changed: ${v.changed.join(", ")}` : ""}</span>
+              <span className={`block ${look.hint}`}>{v.at} · {v.by}{v.changed.length > 0 ? ` · changed: ${v.changed.join("; ")}` : ""}</span>
             </span>
             {i > 0 && (
               <Confirm title={`Put version ${v.version} back?`} detail="The next customer gets it, and any unpublished draft here is dropped." action="Put back" onConfirm={() => void putBack(v)}>

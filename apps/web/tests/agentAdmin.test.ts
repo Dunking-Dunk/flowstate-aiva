@@ -528,4 +528,118 @@ describe.skipIf(!URL)("agent and tools routes", () => {
     delete process.env.PUBLIC_KIOSKS;
     await ask({ name: "off", phone: "off" });
   });
+
+  it("a shop follows its type's manner until it chooses one, and a save of something else does not freeze it", async () => {
+    const persona = await import("@/app/api/admin/persona/route");
+    const data$ = await import("@/app/api/admin/data/route");
+    const { composeConfig, composeForPack } = await import("@/core/shops");
+    const { loadConfig } = await import("@/core/config");
+    const { effectiveRole } = await import("@/core/packManifest");
+    await db.query("insert into shops (id, name, vertical) values ('agt-cafe', 'Cafe', 'cafe') on conflict do nothing");
+    const effective = async () => composeConfig(loadConfig(), (await data.getShop(db, "agt-cafe"))!);
+    const stored = async () => (await data.getShop(db, "agt-cafe"))!.settings as { persona?: Record<string, unknown>; data?: Record<string, unknown> };
+    const save = async (route: { PATCH: (r: Request) => Promise<Response> }, path: string, body: unknown) => (await route.PATCH(req(`${path}?shop=agt-cafe`, { method: "PATCH", cookie: platform, body }))).status;
+
+    expect((await effective()).persona?.warmth).toBe("friendly");
+    expect(effectiveRole("cafe", await effective()).prompt).toContain("Be friendly and relaxed");
+    // A counter of another type in the same shop takes that type's manner.
+    expect(composeForPack(loadConfig(), (await data.getShop(db, "agt-cafe"))!, "tv-retail").persona?.warmth).toBe("formal");
+
+    expect(await save(persona, "/api/admin/persona", { persona: { name: "Meera" } })).toBe(200);
+    expect((await stored()).persona).toEqual({ name: "Meera" });
+    expect((await effective()).persona).toEqual({ name: "Meera", warmth: "friendly" });
+
+    expect(await save(persona, "/api/admin/persona", { persona: { warmth: "" } })).toBe(200); // "Standard" chosen: neither
+    expect((await effective()).persona?.warmth).toBe("");
+    expect(effectiveRole("cafe", await effective()).prompt).not.toContain("Be friendly and relaxed");
+
+    // Data: a save that carries one field keeps the others, and the clean-up uses the shop's own retention.
+    expect(await save(data$, "/api/admin/data", { data: { retentionDays: 90, webhook: { enabled: false, whatsapp: "9876543210" } } })).toBe(200);
+    const res = await data$.PATCH(req("/api/admin/data?shop=agt-cafe", { method: "PATCH", cookie: platform, body: { data: { consentText: "Hello" } } }));
+    expect(res.status).toBe(200);
+    expect((await res.json()).warnings.join(" ")).toContain("WhatsApp is not set up");
+    expect((await stored()).data).toMatchObject({ retentionDays: 90, consentText: "Hello" });
+    expect(await save(data$, "/api/admin/data", { data: {} })).toBe(200);
+  });
+
+  it("a draft changes nothing until published, is tried by the preview and the assistant, and is refused when it would break something", async () => {
+    const agent = await import("@/app/api/admin/agent/route");
+    const tools = await import("@/app/api/admin/tools/route");
+    const versions = await import("@/app/api/admin/shop-versions/route");
+    const pack = await import("@/app/api/agent/pack/route");
+    const { liveRows } = await import("@/core/liveSettings");
+    const { history } = await import("@/core/publish");
+    const { versionViews } = await import("@/modules/admin/versions");
+    const { loadConfig } = await import("@/core/config");
+    await db.query("insert into shops (id, name, vertical) values ('agt-draft', 'Draft', 'tv-retail') on conflict do nothing");
+    await db.query("insert into kiosks (id, shop_id, name, pack) values ('agt-draft-1', 'agt-draft', 'Front', 'tv-retail') on conflict do nothing");
+    const shopNow = async () => (await data.getShop(db, "agt-draft"))!;
+    const patch = async (route: { PATCH: (r: Request) => Promise<Response> }, path: string, body: unknown) => (await route.PATCH(req(`${path}?shop=agt-draft`, { method: "PATCH", cookie: platform, body }))).status;
+    const post = async (body: unknown, cookie = platform) => versions.POST(req("/api/admin/shop-versions?shop=agt-draft", { method: "POST", cookie, body }));
+    const role = async (preview: boolean) => (await pack.GET(req(`/api/agent/pack?pack=tv-retail&shop=agt-draft&kiosk=agt-draft-1${preview ? "&preview=1" : ""}`, { bearer: "agent-secret-for-tests" }))).json();
+
+    expect(await patch(agent, "/api/admin/agent", { agent: { sections: { talk: "Speak like an old friend." } }, draft: true })).toBe(200);
+    expect((await shopNow()).settings).toEqual({});
+    expect((await shopNow()).draft).toMatchObject({ agent: { sections: { talk: "Speak like an old friend." } } });
+    expect((await role(false)).prompt).not.toContain("old friend");
+    const tried = await role(true);
+    expect(tried.prompt).toContain("old friend");
+    expect(tried.live.join("\n")).toContain("How it talks / How it talks: Speak like an old friend. (Shop)");
+    expect(tried.live.join("\n")).toContain("Persona / Manner: Formal (Counter type)");
+
+    expect((await post({ publish: true })).status).toBe(200);
+    expect((await shopNow()).draft).toBeNull();
+    expect((await role(false)).prompt).toContain("old friend");
+    expect(versionViews(await history({ shopId: "agt-draft" }))[0].changed).toContain('Instructions "How it talks"');
+    const rows = liveRows(loadConfig(), await shopNow(), (await data.getKiosk(db, "agt-draft-1"))!);
+    expect(rows.find((r) => r.label === "Name")).toMatchObject({ value: "AIVA", from: "Standard" });
+
+    // A tool that cannot be called stops the draft from going live.
+    const broken = { custom: true, list: [{ name: "stock_level", description: "How many are in stock right now.", method: "GET", url: "https://nowhere.example.com/s", params: [], headers: [], returns: [{ path: "n", label: "in stock" }], enabled: true }] };
+    expect(await patch(tools, "/api/admin/tools", { tools: broken, draft: true })).toBe(200);
+    const refused = await post({ publish: true });
+    expect(refused.status).toBeGreaterThanOrEqual(400);
+    expect(await refused.text()).toContain("not an approved host");
+    expect((await shopNow()).settings).not.toHaveProperty("tools");
+    expect((await post({ discard: true })).status).toBe(200);
+    expect((await shopNow()).draft).toBeNull();
+  });
+
+  it("keeps a shop's examples, runs them on the draft without recording anything, and knows when a run is out of date", async () => {
+    const route = await import("@/app/api/admin/examples/route");
+    const { examplesOf, exampleStatus } = await import("@/core/exampleRun");
+    await db.query("insert into shops (id, name, vertical) values ('agt-ex', 'Examples', 'tv-retail') on conflict do nothing");
+    await db.query("insert into kiosks (id, shop_id, name, pack) values ('agt-ex-1', 'agt-ex', 'Front', 'tv-retail') on conflict do nothing");
+    const shopNow = async () => (await data.getShop(db, "agt-ex"))!;
+    const kiosks = () => data.listKiosks(db, "agt-ex");
+    const post = async (body: unknown, cookie = platform) => route.POST(req("/api/admin/examples?shop=agt-ex", { method: "POST", cookie, body }));
+    const status = async () => exampleStatus(await shopNow(), await kiosks(), ["tv-retail"]);
+
+    // The starters of the counter type until the shop saves its own.
+    const starters = await examplesOf(await shopNow(), ["tv-retail"]);
+    expect(starters.own).toBe(false);
+    expect(starters.examples.length).toBeGreaterThan(1);
+
+    const tv = { id: "tv", says: ["55 inch TV under 60000", "movies"], lang: "en", pack: "tv-retail", expect: [{ kind: "shows", count: 2 }, { kind: "true_prices" }] };
+    expect((await post({ examples: [{ ...tv, pack: "cafe" }] })).status).toBe(400);
+    expect((await post({ examples: [{ ...tv, expect: [] }] })).status).toBe(400);
+    expect((await post({ examples: [tv] })).status).toBe(200);
+    expect(await status()).toEqual({ total: 1, passed: 0, failed: 0, unrun: 1 });
+
+    const ran = await post({ run: "tv" });
+    expect(ran.status).toBe(200);
+    expect((await ran.json()).result).toMatchObject({ ok: true, model: "rules" });
+    expect(await status()).toEqual({ total: 1, passed: 1, failed: 0, unrun: 0 });
+    expect((await post({ run: "nothing" })).status).toBe(404);
+    for (const table of ["turns", "orders", "events"]) expect((await db.query(`select 1 from ${table} where shop_id = 'agt-ex'`)).rows, table).toEqual([]);
+
+    // A draft is what is tried: the last run was on other settings, so it counts as not run.
+    await db.query("update shops set draft = $1 where id = 'agt-ex'", [JSON.stringify({ stages: { needs: "skip" } })]);
+    const { forgetShop } = await import("@/core/shops");
+    forgetShop("agt-ex");
+    expect(await status()).toEqual({ total: 1, passed: 0, failed: 0, unrun: 1 });
+
+    expect((await post({ examples: null })).status).toBe(200);
+    expect((await examplesOf(await shopNow(), ["tv-retail"])).own).toBe(false);
+  });
 });

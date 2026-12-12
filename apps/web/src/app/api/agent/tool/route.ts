@@ -15,6 +15,7 @@ const Body = z.strictObject({
   kioskId: z.string().max(60).optional(),
   name: z.string().max(60),
   args: z.record(z.string(), z.unknown()).default({}),
+  preview: z.boolean().optional(),
 });
 
 /**
@@ -28,6 +29,7 @@ export async function POST(req: Request) {
   if (!parsed.success) return NextResponse.json({ error: "invalid" }, { status: 400 });
   const who = await identityFor(parsed.data.shopId, parsed.data.kioskId);
   if (!who.ok) return NextResponse.json({ error: who.error }, { status: who.status });
+  if (parsed.data.preview) who.identity.preview = true; // the draft's tools, while an admin tries them
   const shopId = who.identity.shopId;
   let tool;
   try {

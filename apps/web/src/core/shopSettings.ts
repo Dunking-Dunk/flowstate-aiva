@@ -46,6 +46,12 @@ export const ShopSettingsSchema = z.strictObject({
 export type ShopSettings = z.infer<typeof ShopSettingsSchema>;
 
 /**
+ * What `packs/vertical/<v>/defaults.json` may set: a shop's settings, and how a shop of this type starts out for Persona and Data. A pack never says where orders
+ * are sent: that address, number or mailbox is one shop's own.
+ */
+export const PackDefaultsSchema = ShopSettingsSchema.extend({ persona: PersonaSchema.optional(), data: DataSettingsSchema.omit({ webhook: true }).optional() });
+
+/**
  * The keys that are technical: how the assistant sells, words and times itself. Our team sets them (docs/AGENT-CONFIG-PLAN.md 2.1); a shop manager is refused them
  * by name, and cannot reset or restore them either. Of `stages` only `receipt` (where the receipt may go) stays with the manager.
  */

@@ -7,7 +7,9 @@ import { readManifest } from "@/core/packManifest";
 import { listVerticals } from "@/core/verticals";
 import { STANDARD, notesFor, paymentFor, presetOf, presetsFor, sellingFor, stagesFor, type Preset } from "@/core/presets";
 import { history } from "@/core/publish";
+import { checkShop } from "@/core/doctor";
 import { composeConfig } from "@/core/shops";
+import Findings from "@/modules/admin/Findings";
 import { loadPack } from "@/engine";
 import CounterForm, { type Source, type Values } from "@/modules/admin/CounterForm";
 import History from "@/modules/admin/History";
@@ -111,6 +113,12 @@ export default async function CounterPage({ params }: { params: Promise<{ shop: 
         <span className="text-muted-foreground"> › {kiosk.name}</span>
       </p>
       <PageHeader scope="shop" scopeDetail="This counter only" title={kiosk.name} subtitle={`${manifest.name}. Save a draft, preview it, then publish it for this counter's next customer.`} />
+      {ctx.actor.role === "platform_admin" && (
+        <>
+          <p className="mb-3 text-[15px]"><Link href={`/admin/shops/${encodeURIComponent(shop.id)}/counters/${encodeURIComponent(kiosk.id)}/live`} className="font-semibold underline">Live settings: every value and where it comes from</Link></p>
+          <Findings findings={await checkShop({ ...shop, settings: shop.draft ?? shop.settings }, [{ ...kiosk, settings: mine }])} />
+        </>
+      )}
       <CounterForm
         key={JSON.stringify([saved, sources, !!kiosk.draft])}
         id={kiosk.id}

@@ -1,0 +1,5 @@
+[
+  {"id": "airport", "says": ["two tickets to Airport"], "expect": [{"kind": "shows_item", "text": "Single journey"}, {"kind": "says", "text": "Airport"}, {"kind": "true_prices"}]},
+  {"id": "how-many", "says": ["ticket to Guindy"], "expect": [{"kind": "says", "text": "How many"}]},
+  {"id": "staff", "says": ["call a staff member"], "expect": [{"kind": "staff"}]}
+]

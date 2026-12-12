@@ -1,5 +1,6 @@
 "use client";
 
+import { builtInWords } from "@/core/toolNames";
 import { Plus, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -79,7 +80,7 @@ const labelFor = (path: string) => {
  * answer, and ticks the fields the assistant may use. Only those fields ever reach the assistant. The secret itself is never typed here: only the NAME of a
  * setting on the server, which the platform team fills in there.
  */
-export default function ToolsConsole({ shop, initial, allowedHosts, secrets }: { shop: { id: string; name: string }; initial: ToolsSettings; allowedHosts: string[]; secrets: Record<string, boolean> }) {
+export default function ToolsConsole({ shop, initial, allowedHosts, secrets, kinds = [], drafting = false }: { shop: { id: string; name: string }; initial: ToolsSettings; allowedHosts: string[]; secrets: Record<string, boolean>; kinds?: { id: string; name: string; tools: string[] }[]; drafting?: boolean }) {
   const router = useRouter();
   const [custom, setCustom] = useState(initial.custom ?? false);
   const [explainOff, setExplainOff] = useState(initial.off?.includes("explain") ?? false);
@@ -135,8 +136,9 @@ export default function ToolsConsole({ shop, initial, allowedHosts, secrets }: {
     update({ returns: on ? [...tool.returns, { path, label: labelFor(path) }].slice(0, 12) : tool.returns.filter((r) => r.path !== path) });
   }
 
-  async function save(e: React.FormEvent) {
-    e.preventDefault();
+  async function save(e?: React.FormEvent, asked = false) {
+    const draft = drafting || asked; // the form shows the draft, so a plain save must not send it live
+    e?.preventDefault();
     setBusy(true);
     setNote(null);
     const tools = { custom, list: list.map(toStored), off: explainOff ? ["explain"] : [] };
@@ -147,9 +149,9 @@ export default function ToolsConsole({ shop, initial, allowedHosts, secrets }: {
       const where = typeof issue.path[1] === "number" ? `Tool ${Number(issue.path[1]) + 1} (${list[Number(issue.path[1])].name || "no name yet"}): ` : "";
       return setNote({ ok: false, text: `${where}${issue.message}` });
     }
-    const r = await api("/api/admin/tools", "PATCH", { tools });
+    const r = await api("/api/admin/tools", "PATCH", { tools, ...(draft ? { draft } : {}) });
     setBusy(false);
-    setNote(r.ok ? { ok: true, text: "Saved. The next customer gets it." } : { ok: false, text: r.message });
+    setNote(r.ok ? { ok: true, text: draft ? "Saved as a draft. Try it, then publish it." : "Saved. The next customer gets it." } : { ok: false, text: r.message });
     if (r.ok) router.refresh();
   }
 
@@ -157,6 +159,17 @@ export default function ToolsConsole({ shop, initial, allowedHosts, secrets }: {
 
   return (
     <form onSubmit={save} className="flex flex-col gap-6">
+      {kinds.length > 0 && (
+        <Section title="Built in" note="What the assistant can already do at each type of counter, before any tool of the shop's own. This comes with the type.">
+          {kinds.map((k) => (
+            <div key={k.id} className="mt-3 first:mt-0">
+              <p className={look.label}>{k.name}</p>
+              <p className={`${look.hint} mt-0`}>{builtInWords(k.tools) || "Nothing"}</p>
+            </div>
+          ))}
+        </Section>
+      )}
+
       <Section title="Switches" note={`These apply to ${shop.name} only and reach the next customer.`}>
         <SwitchRow label="Use this shop's own tools" hint="One switch for every tool below. Turn it off and the assistant stops calling them at once." checked={custom} onChange={setCustom} />
         <SwitchRow label="Turn off the web look-up" hint="The assistant can look up general product knowledge on trusted websites. Turn it off for a shop that wants answers only from its own data." checked={explainOff} onChange={setExplainOff} />
@@ -300,7 +313,8 @@ export default function ToolsConsole({ shop, initial, allowedHosts, secrets }: {
       )}
 
       <SaveBar>
-        <Button type="submit" disabled={busy}>{busy ? "Saving..." : "Save"}</Button>
+        <Button type="submit" disabled={busy}>{busy ? "Saving..." : drafting ? "Save to the draft" : "Save"}</Button>
+        {!drafting && <Button type="button" variant="outline" disabled={busy} onClick={() => void save(undefined, true)}>Save as draft</Button>}
         <div className="min-w-0 flex-1 empty:hidden"><Notice note={note} /></div>
       </SaveBar>
     </form>

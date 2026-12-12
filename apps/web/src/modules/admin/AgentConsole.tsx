@@ -20,7 +20,7 @@ type Defaults = Record<string, Record<string, string>>;
  * Wording of one shop's assistant. Five sections of manner (checked as they are typed, by the same code the server uses) and the counter's own lines.
  * The preview is the text the voice assistant is really sent: the standard manner of the counter, then these sections.
  */
-export default function AgentConsole({ shop, initial, kinds, defaults }: { shop: { id: string; name: string }; initial: { sections?: Sections; phrases?: Phrases; screen?: Phrases }; kinds: { id: string; name: string; standard: string }[]; defaults: Defaults }) {
+export default function AgentConsole({ shop, initial, kinds, defaults, drafting = false }: { shop: { id: string; name: string }; initial: { sections?: Sections; phrases?: Phrases; screen?: Phrases }; kinds: { id: string; name: string; standard: string }[]; defaults: Defaults; drafting?: boolean }) {
   const router = useRouter();
   const [sections, setSections] = useState<Record<string, string>>(Object.fromEntries(SECTIONS.map((s) => [s.key, initial.sections?.[s.key] ?? ""])));
   const [phrases, setPhrases] = useState<Phrases>(initial.phrases ?? {});
@@ -44,8 +44,9 @@ export default function AgentConsole({ shop, initial, kinds, defaults }: { shop:
   }, [phrases, defaults]);
   const blocked = check.errors.length > 0 || Object.keys(problems).length > 0;
 
-  async function save(e: React.FormEvent) {
-    e.preventDefault();
+  async function save(e?: React.FormEvent, asked = false) {
+    const draft = drafting || asked; // the form shows the draft, so a plain save must not send it live
+    e?.preventDefault();
     setBusy(true);
     setNote(null);
     // A cleared section or line is sent empty, which means "the standard one": a stored value cannot be removed by leaving it out.
@@ -63,9 +64,9 @@ export default function AgentConsole({ shop, initial, kinds, defaults }: { shop:
         if (text || initial.screen?.[lang]?.[key]) (shown[lang] ??= {})[key] = text;
       }
     }
-    const r = await api<{ warnings?: string[] }>("/api/admin/agent", "PATCH", { agent: { sections: Object.fromEntries(SECTIONS.map((s) => [s.key, sections[s.key].trim()])), phrases: sent, screen: shown } });
+    const r = await api<{ warnings?: string[] }>("/api/admin/agent", "PATCH", { agent: { sections: Object.fromEntries(SECTIONS.map((s) => [s.key, sections[s.key].trim()])), phrases: sent, screen: shown }, ...(draft ? { draft } : {}) });
     setBusy(false);
-    setNote(r.ok ? { ok: true, text: ["Saved. The next customer gets it.", ...(r.data.warnings ?? [])].join("\n") } : { ok: false, text: r.message });
+    setNote(r.ok ? { ok: true, text: [draft ? "Saved as a draft. Try it, then publish it." : "Saved. The next customer gets it.", ...(r.data.warnings ?? [])].join("\n") } : { ok: false, text: r.message });
     if (r.ok) router.refresh();
   }
 
@@ -90,7 +91,7 @@ export default function AgentConsole({ shop, initial, kinds, defaults }: { shop:
             </div>
           );
         })}
-        <p className={`${look.hint} tabular-nums`}>Together {check.total} of {SECTIONS_TOTAL_MAX}.</p>
+        <p className={`${look.hint} tabular-nums`}>Together {check.total} of {SECTIONS_TOTAL_MAX}. An empty box adds nothing: the counter keeps its standard manner, shown in full below.</p>
       </Section>
 
       <Section title="What the assistant is sent" note="The standard manner of this kind of counter, then what is written above. This is the real text, not a sketch.">
@@ -103,6 +104,7 @@ export default function AgentConsole({ shop, initial, kinds, defaults }: { shop:
       </Section>
 
       <Section title="Lines the counter says on its own" note="Said without asking the assistant, so they are instant and always the same. Leave a box empty to use the standard line (shown faintly). At most two sentences.">
+        {kinds.length > 1 && <p className={`${look.hint} mt-0`}>This shop has more than one type of counter. The faint text is the {kinds[0].name} line where it has one; the others have their own. What you write here replaces the line at every counter.</p>}
         {PHRASES.filter((p) => defaults[p.key]).map((p) => (
           <div key={p.key} className="mt-4 first:mt-0">
             <p className={look.label}>{p.label}</p>
@@ -141,7 +143,8 @@ export default function AgentConsole({ shop, initial, kinds, defaults }: { shop:
       </Section>
 
       <SaveBar>
-        <Button type="submit" disabled={busy || blocked}>{busy ? "Saving..." : "Save"}</Button>
+        <Button type="submit" disabled={busy || blocked}>{busy ? "Saving..." : drafting ? "Save to the draft" : "Save"}</Button>
+        {!drafting && <Button type="button" variant="outline" disabled={busy || blocked} onClick={() => void save(undefined, true)}>Save as draft</Button>}
         {blocked && <span className="text-sm text-destructive">Fix the lines marked above first.</span>}
         <div className="min-w-0 flex-1 empty:hidden"><Notice note={note} /></div>
       </SaveBar>

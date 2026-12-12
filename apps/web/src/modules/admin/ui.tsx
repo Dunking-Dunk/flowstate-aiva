@@ -103,7 +103,7 @@ export function Tile({ label, value, note, strong, icon }: { label: string; valu
   );
 }
 
-export function Badge({ children, tone = "plain" }: { children: ReactNode; tone?: "plain" | "blue" | "dark" | "soft" | "good" | "warn" }) {
+export function Badge({ children, tone = "plain" }: { children: ReactNode; tone?: "plain" | "blue" | "dark" | "soft" | "good" | "warn" | "bad" }) {
   const look = {
     plain: "border-border text-foreground",
     blue: "border-transparent bg-blue-600/10 text-blue-700 dark:bg-blue-400/15 dark:text-blue-300",
@@ -111,6 +111,7 @@ export function Badge({ children, tone = "plain" }: { children: ReactNode; tone?
     soft: "border-transparent bg-muted text-muted-foreground",
     good: "border-transparent bg-success text-success-foreground",
     warn: "border-transparent bg-warning text-warning-foreground",
+    bad: "border-transparent bg-destructive text-destructive-foreground",
   }[tone];
   return (
     <UiBadge variant="outline" className={`gap-1.5 whitespace-nowrap text-xs font-semibold ${look}`}>

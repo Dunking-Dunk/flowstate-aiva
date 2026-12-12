@@ -8,7 +8,7 @@ import { createRegistry } from "./builtins";
 import { PACKS_DIR } from "./paths";
 import { recordVersion } from "./publish";
 import { sharedMap } from "./shared";
-import { settingsSchemaFor, ShopSettingsSchema, type SettingsActor } from "./shopSettings";
+import { settingsSchemaFor, type SettingsActor, PackDefaultsSchema } from "./shopSettings";
 import { isVertical } from "./verticals";
 import { CatalogFileSchema } from "@/modules/catalog/schema";
 import { mirrorAudit } from "@/modules/postgres/mirror";
@@ -219,7 +219,7 @@ export function verticalDefaults(vertical: string): Record<string, unknown> {
   let value: Record<string, unknown> = {};
   try {
     const raw: unknown = JSON.parse(fs.readFileSync(file, "utf8").replace(/^﻿/, ""));
-    const parsed = ShopSettingsSchema.safeParse(raw);
+    const parsed = PackDefaultsSchema.safeParse(raw);
     if (parsed.success) value = parsed.data;
     else console.error(`Ignoring ${file}:\n${z.prettifyError(parsed.error)}`);
   } catch (err) {
@@ -256,6 +256,11 @@ export function composeConfig(platform: AppConfig, shop: ShopRow, kiosk?: KioskR
   const config = parseConfig(merged, `shop ${shop.id}`);
   validate(config);
   return config;
+}
+
+/** What a counter of one type in this shop runs on, before anything set for that counter. For the admin's pages, which show a shop with more than one type. */
+export function composeForPack(platform: AppConfig, shop: ShopRow, pack: string): AppConfig {
+  return composeConfig(platform, shop, { id: `type:${pack}`, shopId: shop.id, name: "", pack, settings: {}, paired: false, pairedAt: null, lastSeenAt: null, pairingOpen: false });
 }
 
 // --- creating and changing shops ----------------------------------------------------------------------------------------------------------------

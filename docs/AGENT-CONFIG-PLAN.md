@@ -200,6 +200,9 @@ These are small and can start before the admin pieces.
 - Step 4: what is kept (off, summary, full; the manager's switch can only tighten), retention (checked hourly and on save), consent line on the welcome screen, order webhook with a test button, delete-all. Built. Not built: asking the customer for name or phone (N2: needs a screen step run by the app), webhook retries, WhatsApp or email destinations.
 - Not done from the model in section 2.1: moving the manager-visible technical keys (`thresholds`, `stages`, `notes`, `selling`, `roles`, `kioskStation`) to platform-only, and the manager's plain-word page.
 
+- Step 5, 12 December: "Live settings" page per counter with where each value came from (also in the voice assistant's log); settings check on the four pages, the counter page and the shop's Overview; drafts from the four pages with Try it, Publish (refused when the draft would break something that works now), Drop, and a version list in words. A plain Save still publishes at once (while a draft waits, it saves to the draft).
+- Step 6, 12 December: "Examples" page per shop (up to 10, starters per counter type in `packs/vertical/<id>/examples.json`), run on the draft; checks are structural (what is shown and added, words present or absent, prices from the menu, staff called), a failed one is tried twice, and publishing with failed or unrun examples asks first. They run the typed conversation, so they do not cover the spoken voice's wording or the shop's own tools.
+
 The sizes are estimates. Steps 2 and 3 touch the same schema file and one person should do them in order; steps 1 and 4 touch different files and can go in parallel.
 
 ## 8. Second pass: gaps found by checking the plan against the code (12 December)
