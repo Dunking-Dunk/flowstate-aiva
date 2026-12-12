@@ -41,7 +41,7 @@ export interface IntentResult {
   hits: IntentHit[];
   /**
    * A clean "yes": affirm only (no deny), in a short utterance, and no negation or hold word anywhere
-   * ("that is not right", "ok wait", "confirm mat karna" are not a yes). Only this lets CONFIRM continue.
+   * ("that is not right", "ok wait", "confirm mat karna" are not a yes), and not a question. Only this lets CONFIRM continue.
    */
   clearAffirm: boolean;
   /** A clean "no": deny only (no affirm), in a short utterance. */
@@ -51,6 +51,11 @@ export interface IntentResult {
 }
 
 const SHORT_UTTERANCE = 6; // tokens
+
+// A question is never consent: "is this correct?" and "ok how much is it" hold yes-words but ask for something.
+// Speech may arrive without a question mark, so the usual question openings count too. A wrong match only asks again.
+const QUESTION =
+  /\?|(^|\s)(how much|how many|what|why|which|tell me|show me|(is|are) (this|that|it|the|there|my)|(can|could|will|would|do|does|did) (i|you|we|this|that)|kya|kitna|kitne|kitni|evlo|evvalavu|क्या|कितना|कितने|कितनी|எவ்வளவு)(?=$|[\s,.!])/u;
 
 export function detectIntents(
   text: string,
@@ -75,6 +80,7 @@ export function detectIntents(
   const intents = INTENT_PRIORITY.filter((i) => present.has(i));
   const tokens = tokenize(text).length;
   const conflict = present.has("affirm") && present.has("deny");
+  const asking = QUESTION.test(text) || present.has("ask_price") || present.has("repeat") || present.has("compare");
   // A blocker inside an affirm phrase itself ("no problem" would be one) is part of that phrase, not a refusal.
   const affirmSpans = kept.filter((h) => h.intent === "affirm");
   const blocked = findPhrases(text, opts.blockers ?? []).some(
@@ -85,7 +91,7 @@ export function detectIntents(
     intents,
     primary: intents[0] ?? (opts.hasSlotValues ? "inform" : "unknown"),
     hits: kept,
-    clearAffirm: present.has("affirm") && !present.has("deny") && !blocked && tokens <= SHORT_UTTERANCE,
+    clearAffirm: present.has("affirm") && !present.has("deny") && !blocked && !asking && tokens <= SHORT_UTTERANCE,
     clearDeny: present.has("deny") && !present.has("affirm") && tokens <= SHORT_UTTERANCE,
     conflict,
   };
