@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from typing import Callable
 
 KEEP_S = 15.0  # the agent stamps each presence message on arrival and keeps this much of the past, so no clocks need to agree
-MIN_SPEECH_S = 1.0  # less speech than this is too little for a voice to be compared
+MIN_SPEECH_S = 0.6  # less speech than this is too little for a voice to be compared
 MATCH = 0.5  # how alike two voices must be to count as the same person (cosine, -1 to 1). A first guess: scripts/voice_check.py measures real voices
 STRONG = 0.65  # a match this sure is also used to improve the voiceprint
 LONE_MATCH = 0.35  # enough, when the lips are the orderer's and nobody has ever been beside them: one voice differs a little from sentence to sentence
@@ -28,6 +28,8 @@ MARGIN_S = 0.4  # camera frames this long before the sentence starts and after i
 
 LONG_GONE_S = 5.0  # gone this long, any voice that is not clearly theirs is somebody else's (families sound alike: a looser rule would keep the wrong order)
 GONE_S = 2.0  # the orderer not seen by the camera for this long has left (or turned right away): a different face and voice then is somebody new
+LEVEL_RATIO = 0.45  # a sentence this much quieter than the orderer usually is (about 7 dB) came from further away: somebody behind them, a voice on a phone
+LEVEL_KEEP = 0.7  # how much of the orderer's usual loudness is kept when a new sentence of theirs is heard
 STILL_FRAMES = 8  # about 1.6 s of camera: the orderer's mouth that did not move for this long while a voice only roughly like theirs spoke
 STRICT_FRAMES = 5  # a sentence seen in this many camera frames (about a second) with the only person's lips still the whole time was not theirs
 # Off unless asked for: the camera often misses a real customer's lips (angle, light, a mask), and then their own words were thrown away without a word
@@ -232,6 +234,8 @@ class Speaker:
     orderer: str | None = None
     sure: bool = False  # the orderer's voiceprint has agreed with a later sentence at least once; until then it is one sample, and may be a bad one
     doubts: dict = field(default_factory=dict)  # a person the camera sees, how many doubtful sentences they have spoken since the orderer left
+    orderer_level: float | None = None  # how loud the orderer usually is at this microphone (RMS of the speech itself), from sentences that were surely theirs
+    _level: float | None = None  # loudness of the sentence being judged
     _seen: int = 0  # camera messages during the sentence being judged
     asked: int = 0  # unclear sentences in a row: she asks to repeat once, then stops asking (the screen shows choices to tap)
 
@@ -240,17 +244,22 @@ class Speaker:
         self.orderer = None
         self.asked = 0
         self.sure = False
+        self.orderer_level = None
         self.doubts = {}
         self.prints = Voiceprints()
         self.presence.crowded = 0
 
-    def judge(self, start: float, end: float, embedding: list[float] | None = None, seconds: float = 0.0, money: bool = False) -> Verdict:
+    def judge(self, start: float, end: float, embedding: list[float] | None = None, seconds: float = 0.0, money: bool = False, level: float | None = None) -> Verdict:
         """`start` and `end` are when the sentence began and ended on the presence's clock. `embedding` is the voice's signature for it (None when there was no audio),
         `seconds` how much speech it was made from, `money` whether the screen is at a step a companion may not decide (confirming, paying)."""
         if not self.presence.watching():
             return Verdict("acted", why="no camera")  # exactly as before the camera existed
         self._seen = self.presence.frames_between(start, end)
+        self._level = level if seconds >= 0.3 else None
         verdict = self._decide(self.presence.window(start, end), embedding if seconds >= MIN_SPEECH_S else None, money)
+        if verdict.action == "acted" and verdict.role == "orderer" and self._level and ("lips and voice agree" in verdict.why or "first to speak" in verdict.why):
+            old = self.orderer_level
+            self.orderer_level = self._level if old is None else LEVEL_KEEP * old + (1 - LEVEL_KEEP) * self._level
         if verdict.action == "repeat":
             self.asked += 1
             if self.asked > 1:  # asked once already: never twice in a row. The words go to the store as they are heard, and an unclear one gets choices on the screen
@@ -271,6 +280,9 @@ class Speaker:
         here = {p.id for p in people}
         talkers = [p for p in people if p.talking and p.facing]
         company = self.presence.crowded >= COMPANY_FRAMES
+        # Much quieter than the orderer always is, and nobody facing the screen has their lips moving: a person further from the microphone, not the one at the counter.
+        if self.orderer is not None and self.orderer_level and self._level and self._level < LEVEL_RATIO * self.orderer_level and not talkers and not (mine is not None and mine >= STRONG):
+            return Verdict("ignored", why="much quieter than the orderer: somebody further away", voice=mine)
         self.sure = self.sure or is_orderer or (mine is not None and mine >= LONE_MATCH and any(p.talking and p.id == self.orderer for p in people))  # their own lips and a voice alike enough
 
         # Somebody new. The orderer has gone from view, one person facing the screen is speaking, and the voice is not the orderer's: another customer, not the first

@@ -80,12 +80,17 @@ def may_be_side_talk(text: str, view: dict) -> bool:
     return not shopper.is_yes_or_no(text)
 
 
-def gate_interruptions(session, who: speaker_mod.Speaker) -> None:  # noqa: ANN001
-    """Sound while she is speaking cuts her off only when the camera sees someone facing the screen talking (speaker.Presence.may_interrupt). A voice from
-    behind, a phone call or another customer in the queue no longer stops her mid-sentence. With no camera message the library's own rule stands."""
+def gate_interruptions(session, who: speaker_mod.Speaker, agent: "BrainAgent") -> None:  # noqa: ANN001
+    """Two places where the library cuts her off, both made to ask the camera and the voice first:
+      1. sound while she speaks (the voice detector, or the first words the recogniser hears): only when somebody facing the screen has their lips moving
+         (speaker.Presence.may_interrupt), so a voice from behind, a phone call or a relative does not stop her mid-sentence;
+      2. the end of a turn: the library interrupts what she is saying BEFORE anyone has looked at whose sentence it was. Here the sentence is judged first (speaker.py), and
+         one that is not the customer's is dropped without touching her speech.
+    With no camera message the library's own behaviour stands. If a LiveKit update renames these hooks, the old behaviour stays and the log says so."""
     activity = getattr(session, "_activity", None)
     original = getattr(activity, "_interrupt_by_audio_activity", None)
-    if activity is None or original is None:  # a library change: keep the old behaviour rather than break the agent
+    completing = getattr(activity, "_user_turn_completed_impl", None)
+    if activity is None or original is None or completing is None:
         log.warning("interruptions are not gated by the camera: this LiveKit version has no hook for it")
         return
 
@@ -93,7 +98,28 @@ def gate_interruptions(session, who: speaker_mod.Speaker) -> None:  # noqa: ANN0
         if who.presence.may_interrupt():
             original()
 
+    async def judged_first(old_task, info, turn_hooks=None):  # noqa: ANN001
+        try:
+            if getattr(info, "new_transcript", "") and not getattr(info, "skip_reply", False):
+                verdict = await agent.hear_who()
+                agent.prejudged = verdict
+                if verdict is not None and verdict.action == "ignored":
+                    log.info("turn left unanswered (%s): %s", verdict.why, info.new_transcript[:80])
+                    agent.visit.overheard(info.new_transcript)
+                    agent.caption_waiting = ""
+                    agent.prejudged = None
+                    await agent.publish(TOPIC_CAPTION, {"text": "", "final": False})
+                    if old_task is not None:
+                        await asyncio.wait({old_task})
+                    return  # she keeps talking: this was not said to her
+        except Exception as e:  # noqa: BLE001 - never let a judging error stop the conversation: the turn goes on as the library would have it
+            log.warning("could not judge the turn before it ended: %s", type(e).__name__)
+            agent.prejudged = None
+        return await completing(old_task, info, turn_hooks)
+
     activity._interrupt_by_audio_activity = gated
+    activity._user_turn_completed_impl = judged_first
+    log.info("interruptions are gated by the camera and the voice")
 
 
 def room_start_options(env=None) -> dict:
@@ -187,6 +213,7 @@ class BrainAgent(Agent):
         self.who: speaker_mod.Speaker | None = None  # who is talking, from the camera (aiva.presence) and the voice; None until the entrypoint sets it up
         self.tail: voiceprint.AudioTail | None = None  # the last seconds of the customer's microphone, to cut one sentence's audio out of
         self.ears: voiceprint.Ears | None = None  # the speaker model, when it is installed
+        self.prejudged: speaker_mod.Verdict | None = None  # whose sentence it was, decided as the turn ended, before the library could cut her speech off for it
         self.caption_waiting = ""  # the final words of the sentence being judged: shown on the kiosk once it is known to be the customer's
         self.began = 0.0  # when the sentence being answered started (monotonic; 0 = not known)
         self.ended = 0.0  # when the customer last stopped making sound (monotonic; 0 = not known)
@@ -207,16 +234,20 @@ class BrainAgent(Agent):
         now = time.monotonic()
         began, self.began = (self.began or now - 6.0), 0.0
         end = self.ended if self.ended > began else now  # where the sound stopped, not where the answer starts
-        embedding, seconds = None, 0.0
+        embedding, seconds, level = None, 0.0, None
         if self.ears is not None and self.tail is not None and self.who.presence.watching():  # the voice is only compared when a camera is telling us who is there
             audio, seconds = self.tail.take(began, end)
+            if seconds > 0:
+                level = float(np.sqrt(np.mean(np.square(audio)))) if len(audio) else None
             if seconds >= speaker_mod.MIN_SPEECH_S:
                 try:
-                    embedding = await asyncio.get_running_loop().run_in_executor(None, self.ears.embed, audio)
+                    louder = audio * min(20.0, 0.08 / max(level or 0.0, 1e-4)) if level else audio  # a quiet microphone must not hide a voice from the model
+                    embedding = await asyncio.get_running_loop().run_in_executor(None, self.ears.embed, np.clip(louder, -1.0, 1.0).astype(np.float32))
                 except Exception as e:  # noqa: BLE001 - a voice that cannot be read must not stop the answer
                     log.warning("could not read the voice: %s", type(e).__name__)
+            log.info("voice: %.1f s of speech, level %s, %s", seconds, "?" if level is None else f"{level:.3f}", "read" if embedding is not None else "not read (too little speech or no audio)")
         state = (self.last_result or {}).get("view", {}).get("state")
-        verdict = self.who.judge(began, end, embedding, seconds, money=state in ("CONFIRM", "PAY"))
+        verdict = self.who.judge(began, end, embedding, seconds, money=state in ("CONFIRM", "PAY"), level=level)
         if verdict.action in ("repeat", "confirm") and self.last_result is None and not self.spoken():
             # Nothing on the screen yet and no voice of ours to say it: the sentence goes to the store as it is heard.
             verdict = speaker_mod.Verdict("acted", verdict.role, verdict.who, "nothing to ask with yet", verdict.voice)
@@ -496,7 +527,7 @@ class BrainAgent(Agent):
         text, confidence = last_user_message(chat_ctx)
         if not text:
             return
-        verdict = await self.hear_who()
+        verdict, self.prejudged = (self.prejudged if self.prejudged is not None else await self.hear_who()), None
         if not (verdict and verdict.action == "ignored"):
             await self.publish(TOPIC_CAPTION, {"text": self.caption_waiting or text, "final": True})
             self.caption_waiting = ""
@@ -785,7 +816,7 @@ async def entrypoint(ctx: JobContext) -> None:
     inbox["fn"] = on_input
 
     await session.start(agent=agent, room=ctx.room, **room_start_options())
-    gate_interruptions(session, who)
+    gate_interruptions(session, who, agent)
     if want_avatar:
         # The face: a second participant plays the agent's voice with moving video. If it cannot start, the agent simply keeps
         # speaking directly and the kiosk keeps its drawn face.

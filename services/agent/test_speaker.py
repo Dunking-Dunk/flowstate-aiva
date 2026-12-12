@@ -492,6 +492,23 @@ def test_even_before_the_first_voice_is_proved_a_still_mouth_and_a_different_voi
     assert speaker.judge(start, clock.t, [0.45, 0.0, 0.89], 2.0).action == "ignored"  # 0.45 like them: a relative speaking behind
 
 
+def test_a_sentence_much_quieter_than_the_orderer_with_nobody_speaking_is_somebody_further_away():
+    speaker, clock = room()
+    for _ in range(3):  # the orderer's own sentences, lips and voice agree
+        start = clock.t + 3
+        clock.t = start
+        for _ in range(6):
+            clock.t += 0.2
+            speaker.presence.update({"camera": "on", "people": [p("p1", talking=True).__dict__]})
+        assert speaker.judge(start, clock.t, A, 2.0, level=0.10).action == "acted"
+    start = clock.t + 3
+    clock.t = start
+    for _ in range(9):
+        clock.t += 0.2
+        speaker.presence.update({"camera": "on", "people": [p("p1", talking=False).__dict__]})
+    assert speaker.judge(start, clock.t, [0.5, 0.0, 0.87], 2.0, level=0.03).action == "ignored"
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):
