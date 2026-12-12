@@ -1,0 +1,71 @@
+{
+  "tenant": "demo",
+  "activePack": "cinema-tickets",
+  "livePack": "cinema-tickets",
+  "languages": [
+    "en",
+    "hinglish",
+    "hi",
+    "ta"
+  ],
+  "kioskStation": "central",
+  "speech": {
+    "hearing": "sarvam",
+    "voice": "sarvam"
+  },
+  "handsFree": false,
+  "saveConversations": true,
+  "thresholds": {
+    "sttConfidence": 0.7,
+    "repromptMs": 600000,
+    "resetMs": 1200000,
+    "maxQuestions": 3
+  },
+  "modules": {
+    "stt.browser": {
+      "enabled": true
+    },
+    "tts.browser": {
+      "enabled": true
+    },
+    "nlu.rules": {
+      "enabled": true
+    },
+    "avatar.drawn": {
+      "enabled": true
+    },
+    "avatar.character": {
+      "enabled": true
+    },
+    "payment.demo": {
+      "enabled": true
+    },
+    "notify.simulated": {
+      "enabled": true
+    },
+    "analytics.jsonl": {
+      "enabled": true
+    },
+    "stt.sarvam": {
+      "enabled": "auto"
+    },
+    "tts.sarvam": {
+      "enabled": "auto"
+    },
+    "nlu.llm": {
+      "enabled": "auto"
+    },
+    "agent.livekit": {
+      "enabled": "auto"
+    },
+    "agent.gemini": {
+      "enabled": "auto"
+    },
+    "avatar.vendor": {
+      "enabled": "auto"
+    },
+    "avatar.video": {
+      "enabled": false
+    }
+  }
+}

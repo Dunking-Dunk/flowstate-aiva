@@ -1,0 +1,106 @@
+{
+  "c_ask": {
+    "customer_dur": 1.548,
+    "aiva_dur": 5.182,
+    "tail": 0.7
+  },
+  "c_seats": {
+    "customer_dur": 0.487,
+    "aiva_dur": 3.495,
+    "tail": 0.7
+  },
+  "c_yes": {
+    "customer_dur": 0.657,
+    "aiva_dur": 3.461,
+    "tail": 0.7
+  },
+  "c_done": {
+    "aiva_dur": 1.788,
+    "customer_dur": 1.0,
+    "tail": 0.7
+  },
+  "k_ask": {
+    "customer_dur": 1.931,
+    "aiva_dur": 2.418,
+    "tail": 0.7
+  },
+  "k_compare": {
+    "customer_dur": 1.199,
+    "aiva_dur": 5.041,
+    "tail": 0.7
+  },
+  "k_choose": {
+    "aiva_dur": 4.55,
+    "customer_dur": 1.057,
+    "tail": 0.7
+  },
+  "k_addon": {
+    "customer_dur": 0.643,
+    "tail": 0.7
+  },
+  "k_stove": {
+    "customer_dur": 2.243,
+    "aiva_dur": 4.125,
+    "tail": 0.7
+  },
+  "k_stove_pick": {
+    "aiva_dur": 3.007,
+    "customer_dur": 0.906,
+    "tail": 0.7
+  },
+  "k_hose": {
+    "customer_dur": 0.635,
+    "aiva_dur": 4.363,
+    "tail": 0.7
+  },
+  "k_pay": {
+    "customer_dur": 0.548,
+    "tail": 0.7
+  },
+  "c_pay": {
+    "customer_dur": 1.117,
+    "tail": 0.7
+  },
+  "k_staff": {
+    "customer_dur": 1.631,
+    "tail": 0.7
+  },
+  "h_ask": {
+    "customer_dur": 2.175,
+    "tail": 0.7
+  },
+  "_lines": {
+    "meet": 1.208,
+    "tag": 4.044,
+    "c_ask_c": 1.548,
+    "c_ask_a": 5.182,
+    "c_seats_c": 0.487,
+    "c_seats_a": 3.495,
+    "c_yes_c": 0.657,
+    "c_yes_a": 3.461,
+    "c_done_a": 1.788,
+    "k_ask_c": 1.931,
+    "k_ask_a": 2.418,
+    "k_compare_c": 1.199,
+    "k_compare_a": 5.041,
+    "k_choose_a": 4.55,
+    "k_addon_c": 0.643,
+    "k_stove_c": 2.243,
+    "k_stove_a": 4.125,
+    "k_stove_pick_a": 3.007,
+    "k_hose_c": 0.635,
+    "k_hose_a": 4.363,
+    "k_pay_c": 0.548,
+    "lang": 4.287,
+    "admin": 5.202,
+    "staff": 3.718,
+    "close": 5.831,
+    "host_cinema": 2.58,
+    "host_shop": 2.104,
+    "c_pay_c": 1.117,
+    "k_choose_c": 1.057,
+    "k_stove_pick_c": 0.906,
+    "k_staff_c": 1.631,
+    "h_ask_c": 2.175
+  }
+}

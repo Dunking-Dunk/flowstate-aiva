@@ -1,0 +1,18 @@
+{
+  "note": "What the shop promoter says (a male Sarvam voice), line by line, and which kiosk screen is on while he says it. Prices and specs come from the pack's catalog; the stove range is invented demo data like the rest.",
+  "intro": {"card": "At a busy appliance shop, every customer wants advice.", "seconds": 3.6},
+  "scenes": [
+    {"id": "L1",  "shot": "k0_welcome", "pre_shot": null,        "text": "Namaste! I am your kitchen advisor. What are you looking for, and what is your budget?"},
+    {"id": "L2",  "shot": "k1",         "pre_shot": "k1_pre",    "text": "Three mixer grinders fit your budget. Many people start with the Zest five hundred watt. But before you decide, let me show you something better."},
+    {"id": "L3",  "shot": "k2",         "pre_shot": "k2_pre",    "text": "For just fifteen hundred rupees more, the seven fifty watt gives you a stronger motor, and double the warranty. Two years, not one."},
+    {"id": "L4",  "shot": "k3",         "pre_shot": null,        "text": "Great choice! A second jar is handy for chutneys. Only five ninety nine rupees. Shall I add it?"},
+    {"id": "L5",  "shot": "k4",         "pre_shot": null,        "text": "Added! Now, cooking at home? You will need a good gas stove too."},
+    {"id": "L6",  "shot": "k5",         "pre_shot": "k5_pre",    "text": "Two stoves fit your budget. Let me compare them for you."},
+    {"id": "L7",  "shot": "k6",         "pre_shot": "k6_pre",    "text": "The three burner has a toughened glass top, one click auto ignition, and a two year warranty. You can cook three dishes at once."},
+    {"id": "L8",  "shot": "k7",         "pre_shot": null,        "text": "Add the gas hose and lighter set for just three ninety nine, and your stove is ready on day one."},
+    {"id": "L9",  "shot": "k8",         "pre_shot": null,        "text": "Your total is ten thousand four hundred and seventy eight rupees. Shall I go ahead?"},
+    {"id": "S9",  "shot": "k9",         "pre_shot": null,        "text": null, "silent_seconds": 1.8},
+    {"id": "L10", "shot": "k10",        "pre_shot": null,        "text": "Done! Your receipt is ready. Enjoy your new kitchen."}
+  ],
+  "outro": {"id": "L11", "card_title": "A person is one tap away", "text": "Your team changes products and prices from one dashboard. When a customer needs a person, it calls your staff.", "hold_seconds": 1.5}
+}

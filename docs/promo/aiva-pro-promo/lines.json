@@ -1,0 +1,133 @@
+{
+  "note": "Every spoken line of the promo. role: aiva = the woman (Sarvam ritu), cust = the customer (Sarvam shubh). Prices and facts come from the demo packs; AIVA's lines are the app's real replies, shortened for speech.",
+  "lines": {
+    "meet": {
+      "role": "aiva",
+      "text": "Meet AIVA."
+    },
+    "tag": {
+      "role": "aiva",
+      "text": "The voice-first sales assistant that takes the order, right at your counter."
+    },
+    "c_ask_c": {
+      "role": "cust",
+      "text": "Two tickets for Marina Nights."
+    },
+    "c_ask_a": {
+      "role": "aiva",
+      "text": "Kept seats C four and C five for the seven fifteen show. Say yes, or pick another time."
+    },
+    "c_seats_c": {
+      "role": "cust",
+      "text": "Yes."
+    },
+    "c_seats_a": {
+      "role": "aiva",
+      "text": "Popcorn and cola for two hundred sixty rupees more. Yes or no?"
+    },
+    "c_yes_c": {
+      "role": "cust",
+      "text": "Yes."
+    },
+    "c_yes_a": {
+      "role": "aiva",
+      "text": "Two tickets and the combo, six hundred rupees. Shall I book it?"
+    },
+    "c_done_a": {
+      "role": "aiva",
+      "text": "Done! Your tickets are booked."
+    },
+    "k_ask_c": {
+      "role": "cust",
+      "text": "I need a mixer grinder under seven thousand."
+    },
+    "k_ask_a": {
+      "role": "aiva",
+      "text": "Three mixer grinders fit your budget."
+    },
+    "k_compare_c": {
+      "role": "cust",
+      "text": "Compare the first two."
+    },
+    "k_compare_a": {
+      "role": "aiva",
+      "text": "The seven fifty watt has double the warranty. The five hundred saves you fifteen hundred rupees."
+    },
+    "k_choose_a": {
+      "role": "aiva",
+      "text": "Good choice! An extra chutney jar, five ninety nine rupees more. Yes or no?"
+    },
+    "k_addon_c": {
+      "role": "cust",
+      "text": "Yes."
+    },
+    "k_stove_c": {
+      "role": "cust",
+      "text": "And a gas stove."
+    },
+    "k_stove_a": {
+      "role": "aiva",
+      "text": "Two stoves fit. The three burner has a glass top and auto ignition."
+    },
+    "k_stove_pick_a": {
+      "role": "aiva",
+      "text": "Add the gas hose and lighter set for three ninety nine rupees?"
+    },
+    "k_hose_c": {
+      "role": "cust",
+      "text": "Yes."
+    },
+    "k_hose_a": {
+      "role": "aiva",
+      "text": "Total, ten thousand four hundred seventy eight rupees. Shall I go ahead?"
+    },
+    "k_pay_c": {
+      "role": "cust",
+      "text": "Yes."
+    },
+    "lang": {
+      "role": "aiva",
+      "text": "English, Hindi, Tamil or Hinglish. I speak the way your customers do."
+    },
+    "admin": {
+      "role": "aiva",
+      "text": "Behind the counter, your manager sees every order, and changes any price in seconds."
+    },
+    "staff": {
+      "role": "aiva",
+      "text": "And when a customer needs a person, just ask, and your staff is called."
+    },
+    "close": {
+      "role": "aiva",
+      "text": "One engine, many counters. Cinemas, shops, canteens, metro. Meet AIVA."
+    },
+    "host_cinema": {
+      "role": "aiva",
+      "text": "Watch me book two tickets, just by talking."
+    },
+    "host_shop": {
+      "role": "aiva",
+      "text": "On the shop floor, I know the whole catalogue."
+    },
+    "c_pay_c": {
+      "role": "cust",
+      "text": "Yes, book it."
+    },
+    "k_choose_c": {
+      "role": "cust",
+      "text": "I'll take the second one."
+    },
+    "k_stove_pick_c": {
+      "role": "cust",
+      "text": "The second one."
+    },
+    "k_staff_c": {
+      "role": "cust",
+      "text": "Call a staff member, please."
+    },
+    "h_ask_c": {
+      "role": "cust",
+      "text": "Do ticket chahiye, Marina Nights."
+    }
+  }
+}
