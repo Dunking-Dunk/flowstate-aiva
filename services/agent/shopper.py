@@ -178,6 +178,25 @@ def claims_a_removal_that_did_not_happen(said: str, tools_that_worked: set[str])
     return _REMOVED.search(said) is not None and not tools_that_worked & {"remove_from_cart", "set_quantity"}
 
 
+_DONE_ADDING = re.compile(r"\b(?:that'?s all|that is all|that'?s it|nothing else|no extras?|no more|done|finished?|check ?out|pay|bill|go ahead|proceed|confirm|book it|complete)\b|बस|போதும்", re.IGNORECASE)
+_YES_WORD = re.compile(r"^\W*(?:yes|yeah|yep|sure|ok|okay|please|why not|haan|ha|aama)\b", re.IGNORECASE)
+
+
+def _asked_for_extra(said: str, extra_id: str, tools: object) -> bool:
+    """An extra goes into the order only when the customer named it ("add a soundbar", "with a wall mount") or said yes while the store was offering it. The model
+    may not add the add-on it has just heard of on its own."""
+    if not isinstance(tools, SalesTools):
+        return True
+    extra = tools.extras.get(extra_id)
+    if extra is None:
+        return False
+    if _YES_WORD.search(said or ""):
+        return True
+    words = [w for w in re.findall(r"[a-z]{4,}", str(extra["label"]).lower()) if w not in ("with", "extra", "your", "this", "that")]
+    low = (said or "").lower()
+    return any(w in low for w in words) or any(w.rstrip("s") in low for w in words)
+
+
 _HOW_MANY = re.compile(r"\bmake (?:it|that|them) (?:\d+|one|two|three|four|five)\b", re.IGNORECASE)
 
 # an order of several products: words that change it, in a sentence the rules would otherwise read as a yes or no
@@ -966,6 +985,10 @@ async def run_tools(
                 out = _refused("that tool is not available now")  # a model can name a tool it was not offered: a question must never fill the cart
             elif name == "add_extra" and _HOW_MANY.search(text):
                 out = _refused("they said how many, not that they want the extra: use set_quantity")
+            elif name == "add_extra" and selling and not _asked_for_extra(text, str(args.get("id")), tools):
+                out = _refused("the customer has not asked for this extra: only add it when they name it or say yes to your offer of it")
+            elif name == "checkout" and "add_to_cart" in worked and not _DONE_ADDING.search(text):
+                out = _refused("they only asked for a product: let the store offer its add-on first; checkout only when they say they are done")
             elif name == "show_extras" and "add_to_cart" in worked and (result or {}).get("view", {}).get("state") == "UPSELL":
                 out = _refused("the store is already offering the add-on on the screen: ask about it")
             elif name in ("add_to_cart", "add_extra") and (name, str(args.get("id"))) in added:

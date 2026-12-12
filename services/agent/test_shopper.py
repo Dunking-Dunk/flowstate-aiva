@@ -170,6 +170,23 @@ def test_the_same_add_asked_twice_in_one_turn_is_added_once():
     assert len(adds) == 1, brain.sent  # a second call (after refused wording, or twice at once) must not put a second TV in the order
 
 
+def test_an_extra_is_added_only_when_the_customer_named_it_or_said_yes():
+    items = [*ITEMS, {"id": "mount", "label": "Wall mount", "price": 1499, "attrs": {"kind": "addon", "stock": True}}, {"id": "bar", "label": "Soundbar", "price": 6999, "attrs": {"kind": "addon", "stock": True}}]
+    role = role_mod.from_json({"pack": "tv-retail", "role": "sales", "place": "a television showroom", "prompt": "", "tools": ["screen", "advise"], "items": items, "details": {}})
+    tools = shopper.SalesTools(sales.Shop(role), role)
+    asked = lambda said, ident: shopper._asked_for_extra(said, ident, tools)  # noqa: E731
+    assert not asked("Add the Nova 55", "mount") and not asked("I want a TV for cricket", "bar")  # the model must not add the offered extra by itself
+    assert asked("add a soundbar too", "bar") and asked("with a wall mount please", "mount") and asked("Add the soundbars", "bar")
+    assert asked("Yes, add it", "mount") and asked("okay", "bar")
+    assert not asked("add a soundbar", "mount")  # naming one extra does not add another
+    assert not asked("yes", "ghost")
+
+
+def test_checkout_in_the_turn_that_added_the_product_waits_for_the_customer_to_say_they_are_done():
+    assert not shopper._DONE_ADDING.search("Add the Nova 55")
+    assert shopper._DONE_ADDING.search("Add the Nova 55, that's all") and shopper._DONE_ADDING.search("no extras, go ahead")
+
+
 def test_a_long_answer_is_cut_at_a_sentence_end_not_thrown_away():
     long = "One. Two. Three. Four. Five."
     assert shopper._trim(long) == "One. Two. Three."

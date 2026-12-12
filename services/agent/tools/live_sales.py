@@ -111,6 +111,11 @@ def cart_lacks(label):  # noqa: ANN001
     return lambda steps: None if not any(label.lower() in k.lower() for k in steps[-1]["cart"]) else f"{label} is still in the final cart {steps[-1]['cart']}"
 
 
+def cart_is(**items):  # noqa: ANN003
+    want = {k.replace("_", " "): v for k, v in items.items()}
+    return lambda steps: None if {k.lower(): v for k, v in steps[-1]["cart"].items()} == {k.lower(): v for k, v in want.items()} else f"cart {steps[-1]['cart']}, wanted exactly {want}"
+
+
 def state_is(*states):  # noqa: ANN001
     return lambda steps: None if steps[-1]["state"] in states else f"final state {steps[-1]['state']}, wanted one of {states}"
 
@@ -118,7 +123,8 @@ def state_is(*states):  # noqa: ANN001
 SCENARIOS = [
     ("browse for cricket, nothing added", ["I want a good TV for watching cricket"], no_cart),
     ("question about a TV is not a purchase", ["Show me TVs", "Is the Lumen 55 good for cricket?"], no_cart),
-    ("buy one, no quantity said -> exactly one", ["Show me TVs", "I'll take the Lumen 55"], all_of(cart_has("Lumen 55"), qty_is("Lumen 55", 1))),
+    ("buy one, no quantity said -> exactly one, nothing else", ["Show me TVs", "I'll take the Lumen 55"], cart_is(Lumen_55=1)),
+    ("buy one, nothing uninvited, then the offer is declined", ["Show me TVs", "Add the Lumen 55", "No thanks"], cart_is(Lumen_55=1)),
     ("buy two, said two", ["Show me TVs", "I need two Lumen 55"], all_of(cart_has("Lumen 55"), qty_is("Lumen 55", 2))),
     ("buy, then decline the add-on", ["Show me TVs", "Add the Lumen 55", "No thanks"], all_of(cart_has("Lumen 55"), qty_is("Lumen 55", 1), state_is("CONFIRM"))),
     ("buy, then accept a soundbar", ["Show me TVs", "Add the Lumen 55", "Yes, add the soundbar"], all_of(cart_has("Lumen 55"), cart_has("soundbar"))),
