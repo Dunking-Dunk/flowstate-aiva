@@ -43,3 +43,6 @@ services/agent/models/*
 !services/agent/models/.gitkeep
 # Ditto model files (4 GB, downloaded by hand)
 services/avatar-ditto/checkpoints/
+
+# test voices for the camera simulator (made by services/agent/tools/make_voices.py)
+apps/web/public/sim/

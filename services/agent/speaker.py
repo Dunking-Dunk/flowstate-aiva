@@ -28,10 +28,15 @@ MARGIN_S = 0.4  # camera frames this long before the sentence starts and after i
 
 LONG_GONE_S = 5.0  # gone this long, any voice that is not clearly theirs is somebody else's (families sound alike: a looser rule would keep the wrong order)
 GONE_S = 2.0  # the orderer not seen by the camera for this long has left (or turned right away): a different face and voice then is somebody new
+STILL_FRAMES = 8  # about 1.6 s of camera: the orderer's mouth that did not move for this long while a voice only roughly like theirs spoke
 STRICT_FRAMES = 5  # a sentence seen in this many camera frames (about a second) with the only person's lips still the whole time was not theirs
 # Off unless asked for: the camera often misses a real customer's lips (angle, light, a mask), and then their own words were thrown away without a word
 # (seen in the first live test: "Hello, can you hear me?" and "I am going to Nungambakkam" were dropped). A background voice is already caught by
 # its voiceprint; this extra rule is only for the time before the customer has a voiceprint.
+# One group, one visit (the default): everybody who stands at the counter is part of the same conversation, whoever they are. Nobody new restarts it (it ends when
+# the group goes away or the journey is done, which the kiosk decides), and what a person in the group says is taken as the group's, money included. Set
+# AIVA_GROUP_VISIT=0 for the stricter counter where a stranger stepping up starts afresh and only the orderer may confirm what changes money.
+GROUP_VISIT = os.environ.get("AIVA_GROUP_VISIT", "1").strip().lower() not in ("0", "off", "false", "no")
 STRICT_LIPS = os.environ.get("AIVA_STRICT_LIPS", "0").strip().lower() in ("1", "on", "true", "yes")
 
 COMPANY_FRAMES = 3  # this many camera messages with two people in them and the visit has more than one person (one or two can be a false face)
@@ -273,7 +278,8 @@ class Speaker:
         # to repeat once, and a second doubtful sentence from the same person starts afresh. (The same person returning has the same voice and goes on below,
         # where their old camera id is swapped for the new one.)
         if (
-            self.orderer is not None
+            not GROUP_VISIT
+            and self.orderer is not None
             and self.sure  # their voiceprint has agreed with them at least once: a single doubtful sample is never reason to send them away
             and self.orderer not in here
             and not self.presence.seen_within(self.orderer, GONE_S)
@@ -300,6 +306,8 @@ class Speaker:
         # sample is the likelier mistake (an echo, a television, a mumbled first word), so it is replaced rather than held against them.
         if not company and not self.sure and mine is not None and mine < MATCH and len(people) == 1 and people[0].facing:
             p = people[0]
+            if not p.talking and self._seen >= STILL_FRAMES:  # their mouth stayed still through a long sentence: the voice that does not match is somebody else's, not a bad sample
+                return Verdict("ignored", why="the lips stayed still and the voice is not the first sample's", voice=mine)
             if p.talking and voice is not None:  # their lips are the proof: remember this voice instead
                 self.prints = Voiceprints()
                 self.prints.learn(p.id, voice)
@@ -332,6 +340,7 @@ class Speaker:
             and self.orderer not in here
             and len(people) == 1
             and (talkers or people[0].facing)
+            and not (mine is not None and mine < FAR and GROUP_VISIT)  # a voice nothing like theirs is another member of the group, not the same person found again
             and (not company or (found_again and not self.presence.together(self.orderer, people[0].id)))
         ):
             prints.rename(self.orderer, people[0].id)
@@ -367,15 +376,21 @@ class Speaker:
                     return Verdict("repeat", "orderer", p.id, "the lips are the orderer's but the voice is new", mine)
                 return Verdict("acted", "orderer", p.id, "lips match; the voice was too short to judge", mine)
             # someone other than the orderer is talking
-            if is_orderer:
+            if is_orderer and mine is not None and mine >= STRONG:
                 return Verdict("repeat", "companion", p.id, "the lips are another person's, the voice is the orderer's", mine)
+            if is_orderer:  # the voice only just matches the orderer's (a sister, a son) while another person's lips move: the lips are the better witness
+                is_orderer = False
             if p.id not in prints.prints and voice is not None and not elsewhere:
                 prints.learn(p.id, voice)
-            if money:
+            if money and not GROUP_VISIT:
                 return Verdict("confirm", "companion", p.id, "a companion; the orderer confirms what changes money", mine)
             return Verdict("acted", "companion", p.id, "a companion, taken as an addition", mine)
 
         # Nobody's lips are seen moving.
+        if is_orderer and mine is not None and mine < STRONG and self._seen >= STILL_FRAMES and any(p.id == self.orderer and p.facing for p in people):
+            # the orderer is there, facing the screen, and their mouth stayed still through a long sentence: a voice that only roughly sounds like them (a relative's)
+            # is not them. A voice that matches well is still taken, whatever the camera saw.
+            return Verdict("ignored", why="the orderer's lips stayed still and the voice is only roughly theirs", voice=mine)
         if is_orderer:
             return Verdict("acted", "orderer", self.orderer, "the lips were not seen but the voice matches the orderer", mine)
         if (new_voice and mine is not None) or elsewhere:  # "new" means nothing while the orderer has no voiceprint to differ from

@@ -13,6 +13,8 @@ services:
       SESSION_SECRET: ${SESSION_SECRET:-}
       # "true" prints the PIN in the kiosk's setup pop-up (a demo for reviewers). Anyone who opens the kiosk then has the admin.
       SHOW_ADMIN_PIN: ${SHOW_ADMIN_PIN:-}
+      # "1" opens /sim-room, the developer's simulated counter (two 3D people and recorded voices). Leave it unset anywhere real.
+      AIVA_SIM_ROOM: ${AIVA_SIM_ROOM:-}
       SARVAM_API_KEY: ${SARVAM_API_KEY:-${SARVAM_KEY:-}}
       DEEPGRAM_API_KEY: ${DEEPGRAM_API_KEY:-}
       LLM_PROVIDER: ${LLM_PROVIDER:-}

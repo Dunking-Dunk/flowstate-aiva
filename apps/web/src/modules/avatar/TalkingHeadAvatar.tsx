@@ -21,6 +21,8 @@ type Props = {
   synthetic?: boolean;
   onUnavailable?: () => void;
   label?: string;
+  /** Show this model (a file of FACES) instead of the best one there: for the camera simulator, which needs two different people. */
+  face?: string;
   /** Show her from head to toe (the kiosk's full screen) instead of from the waist up. */
   full?: boolean;
 };
@@ -91,7 +93,7 @@ function fullView(head: Head) {
   return { cameraDistance: span / (2 * half) - 12, cameraX: 0, cameraY: (-2 * bottom) / span };
 }
 
-export function TalkingHeadAvatar({ expression, activity, audio = null, synthetic = false, onUnavailable, label = "Assistant", full = false }: Props) {
+export function TalkingHeadAvatar({ expression, activity, audio = null, synthetic = false, onUnavailable, label = "Assistant", full = false, face }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const live = useRef({ expression, activity, synthetic });
   const driver = useRef<MouthDriver | null>(null);
@@ -130,7 +132,7 @@ export function TalkingHeadAvatar({ expression, activity, audio = null, syntheti
 
     (async () => {
       try {
-        look = await pickFace();
+        look = FACES.find((f) => f.url === face) ?? (await pickFace());
         ensureImportMap();
         const url = `${BASE}/talkinghead.mjs`;
         const mod = (await import(/* webpackIgnore: true */ url)) as { TalkingHead: new (node: HTMLElement, opt: Record<string, unknown>) => Head };

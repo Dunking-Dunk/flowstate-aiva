@@ -187,6 +187,7 @@ class BrainAgent(Agent):
         self.who: speaker_mod.Speaker | None = None  # who is talking, from the camera (aiva.presence) and the voice; None until the entrypoint sets it up
         self.tail: voiceprint.AudioTail | None = None  # the last seconds of the customer's microphone, to cut one sentence's audio out of
         self.ears: voiceprint.Ears | None = None  # the speaker model, when it is installed
+        self.caption_waiting = ""  # the final words of the sentence being judged: shown on the kiosk once it is known to be the customer's
         self.began = 0.0  # when the sentence being answered started (monotonic; 0 = not known)
         self.ended = 0.0  # when the customer last stopped making sound (monotonic; 0 = not known)
 
@@ -496,6 +497,9 @@ class BrainAgent(Agent):
         if not text:
             return
         verdict = await self.hear_who()
+        if not (verdict and verdict.action == "ignored"):
+            await self.publish(TOPIC_CAPTION, {"text": self.caption_waiting or text, "final": True})
+            self.caption_waiting = ""
         if verdict and verdict.action == "new_customer":
             # Somebody else has stepped up in place of the customer who left: the order, the memory of the visit and the voices of the last one are
             # dropped, and what they just said is answered as the first words of a new visit.
@@ -504,6 +508,8 @@ class BrainAgent(Agent):
             await self.respond(tap={"value": "restart"})
         self.speaking_now = visit_mod.who_label(verdict.who, verdict.role) if verdict else "customer"
         if verdict and verdict.action == "ignored":
+            await self.publish(TOPIC_CAPTION, {"text": "", "final": False})  # anything shown live while it was heard is taken away
+            self.caption_waiting = ""
             log.info("turn left unanswered (%s): %s", verdict.why, text[:80])
             self.visit.overheard(text)  # the model is told somebody else was talking nearby, not what to do about it
             return
@@ -676,7 +682,13 @@ async def entrypoint(ctx: JobContext) -> None:
             heard_words["n"] += 1
         turn["interim"] = "" if ev.is_final else ev.transcript
         turn["text_at"] = time.monotonic()
-        asyncio.get_event_loop().create_task(agent.publish(TOPIC_CAPTION, {"text": ev.transcript, "final": ev.is_final}))
+        # What the microphone hears is not always the customer: a voice from behind, a phone call. It is shown only when it can be theirs. Live words appear
+        # only while somebody facing the screen has their lips moving (always, with no camera); the final sentence waits for the verdict on whose it was
+        # (BrainAgent.llm_node), so an ignored sentence is never shown as if the customer had said it.
+        if ev.is_final:
+            agent.caption_waiting = ev.transcript
+        elif who.presence.may_interrupt():
+            asyncio.get_event_loop().create_task(agent.publish(TOPIC_CAPTION, {"text": ev.transcript, "final": False}))
 
     @session.on("user_state_changed")
     def _user_state(ev) -> None:  # noqa: ANN001

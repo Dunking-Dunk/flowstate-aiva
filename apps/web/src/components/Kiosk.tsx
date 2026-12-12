@@ -436,7 +436,10 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
       },
       onVideo: (stream) => setFaceStream(stream),
       onAudio: (stream) => setAgentAudio(stream),
-      onHeard: (h) => setVerdicts((all) => [h, ...all].slice(0, 4)),
+      onHeard: (h) => {
+        setVerdicts((all) => [h, ...all].slice(0, 4));
+        if (h.action === "ignored") setPartial(""); // not the customer's: no live words stay on the screen
+      },
       onTalking: heardTalking,
       onLanguage: (l) => {
         // The agent heard another language: follow it, if the store has that language switched on.
