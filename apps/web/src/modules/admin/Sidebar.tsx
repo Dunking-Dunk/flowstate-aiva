@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { AivaMark, AivaWordmark } from "@/components/AivaLogo";
 import { useEffect, useState } from "react";
 import {
   BarChart3,
@@ -73,11 +74,9 @@ interface Props {
 function Brand({ platform }: { platform: boolean }) {
   return (
     <div className="flex items-center gap-2.5">
-      <span aria-hidden="true" className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary text-lg font-extrabold text-primary-foreground">
-        A
-      </span>
+      <AivaMark className="h-9 w-9" />
       <span className="flex flex-col leading-tight">
-        <span className="text-base font-bold tracking-wide">AIVA</span>
+        <AivaWordmark className="mb-1 h-[15px] self-start" />
         <span className="text-xs text-muted-foreground">{platform ? "Platform admin" : "Shop manager"}</span>
       </span>
     </div>

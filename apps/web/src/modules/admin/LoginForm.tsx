@@ -1,6 +1,7 @@
 "use client";
 
 import ModeToggle from "@/modules/admin/ModeToggle";
+import { AivaMark, AivaWordmark } from "@/components/AivaLogo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useState } from "react";
@@ -42,7 +43,10 @@ export default function LoginForm({ pin: pinOn, accounts }: { pin: boolean; acco
     <div className="relative flex min-h-screen items-center justify-center bg-background px-6 text-foreground">
       <ModeToggle className="absolute right-4 top-4" />
       <form onSubmit={submit} className="w-full max-w-[380px] rounded-xl border bg-card p-8 shadow-sm">
-        <div className="mb-1 text-[22px] font-bold tracking-wide">AIVA</div>
+        <div className="mb-3 flex items-center gap-3">
+          <AivaMark className="h-11 w-11" />
+          <AivaWordmark className="h-[19px]" />
+        </div>
         <h1 className="mb-6 text-base text-muted-foreground">Sign in</h1>
         {mode === "person" && (
           <>

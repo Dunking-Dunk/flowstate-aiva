@@ -176,6 +176,32 @@ def backdrop() -> np.ndarray:
     return np.clip(base, 0, 255).astype(np.uint8)
 
 
+LOGO = Path(__file__).resolve().parents[2] / "brand" / "aiva-logo-on-dark.png"
+
+
+@lru_cache(maxsize=8)
+def logo_layer(height: int, x: int, y: int) -> Image.Image:
+    """The logo on a clear full frame. x < 0 centres it."""
+    art = Image.open(LOGO).convert("RGBA")
+    art = art.crop(art.getbbox())
+    art = art.resize((round(art.width * height / art.height), height), Image.LANCZOS)
+    ov = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    ov.paste(art, ((W - art.width) // 2 if x < 0 else x, y))
+    return ov
+
+
+def end_card(t: float, line: str) -> np.ndarray:
+    frame = backdrop().copy()
+    p = ease(t / 0.35)
+    blend(frame, logo_layer(260, -1, 330), p, int((1 - p) * 46))
+    f = font(56, FONT_H)
+    x = int((W - f.getlength(line)) / 2)
+    q = ease((t - 0.25) / 0.3)
+    if q > 0:
+        blend(frame, word_layer(line, 56, x, 680, (170, 184, 214)), q, int((1 - q) * 34))
+    return frame
+
+
 @lru_cache(maxsize=64)
 def word_layer(text: str, size: int, x: int, y: int, colour: tuple) -> Image.Image:
     ov = Image.new("RGBA", (W, H), (0, 0, 0, 0))
@@ -341,7 +367,7 @@ class Cut:
         img = load(str(self.work / "shots" / f"{name}.png"))
         self.add(length, lambda t, total: camera(img, a, b, t / total), **kw)
 
-    def host(self, lid: str, length: float, kicker: str, words: str, *, at: float | None = None, size=92, **kw):
+    def host(self, lid: str, length: float, kicker: str, words: str, *, at: float | None = None, size=92, logo=False, **kw):
         """The presenter says line `lid`; `at` is when that line began, for cutting back to her in the middle of it."""
         began = self.t + 0.12 if at is None else at
         if at is None:
@@ -364,6 +390,8 @@ class Cut:
             card = cv2.warpAffine(face, m, (w, h), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
             k = card_mask()
             frame[y : y + h, x : x + w] = (frame[y : y + h, x : x + w] * (1 - k) + card * k).astype(np.uint8)
+            if logo:
+                blend(frame, logo_layer(116, 110, top - 176), ease(t / 0.3))
             blend(frame, word_layer(kicker, 36, 110, top, BLUE), ease(t / 0.25))
             n = 0
             for r, row in enumerate(rows):
@@ -434,12 +462,12 @@ HEAR_CLOSE = ((0, 130, 1690), (0, 165, 1620))   # a little closer, the head kept
 
 
 def story(c: Cut):
-    white, blue, soft = (246, 248, 253), BLUE, (170, 184, 214)
+    white, blue = (246, 248, 253), BLUE
     cin, shop, hin = c.scenes["cinema"], c.scenes["kitchen"], c.scenes["hinglish"]
 
     # open: the problem, then the presenter
     c.card(1.7, [("At a busy counter,", 104, white), ("people wait.", 104, blue)])
-    c.host("meet", c.dur("meet") + 0.45, "YOUR NEW COUNTER ASSISTANT", "Meet AIVA.", size=150, flash=True, sfx="whoosh")
+    c.host("meet", c.dur("meet") + 0.45, "YOUR NEW COUNTER ASSISTANT", "Meet AIVA.", size=150, logo=True, flash=True, sfx="whoosh")
     began = c.host("tag", 2.3, "VOICE FIRST", "Just talk. AIVA takes the order.", size=104, sfx="tick")
     rest = max(1.6, c.dur("tag") + 0.35 - 2.3)
     for scene, t0, cam in (("cinema", cin.answered("c_ask") + 1, AIVA), ("kitchen", shop.answered("k_compare") + 1, PANEL),
@@ -489,8 +517,8 @@ def story(c: Cut):
     for scene, t0, cam in (("cinema", cin.answered("c_ask") + 1, WIDE), ("kitchen", shop.answered("k_ask") + 1, WIDE)):
         c.clip(scene, t0, part, PUSH, cam, cap="close", flash=True, sfx="tick", line=("close", began))
     c.card(part, [("Canteens.", 110, white), ("Metro.", 110, blue)], cap="close")
-    c.host("close", close * 0.26 + 0.5, "AI PRESENTER", "Meet AIVA.", at=began, size=150, sfx="tick")
-    c.card(2.6, [("AIVA", 220, white), ("One engine, many counters.", 56, soft)])
+    c.host("close", close * 0.26 + 0.5, "AI PRESENTER", "Meet AIVA.", at=began, size=150, logo=True, sfx="tick")
+    c.add(3.0, lambda t, _l: end_card(t, "One engine, many counters."), sfx="whoosh", flash=True)
 
 
 # --- sound -----------------------------------------------------------------------------------------------------------------------------------

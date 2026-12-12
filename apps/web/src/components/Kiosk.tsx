@@ -1,5 +1,6 @@
 "use client";
 
+import { AivaMark, AivaWordmark } from "@/components/AivaLogo";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CircleCheckBig, Lock, Mic, RotateCcw, SendHorizontal, Square, UserRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -771,12 +772,10 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
           onPointerLeave={() => window.clearTimeout(holdLogo.current)}
           onContextMenu={(e) => e.preventDefault()}
         >
-        <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-500 to-blue-700 text-[22px] font-extrabold text-white shadow-[0_8px_20px_-8px_rgba(37,99,235,0.7)] portrait:h-14 portrait:w-14 portrait:text-3xl" aria-hidden="true">
-          A
-        </span>
+        <AivaMark className="h-11 w-11 shadow-[0_8px_20px_-8px_rgba(37,99,235,0.7)] portrait:h-14 portrait:w-14" />
         </span>
         <div className="flex flex-col leading-tight">
-          <span className="text-[22px] font-bold tracking-wide portrait:text-[30px]">AIVA</span>
+          <AivaWordmark className="my-1 h-[19px] self-start portrait:h-[26px]" />
           <span className="text-[15px] text-slate-500 portrait:text-xl">{cfg?.shopName ?? (!configTried ? "" : pack === "chennai-metro" ? "Chennai Metro" : pack === "ticketing" ? "Demo City Metro" : pack === "tv-retail" ? "Demo Electronics" : pack.replace(/-/g, " ").replace(/^./, (c) => c.toUpperCase()))}</span>
         </div>
         {configTried && cfg?.demo !== false && (
