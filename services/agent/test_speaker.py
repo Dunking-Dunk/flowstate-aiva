@@ -1,12 +1,15 @@
 """Plain-Python checks for speaker.py (who is talking): run with `python test_speaker.py`, or with pytest."""
 import json
 
+import speaker as speaker_module
 from speaker import MATCH, MIN_SPEECH_S, Person, Presence, Speaker, Voiceprints, cosine, parse_presence
 
 A = [1.0, 0.0, 0.0]  # the orderer's voice
 A2 = [0.95, 0.2, 0.0]  # the same person on another sentence
 B = [0.0, 1.0, 0.0]  # somebody else
 C = [0.0, 0.0, 1.0]  # somebody else, nothing like the orderer at all
+
+speaker_module.GROUP_VISIT = False  # these checks are of the stricter counter; the group visit has its own checks at the end
 
 
 class Clock:
@@ -437,6 +440,28 @@ def test_sound_only_interrupts_her_when_somebody_facing_is_speaking():
     assert not speaker.presence.may_interrupt()
     clock.t += 60  # the camera went quiet: as before, anything may interrupt
     assert speaker.presence.may_interrupt()
+
+
+# --- one group, one visit -------------------------------------------------------------------------------------------------------------------
+
+
+def test_in_a_group_visit_nobody_new_restarts_it_and_a_member_may_confirm_money():
+    speaker_module.GROUP_VISIT = True
+    try:
+        speaker, clock = room()
+        say(speaker, clock, [p("p1")], A)
+        say(speaker, clock, [p("p1")], A2)
+        clock.t += 10  # the first one steps away
+        v = say(speaker, clock, [p("p2")], C, money=True)  # somebody else, speaking in a very different voice, at the paying step
+        assert v.action == "acted" and v.action != "new_customer" and speaker.orderer == "p1"  # the visit goes on, and nothing asks for "the orderer"
+        speaker, clock = room()
+        say(speaker, clock, [p("p1")], A)
+        v = say(speaker, clock, [p("p1", talking=False), p("p2")], B, money=True)
+        assert (v.action, v.role) == ("acted", "companion")
+        # a voice nobody in view is making is still not answered
+        assert say(speaker, clock, [p("p1", talking=False), p("p2", talking=False)], C).action in ("ignored", "repeat")
+    finally:
+        speaker_module.GROUP_VISIT = False
 
 
 if __name__ == "__main__":
