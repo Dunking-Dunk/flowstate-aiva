@@ -34,7 +34,7 @@ function VoiceSelect({ id, label, hint, list, value, onChange }: { id: string; l
  * Who the assistant is for one shop. The voices are a short list checked by ear; nothing here is typed as an id. The standard value is always "": clearing a
  * choice sends an empty value, because a stored one cannot be removed by leaving it out.
  */
-export default function PersonaConsole({ shop, initial, face: initialFace, brand: initialBrand = {}, starts = [], warmthChosen = false }: { shop: { id: string; name: string }; initial: Persona; face: Face; brand?: Brand; starts?: { name: string; warmth: string }[]; warmthChosen?: boolean }) {
+export default function PersonaConsole({ shop, initial, face: initialFace, brand: initialBrand = {}, starts = [], warmthChosen = false, drafting = false }: { shop: { id: string; name: string }; initial: Persona; face: Face; brand?: Brand; starts?: { name: string; warmth: string }[]; warmthChosen?: boolean; drafting?: boolean }) {
   const router = useRouter();
   const [name, setName] = useState(initial.name ?? "");
   const [warmth, setWarmth] = useState<string>(initial.warmth ?? "");
@@ -70,7 +70,8 @@ export default function PersonaConsole({ shop, initial, face: initialFace, brand
     }
   }
 
-  async function save(e?: React.FormEvent, draft = false) {
+  async function save(e?: React.FormEvent, asked = false) {
+    const draft = drafting || asked; // the form shows the draft, so a plain save must not send it live
     e?.preventDefault();
     if (!check.success || !checkedBrand.success) return;
     setBusy(true);
@@ -149,8 +150,8 @@ export default function PersonaConsole({ shop, initial, face: initialFace, brand
       </Section>
 
       <SaveBar>
-        <Button type="submit" disabled={busy || uploading || !check.success || !checkedBrand.success}>{busy ? "Saving..." : "Save"}</Button>
-        <Button type="button" variant="outline" disabled={busy || uploading || !check.success || !checkedBrand.success} onClick={() => void save(undefined, true)}>Save as draft</Button>
+        <Button type="submit" disabled={busy || uploading || !check.success || !checkedBrand.success}>{busy ? "Saving..." : drafting ? "Save to the draft" : "Save"}</Button>
+        {!drafting && <Button type="button" variant="outline" disabled={busy || uploading || !check.success || !checkedBrand.success} onClick={() => void save(undefined, true)}>Save as draft</Button>}
         <div className="min-w-0 flex-1 empty:hidden"><Notice note={note} /></div>
       </SaveBar>
     </form>

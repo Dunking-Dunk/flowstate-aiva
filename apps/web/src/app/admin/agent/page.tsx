@@ -33,7 +33,10 @@ export default async function AgentPage() {
     <>
       <PageHeader scope="shop" title="Agent" subtitle={`${shop.name}. How the assistant talks and what the counter says on its own. Wording only: prices, stock and every safety rule stay in code and cannot be changed here.`} />
       <ShopChanges shop={shop} />
-      <AgentConsole shop={{ id: shop.id, name: shop.name }} initial={effective.agent ?? {}} kinds={kinds} defaults={phraseDefaults(packs)} />
+      <AgentConsole
+        key={JSON.stringify(working(shop).settings)}
+        drafting={!!shop.draft}
+        shop={{ id: shop.id, name: shop.name }} initial={effective.agent ?? {}} kinds={kinds} defaults={phraseDefaults(packs)} />
       <ShopHistory shop={shop} />
     </>
   );

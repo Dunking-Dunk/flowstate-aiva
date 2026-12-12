@@ -1,0 +1,5 @@
+[
+  {"id": "popcorn", "says": ["salted popcorn"], "expect": [{"kind": "shows_item", "text": "Salted popcorn"}, {"kind": "true_prices"}]},
+  {"id": "drink", "says": ["something to drink"], "expect": [{"kind": "shows_item", "text": "Cola"}, {"kind": "true_prices"}]},
+  {"id": "staff", "says": ["call a staff member"], "expect": [{"kind": "staff"}]}
+]

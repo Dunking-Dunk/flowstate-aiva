@@ -4,6 +4,7 @@ import { z } from "zod";
 import { authorize } from "@/core/adminAccess";
 import { failure, readBody } from "@/core/adminGuard";
 import { discardDraft, publishDraft, restoreVersion } from "@/core/publish";
+import { purgeShop } from "@/core/retention";
 
 export const dynamic = "force-dynamic";
 
@@ -26,7 +27,10 @@ export async function POST(req: Request) {
     else {
       const platform = await authorize(req, "shop.agent");
       if (!platform.ok) return platform.response;
-      if ("publish" in parsed.data) await publishDraft({ shopId: platform.shop }, platform.who);
+      if ("publish" in parsed.data) {
+        const days = await publishDraft({ shopId: platform.shop }, platform.who);
+        if (days) await purgeShop(platform.shop, days, platform.who); // a shorter retention applies at once, as it does on a plain save
+      }
       else await discardDraft({ shopId: platform.shop });
     }
     return NextResponse.json({ ok: true });

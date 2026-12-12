@@ -118,6 +118,9 @@ export function deleteTurnsOlderThan(db: Db, shop: string, cutoffMs: number): Pr
 export interface Contact { order_id: string; name: string | null; phone: string | null }
 export function findOrder(db: Db, shop: string, orderId: string, sessionId: string): Promise<{ orderId: string; pack: string; total: number; lines: { label: string; qty: number; unitPrice: number }[] } | null>;
 export function lastDelivery(db: Db, shop: string): Promise<{ what: string; detail: { ok?: boolean } | null } | null>;
+export function getExamples(db: Db, shop: string): Promise<{ examples: unknown[] | null; results: Record<string, unknown> } | null>;
+export function saveExamples(db: Db, shop: string, examples: unknown[] | null): Promise<void>;
+export function saveExampleResult(db: Db, shop: string, id: string, result: unknown): Promise<void>;
 export function saveContact(db: Db, shop: string, orderId: string, contact: { name?: string; phone?: string }): Promise<boolean>;
 export function deleteContactsOlderThan(db: Db, shop: string, cutoffMs: number): Promise<number>;
 export function deleteContactsOfShop(db: Db, shop: string): Promise<number>;

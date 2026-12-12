@@ -53,7 +53,7 @@ describe.skipIf(!URL)("postgres data layer", () => {
 
   it("applies the migrations once, in order, and again does nothing", async () => {
     const first = await data.migrate(db, MIGRATIONS);
-    expect(first).toEqual(["0001_init.sql", "0002_shops.sql", "0003_kiosk_pairing.sql", "0004_accounts.sql", "0005_bulk_onboarding.sql", "0006_pictures.sql", "0007_payments.sql", "0008_publish.sql", "0009_staff.sql", "0010_seats.sql", "0011_shop_presets.sql", "0012_order_contacts.sql"]);
+    expect(first).toEqual(["0001_init.sql", "0002_shops.sql", "0003_kiosk_pairing.sql", "0004_accounts.sql", "0005_bulk_onboarding.sql", "0006_pictures.sql", "0007_payments.sql", "0008_publish.sql", "0009_staff.sql", "0010_seats.sql", "0011_shop_presets.sql", "0012_order_contacts.sql", "0013_shop_examples.sql"]);
     expect(await data.migrate(db, MIGRATIONS)).toEqual([]);
     expect((await data.migrationStatus(db, MIGRATIONS)).every((m) => m.applied)).toBe(true);
     const tables = (await db.query("select table_name from information_schema.tables where table_schema = $1", [schema])).rows.map((r) => r.table_name);
@@ -75,7 +75,7 @@ describe.skipIf(!URL)("postgres data layer", () => {
     const pool = new pg.Pool({ connectionString: urlFor(other), max: 4 });
     try {
       const [a, b] = await Promise.all([data.migrate(pool, MIGRATIONS), data.migrate(pool, MIGRATIONS)]);
-      expect([...a, ...b]).toEqual(["0001_init.sql", "0002_shops.sql", "0003_kiosk_pairing.sql", "0004_accounts.sql", "0005_bulk_onboarding.sql", "0006_pictures.sql", "0007_payments.sql", "0008_publish.sql", "0009_staff.sql", "0010_seats.sql", "0011_shop_presets.sql", "0012_order_contacts.sql"]); // each applied by exactly one of them, once
+      expect([...a, ...b]).toEqual(["0001_init.sql", "0002_shops.sql", "0003_kiosk_pairing.sql", "0004_accounts.sql", "0005_bulk_onboarding.sql", "0006_pictures.sql", "0007_payments.sql", "0008_publish.sql", "0009_staff.sql", "0010_seats.sql", "0011_shop_presets.sql", "0012_order_contacts.sql", "0013_shop_examples.sql"]); // each applied by exactly one of them, once
     } finally {
       await pool.end();
       await admin.query(`drop schema ${other} cascade`);
@@ -298,7 +298,7 @@ describe.skipIf(!URL)("postgres data layer", () => {
         await pool.query("insert into catalog_items (pack, id, label, price) values ('tv-retail', 'old-tv', 'Old TV', 100)");
         await pool.query("insert into turns (ts, session_id, pack, lang, kind, state) values (now(), 's-old', 'tv-retail', 'en', 'typed', 'IDLE')");
         await pool.query("insert into orders (order_id, session_id, pack, total) values ('o-old', 's-old', 'tv-retail', 100)");
-        expect(await data.migrate(pool, MIGRATIONS)).toEqual(["0002_shops.sql", "0003_kiosk_pairing.sql", "0004_accounts.sql", "0005_bulk_onboarding.sql", "0006_pictures.sql", "0007_payments.sql", "0008_publish.sql", "0009_staff.sql", "0010_seats.sql", "0011_shop_presets.sql", "0012_order_contacts.sql"]);
+        expect(await data.migrate(pool, MIGRATIONS)).toEqual(["0002_shops.sql", "0003_kiosk_pairing.sql", "0004_accounts.sql", "0005_bulk_onboarding.sql", "0006_pictures.sql", "0007_payments.sql", "0008_publish.sql", "0009_staff.sql", "0010_seats.sql", "0011_shop_presets.sql", "0012_order_contacts.sql", "0013_shop_examples.sql"]);
         for (const table of ["catalog_packs", "catalog_items", "turns", "orders"]) {
           expect((await pool.query(`select distinct shop_id from ${table}`)).rows, table).toEqual([{ shop_id: "demo" }]);
         }

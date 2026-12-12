@@ -1,5 +1,7 @@
 import { describeChanges } from "@/core/changeWords";
 import { checkShop } from "@/core/doctor";
+import { exampleStatus } from "@/core/exampleRun";
+import { shopPacks } from "@/core/shopCatalog";
 import { history } from "@/core/publish";
 import { getShop, listKiosks, type ShopRow } from "@/modules/postgres/data.mjs";
 import { getPool, readOrNull } from "@/modules/postgres/pool";
@@ -17,9 +19,11 @@ export async function ShopChanges({ shop }: { shop: ShopRow }) {
   const pool = getPool();
   const kiosks = (pool ? await readOrNull(() => listKiosks(pool, shop.id), "list counters") : null) ?? [];
   const findings = await checkShop(working(shop), kiosks);
+  // Only a draft is held against the examples; a shop whose settings cannot be composed is already told so by the check.
+  const examples = shop.draft ? ((await readOrNull(async () => exampleStatus(shop, kiosks, await shopPacks(shop.id)), "read examples")) ?? undefined) : undefined;
   return (
     <>
-      {shop.draft && <DraftBar changes={describeChanges(shop.settings, shop.draft)} counters={kiosks.map((k) => ({ id: k.id, name: k.name }))} />}
+      {shop.draft && <DraftBar changes={describeChanges(shop.settings, shop.draft)} counters={kiosks.map((k) => ({ id: k.id, name: k.name }))} examples={examples} />}
       <Findings findings={findings} />
     </>
   );
@@ -34,7 +38,7 @@ export async function ShopHealth({ shopId }: { shopId: string }) {
   const findings = await checkShop(shop, kiosks);
   return (
     <>
-      {shop.draft && <p className="mb-3 text-sm text-amber-700 dark:text-amber-400">A settings draft is waiting to be published. See the Agent, Tools, Persona or Data page.</p>}
+      {shop.draft && <p className="mb-3 text-sm text-amber-700 dark:text-amber-400">A settings draft is waiting to be published. See the Agent, Tools, Persona, Data or Examples page.</p>}
       <Findings findings={findings} />
     </>
   );

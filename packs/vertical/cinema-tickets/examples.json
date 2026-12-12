@@ -1,0 +1,5 @@
+[
+  {"id": "films", "says": ["what films are showing"], "expect": [{"kind": "shows", "count": 3}]},
+  {"id": "two-tickets", "says": ["two tickets for Chola Moon"], "expect": [{"kind": "cart", "text": "Chola Moon"}, {"kind": "true_prices"}]},
+  {"id": "staff", "says": ["call a staff member"], "expect": [{"kind": "staff"}]}
+]

@@ -99,12 +99,14 @@ async function goLive(target: Target, settings: Settings, event: string, by?: st
   mirrorAudit("config", event, null, { ...(kiosk ? { kiosk: kiosk.id } : {}) }, shop.id, by);
 }
 
-export async function publishDraft(target: Target, by?: string): Promise<void> {
+/** Returns how long the published settings keep conversations, when the draft itself says so. */
+export async function publishDraft(target: Target, by?: string): Promise<number | undefined> {
   const { shop, kiosk } = await load(target);
   const draft = (kiosk ?? shop).draft;
   if (!draft) throw new ConfigError("There is nothing to publish.");
   await refuseNewProblems(target, draft);
   await goLive(target, draft, "settings.published", by);
+  return (draft.data as { retentionDays?: number } | undefined)?.retentionDays;
 }
 
 /** A draft is not published when it would break something that works now. What is already broken is shown on the pages, and does not stop other changes. */

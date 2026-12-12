@@ -604,4 +604,42 @@ describe.skipIf(!URL)("agent and tools routes", () => {
     expect((await post({ discard: true })).status).toBe(200);
     expect((await shopNow()).draft).toBeNull();
   });
+
+  it("keeps a shop's examples, runs them on the draft without recording anything, and knows when a run is out of date", async () => {
+    const route = await import("@/app/api/admin/examples/route");
+    const { examplesOf, exampleStatus } = await import("@/core/exampleRun");
+    await db.query("insert into shops (id, name, vertical) values ('agt-ex', 'Examples', 'tv-retail') on conflict do nothing");
+    await db.query("insert into kiosks (id, shop_id, name, pack) values ('agt-ex-1', 'agt-ex', 'Front', 'tv-retail') on conflict do nothing");
+    const shopNow = async () => (await data.getShop(db, "agt-ex"))!;
+    const kiosks = () => data.listKiosks(db, "agt-ex");
+    const post = async (body: unknown, cookie = platform) => route.POST(req("/api/admin/examples?shop=agt-ex", { method: "POST", cookie, body }));
+    const status = async () => exampleStatus(await shopNow(), await kiosks(), ["tv-retail"]);
+
+    // The starters of the counter type until the shop saves its own.
+    const starters = await examplesOf(await shopNow(), ["tv-retail"]);
+    expect(starters.own).toBe(false);
+    expect(starters.examples.length).toBeGreaterThan(1);
+
+    const tv = { id: "tv", says: ["55 inch TV under 60000", "movies"], lang: "en", pack: "tv-retail", expect: [{ kind: "shows", count: 2 }, { kind: "true_prices" }] };
+    expect((await post({ examples: [{ ...tv, pack: "cafe" }] })).status).toBe(400);
+    expect((await post({ examples: [{ ...tv, expect: [] }] })).status).toBe(400);
+    expect((await post({ examples: [tv] })).status).toBe(200);
+    expect(await status()).toEqual({ total: 1, passed: 0, failed: 0, unrun: 1 });
+
+    const ran = await post({ run: "tv" });
+    expect(ran.status).toBe(200);
+    expect((await ran.json()).result).toMatchObject({ ok: true, model: "rules" });
+    expect(await status()).toEqual({ total: 1, passed: 1, failed: 0, unrun: 0 });
+    expect((await post({ run: "nothing" })).status).toBe(404);
+    for (const table of ["turns", "orders", "events"]) expect((await db.query(`select 1 from ${table} where shop_id = 'agt-ex'`)).rows, table).toEqual([]);
+
+    // A draft is what is tried: the last run was on other settings, so it counts as not run.
+    await db.query("update shops set draft = $1 where id = 'agt-ex'", [JSON.stringify({ stages: { needs: "skip" } })]);
+    const { forgetShop } = await import("@/core/shops");
+    forgetShop("agt-ex");
+    expect(await status()).toEqual({ total: 1, passed: 0, failed: 0, unrun: 1 });
+
+    expect((await post({ examples: null })).status).toBe(200);
+    expect((await examplesOf(await shopNow(), ["tv-retail"])).own).toBe(false);
+  });
 });

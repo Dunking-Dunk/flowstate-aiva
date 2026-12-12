@@ -37,6 +37,8 @@ export default async function ToolsPage() {
       <PageHeader scope="shop" title="Tools" subtitle={`${shop.name}. Web services the assistant may ask while it talks, such as stock or a booking. It only ever says the fields you choose from the answer.`} />
       <ShopChanges shop={shop} />
       <ToolsConsole
+        key={JSON.stringify(working(shop).settings)}
+        drafting={!!shop.draft}
         shop={{ id: shop.id, name: shop.name }}
         initial={parsed.success ? parsed.data : {}}
         kinds={kinds}

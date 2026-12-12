@@ -80,7 +80,7 @@ const labelFor = (path: string) => {
  * answer, and ticks the fields the assistant may use. Only those fields ever reach the assistant. The secret itself is never typed here: only the NAME of a
  * setting on the server, which the platform team fills in there.
  */
-export default function ToolsConsole({ shop, initial, allowedHosts, secrets, kinds = [] }: { shop: { id: string; name: string }; initial: ToolsSettings; allowedHosts: string[]; secrets: Record<string, boolean>; kinds?: { id: string; name: string; tools: string[] }[] }) {
+export default function ToolsConsole({ shop, initial, allowedHosts, secrets, kinds = [], drafting = false }: { shop: { id: string; name: string }; initial: ToolsSettings; allowedHosts: string[]; secrets: Record<string, boolean>; kinds?: { id: string; name: string; tools: string[] }[]; drafting?: boolean }) {
   const router = useRouter();
   const [custom, setCustom] = useState(initial.custom ?? false);
   const [explainOff, setExplainOff] = useState(initial.off?.includes("explain") ?? false);
@@ -136,7 +136,8 @@ export default function ToolsConsole({ shop, initial, allowedHosts, secrets, kin
     update({ returns: on ? [...tool.returns, { path, label: labelFor(path) }].slice(0, 12) : tool.returns.filter((r) => r.path !== path) });
   }
 
-  async function save(e?: React.FormEvent, draft = false) {
+  async function save(e?: React.FormEvent, asked = false) {
+    const draft = drafting || asked; // the form shows the draft, so a plain save must not send it live
     e?.preventDefault();
     setBusy(true);
     setNote(null);
@@ -312,8 +313,8 @@ export default function ToolsConsole({ shop, initial, allowedHosts, secrets, kin
       )}
 
       <SaveBar>
-        <Button type="submit" disabled={busy}>{busy ? "Saving..." : "Save"}</Button>
-        <Button type="button" variant="outline" disabled={busy} onClick={() => void save(undefined, true)}>Save as draft</Button>
+        <Button type="submit" disabled={busy}>{busy ? "Saving..." : drafting ? "Save to the draft" : "Save"}</Button>
+        {!drafting && <Button type="button" variant="outline" disabled={busy} onClick={() => void save(undefined, true)}>Save as draft</Button>}
         <div className="min-w-0 flex-1 empty:hidden"><Notice note={note} /></div>
       </SaveBar>
     </form>

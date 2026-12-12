@@ -20,7 +20,7 @@ type Defaults = Record<string, Record<string, string>>;
  * Wording of one shop's assistant. Five sections of manner (checked as they are typed, by the same code the server uses) and the counter's own lines.
  * The preview is the text the voice assistant is really sent: the standard manner of the counter, then these sections.
  */
-export default function AgentConsole({ shop, initial, kinds, defaults }: { shop: { id: string; name: string }; initial: { sections?: Sections; phrases?: Phrases; screen?: Phrases }; kinds: { id: string; name: string; standard: string }[]; defaults: Defaults }) {
+export default function AgentConsole({ shop, initial, kinds, defaults, drafting = false }: { shop: { id: string; name: string }; initial: { sections?: Sections; phrases?: Phrases; screen?: Phrases }; kinds: { id: string; name: string; standard: string }[]; defaults: Defaults; drafting?: boolean }) {
   const router = useRouter();
   const [sections, setSections] = useState<Record<string, string>>(Object.fromEntries(SECTIONS.map((s) => [s.key, initial.sections?.[s.key] ?? ""])));
   const [phrases, setPhrases] = useState<Phrases>(initial.phrases ?? {});
@@ -44,7 +44,8 @@ export default function AgentConsole({ shop, initial, kinds, defaults }: { shop:
   }, [phrases, defaults]);
   const blocked = check.errors.length > 0 || Object.keys(problems).length > 0;
 
-  async function save(e?: React.FormEvent, draft = false) {
+  async function save(e?: React.FormEvent, asked = false) {
+    const draft = drafting || asked; // the form shows the draft, so a plain save must not send it live
     e?.preventDefault();
     setBusy(true);
     setNote(null);
@@ -142,8 +143,8 @@ export default function AgentConsole({ shop, initial, kinds, defaults }: { shop:
       </Section>
 
       <SaveBar>
-        <Button type="submit" disabled={busy || blocked}>{busy ? "Saving..." : "Save"}</Button>
-        <Button type="button" variant="outline" disabled={busy || blocked} onClick={() => void save(undefined, true)}>Save as draft</Button>
+        <Button type="submit" disabled={busy || blocked}>{busy ? "Saving..." : drafting ? "Save to the draft" : "Save"}</Button>
+        {!drafting && <Button type="button" variant="outline" disabled={busy || blocked} onClick={() => void save(undefined, true)}>Save as draft</Button>}
         {blocked && <span className="text-sm text-destructive">Fix the lines marked above first.</span>}
         <div className="min-w-0 flex-1 empty:hidden"><Notice note={note} /></div>
       </SaveBar>

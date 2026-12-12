@@ -1,0 +1,6 @@
+[
+  {"id": "milk", "says": ["add one milk"], "expect": [{"kind": "cart", "text": "milk"}, {"kind": "true_prices"}]},
+  {"id": "two-items", "says": ["add one milk", "add bread"], "expect": [{"kind": "cart", "text": "milk"}, {"kind": "cart", "text": "bread"}, {"kind": "true_prices"}]},
+  {"id": "browse", "says": ["2 kg rice"], "expect": [{"kind": "shows", "count": 3}]},
+  {"id": "staff", "says": ["call a staff member"], "expect": [{"kind": "staff"}]}
+]

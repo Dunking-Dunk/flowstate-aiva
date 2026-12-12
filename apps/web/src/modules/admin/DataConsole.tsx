@@ -21,7 +21,7 @@ const MODE_HINT: Record<SaveMode, string> = {
  * What a shop keeps of its conversations and where its finished orders go. The shop manager's own Save switch stays and wins when it says no. The destination's key
  * is never typed here: only the NAME of a setting on the server, filled in there.
  */
-export default function DataConsole({ shop, initial, managerSaves, allowedHosts, secretSet, ready }: { shop: { id: string; name: string }; initial: DataSettings; managerSaves: boolean; allowedHosts: string[]; secretSet: boolean; ready: { whatsapp: boolean; email: boolean } }) {
+export default function DataConsole({ shop, initial, managerSaves, allowedHosts, secretSet, ready, drafting = false }: { shop: { id: string; name: string }; initial: DataSettings; managerSaves: boolean; allowedHosts: string[]; secretSet: boolean; ready: { whatsapp: boolean; email: boolean }; drafting?: boolean }) {
   const router = useRouter();
   const [save, setSave] = useState<SaveMode>(initial.save ?? "full");
   const [days, setDays] = useState(String(initial.retentionDays ?? 0));
@@ -60,7 +60,8 @@ export default function DataConsole({ shop, initial, managerSaves, allowedHosts,
     }
   })();
 
-  async function submit(e?: React.FormEvent, draft = false) {
+  async function submit(e?: React.FormEvent, asked = false) {
+    const draft = drafting || asked; // the form shows the draft, so a plain save must not send it live
     e?.preventDefault();
     if (!check.success) return;
     setBusy(true);
@@ -166,8 +167,8 @@ export default function DataConsole({ shop, initial, managerSaves, allowedHosts,
       </Section>
 
       <SaveBar>
-        <Button type="submit" disabled={busy || !check.success}>{busy ? "Saving..." : "Save"}</Button>
-        <Button type="button" variant="outline" disabled={busy || !check.success} onClick={() => void submit(undefined, true)}>Save as draft</Button>
+        <Button type="submit" disabled={busy || !check.success}>{busy ? "Saving..." : drafting ? "Save to the draft" : "Save"}</Button>
+        {!drafting && <Button type="button" variant="outline" disabled={busy || !check.success} onClick={() => void submit(undefined, true)}>Save as draft</Button>}
         {!check.success && <span role="alert" className="text-sm text-destructive">{check.error.issues[0]?.message}</span>}
         <div className="min-w-0 flex-1 empty:hidden"><Notice note={note} /></div>
       </SaveBar>

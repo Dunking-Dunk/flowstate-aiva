@@ -37,7 +37,10 @@ export default async function PersonaPage() {
     <>
       <PageHeader scope="shop" title="Persona" subtitle={`${shop.name}. Who the assistant is: its name, how it sounds and how it looks, and the shop's colour and logo. Reaches the next customer.`} />
       <ShopChanges shop={shop} />
-      <PersonaConsole shop={{ id: shop.id, name: shop.name }} initial={parsed.success ? parsed.data : {}} face={face} brand={brand.success ? brand.data : {}} starts={starts} warmthChosen={(working(shop).settings.persona as { warmth?: string } | undefined)?.warmth !== undefined} />
+      <PersonaConsole
+        key={JSON.stringify(working(shop).settings)}
+        drafting={!!shop.draft}
+        shop={{ id: shop.id, name: shop.name }} initial={parsed.success ? parsed.data : {}} face={face} brand={brand.success ? brand.data : {}} starts={starts} warmthChosen={(working(shop).settings.persona as { warmth?: string } | undefined)?.warmth !== undefined} />
       <ShopHistory shop={shop} />
     </>
   );

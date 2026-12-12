@@ -33,6 +33,8 @@ export default async function DataPage() {
       <PageHeader scope="shop" title="Data" subtitle={`${shop.name}. What is kept of conversations, for how long, what customers are told, and where finished orders go.`} />
       <ShopChanges shop={shop} />
       <DataConsole
+        key={JSON.stringify(working(shop).settings)}
+        drafting={!!shop.draft}
         shop={{ id: shop.id, name: shop.name }}
         initial={data.success ? data.data : {}}
         managerSaves={effective.saveConversations}

@@ -242,6 +242,25 @@ export async function lastDelivery(db, shop) {
   return (await db.query("select what, detail from audit_log where shop_id = $1 and what in ('order.sent', 'order.send_failed', 'order.test') order by ts desc, id desc limit 1", [shopOf(shop)])).rows[0] ?? null;
 }
 
+/** A shop's saved examples (null until it saves its own) and how the last run of each went. */
+export async function getExamples(db, shop) {
+  return (await db.query("select examples, results from shop_examples where shop_id = $1", [shopOf(shop)])).rows[0] ?? null;
+}
+
+export async function saveExamples(db, shop, examples) {
+  await db.query(
+    "insert into shop_examples (shop_id, examples) values ($1, $2) on conflict (shop_id) do update set examples = excluded.examples, updated_at = now()",
+    [shopOf(shop), examples ? JSON.stringify(examples) : null],
+  );
+}
+
+export async function saveExampleResult(db, shop, id, result) {
+  await db.query(
+    "insert into shop_examples (shop_id, results) values ($1, jsonb_build_object($2::text, $3::jsonb)) on conflict (shop_id) do update set results = shop_examples.results || excluded.results, updated_at = now()",
+    [shopOf(shop), id, JSON.stringify(result)],
+  );
+}
+
 /** The order of one visit, for the screen step that takes a name and number: it must be this shop's and this visit's. */
 export async function findOrder(db, shop, orderId, sessionId) {
   const o = (await db.query("select order_id, pack, total from orders where shop_id = $1 and order_id = $2 and session_id = $3", [shopOf(shop), orderId, sessionId])).rows[0];
