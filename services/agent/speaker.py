@@ -306,6 +306,8 @@ class Speaker:
         # sample is the likelier mistake (an echo, a television, a mumbled first word), so it is replaced rather than held against them.
         if not company and not self.sure and mine is not None and mine < MATCH and len(people) == 1 and people[0].facing:
             p = people[0]
+            if not p.talking and self._seen >= STILL_FRAMES:  # their mouth stayed still through a long sentence: the voice that does not match is somebody else's, not a bad sample
+                return Verdict("ignored", why="the lips stayed still and the voice is not the first sample's", voice=mine)
             if p.talking and voice is not None:  # their lips are the proof: remember this voice instead
                 self.prints = Voiceprints()
                 self.prints.learn(p.id, voice)

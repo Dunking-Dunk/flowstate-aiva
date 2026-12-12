@@ -481,6 +481,17 @@ def test_a_relatives_voice_that_only_just_matches_is_not_taken_for_the_orderer_w
     assert speaker.judge(start, clock.t, relative, 2.0).action == "ignored"
 
 
+def test_even_before_the_first_voice_is_proved_a_still_mouth_and_a_different_voice_is_ignored():
+    speaker, clock = room()
+    say(speaker, clock, [p("p1")], A)  # one sentence only: the voiceprint has not agreed with anything yet
+    start = clock.t + 3
+    clock.t = start
+    for _ in range(9):
+        clock.t += 0.2
+        speaker.presence.update({"camera": "on", "people": [p("p1", talking=False).__dict__]})
+    assert speaker.judge(start, clock.t, [0.45, 0.0, 0.89], 2.0).action == "ignored"  # 0.45 like them: a relative speaking behind
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):
