@@ -21,6 +21,7 @@ projects' own pages. **Not legal advice.** Read the real terms before a paid dep
 | Component | Where | Licence | Commercial use |
 |---|---|---|---|
 | Speaker model `wespeaker_en_voxceleb_resnet34_LM.onnx` (WeSpeaker, via sherpa-onnx), 25 MB | `services/agent/models/`, fetched by `services/agent/Dockerfile` | WeSpeaker says its models follow the licence of their training data; VoxCeleb is CC BY 4.0. Not confirmed from the model's own page | yes with credit, if CC BY 4.0 holds: confirm before selling |
+| Two more speaker models averaged with it: `wespeaker_en_voxceleb_CAM++_LM.onnx` (WeSpeaker) and `3dspeaker_speech_eres2net_sv_en_voxceleb_16k.onnx` (3D-Speaker, Alibaba; code Apache-2.0), 30 MB each | `services/agent/models/`, fetched by `services/agent/Dockerfile` | Both are trained on VoxCeleb (CC BY 4.0); the licence of the trained weights themselves was not confirmed from the model pages | yes with credit, if CC BY 4.0 holds: confirm before selling |
 
 It is used only to tell two voices apart during one visit. No recording is kept and a voice signature is deleted when the visit ends.
 

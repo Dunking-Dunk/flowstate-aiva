@@ -509,6 +509,36 @@ def test_a_sentence_much_quieter_than_the_orderer_with_nobody_speaking_is_somebo
     assert speaker.judge(start, clock.t, [0.5, 0.0, 0.87], 2.0, level=0.03).action == "ignored"
 
 
+def test_two_models_signatures_joined_have_the_average_cosine_of_the_models():
+    import numpy as np
+    from voiceprint import RATE, Ears
+
+    class Model:
+        def __init__(self, vec):
+            self.vec = vec
+
+        def create_stream(self):
+            return self
+
+        def accept_waveform(self, **_):
+            pass
+
+        def input_finished(self):
+            pass
+
+        def is_ready(self, _):
+            return True
+
+        def compute(self, _):
+            return self.vec
+
+    one = Ears([Model([3.0, 4.0]), Model([0.0, 5.0, 0.0])])
+    two = Ears([Model([4.0, 3.0]), Model([5.0, 0.0, 0.0])])
+    x = np.zeros(RATE, dtype=np.float32)
+    # cosines: model 1 = 24/25 = 0.96, model 2 = 0.0 -> the average is 0.48
+    assert abs(speaker_module.cosine(one.embed(x), two.embed(x)) - 0.48) < 1e-6
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):
