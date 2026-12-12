@@ -28,6 +28,7 @@ MARGIN_S = 0.4  # camera frames this long before the sentence starts and after i
 
 LONG_GONE_S = 5.0  # gone this long, any voice that is not clearly theirs is somebody else's (families sound alike: a looser rule would keep the wrong order)
 GONE_S = 2.0  # the orderer not seen by the camera for this long has left (or turned right away): a different face and voice then is somebody new
+STILL_FRAMES = 8  # about 1.6 s of camera: the orderer's mouth that did not move for this long while a voice only roughly like theirs spoke
 STRICT_FRAMES = 5  # a sentence seen in this many camera frames (about a second) with the only person's lips still the whole time was not theirs
 # Off unless asked for: the camera often misses a real customer's lips (angle, light, a mask), and then their own words were thrown away without a word
 # (seen in the first live test: "Hello, can you hear me?" and "I am going to Nungambakkam" were dropped). A background voice is already caught by
@@ -373,8 +374,10 @@ class Speaker:
                     return Verdict("repeat", "orderer", p.id, "the lips are the orderer's but the voice is new", mine)
                 return Verdict("acted", "orderer", p.id, "lips match; the voice was too short to judge", mine)
             # someone other than the orderer is talking
-            if is_orderer:
+            if is_orderer and mine is not None and mine >= STRONG:
                 return Verdict("repeat", "companion", p.id, "the lips are another person's, the voice is the orderer's", mine)
+            if is_orderer:  # the voice only just matches the orderer's (a sister, a son) while another person's lips move: the lips are the better witness
+                is_orderer = False
             if p.id not in prints.prints and voice is not None and not elsewhere:
                 prints.learn(p.id, voice)
             if money and not GROUP_VISIT:
@@ -382,6 +385,10 @@ class Speaker:
             return Verdict("acted", "companion", p.id, "a companion, taken as an addition", mine)
 
         # Nobody's lips are seen moving.
+        if is_orderer and mine is not None and mine < STRONG and self._seen >= STILL_FRAMES and any(p.id == self.orderer and p.facing for p in people):
+            # the orderer is there, facing the screen, and their mouth stayed still through a long sentence: a voice that only roughly sounds like them (a relative's)
+            # is not them. A voice that matches well is still taken, whatever the camera saw.
+            return Verdict("ignored", why="the orderer's lips stayed still and the voice is only roughly theirs", voice=mine)
         if is_orderer:
             return Verdict("acted", "orderer", self.orderer, "the lips were not seen but the voice matches the orderer", mine)
         if (new_voice and mine is not None) or elsewhere:  # "new" means nothing while the orderer has no voiceprint to differ from

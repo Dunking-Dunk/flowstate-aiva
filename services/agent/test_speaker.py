@@ -464,6 +464,23 @@ def test_in_a_group_visit_nobody_new_restarts_it_and_a_member_may_confirm_money(
         speaker_module.GROUP_VISIT = False
 
 
+def test_a_relatives_voice_that_only_just_matches_is_not_taken_for_the_orderer_when_the_lips_say_otherwise():
+    relative = [0.58, 0.0, 0.815]  # about 0.58 against each of the orderer's sentences: above MATCH, below STRONG
+    speaker, clock = room()
+    say(speaker, clock, [p("p1")], A)
+    say(speaker, clock, [p("p1")], A2)
+    # another person's lips move, the voice roughly matches the orderer's: a companion, not "say it again"
+    v = say(speaker, clock, [p("p1", talking=False), p("p2")], relative)
+    assert (v.action, v.role) == ("acted", "companion")
+    # nobody's lips move for a long sentence while the orderer faces the screen: the same voice is not the orderer's
+    start = clock.t + 3
+    clock.t = start
+    for _ in range(9):
+        clock.t += 0.2
+        speaker.presence.update({"camera": "on", "people": [p("p1", talking=False).__dict__]})
+    assert speaker.judge(start, clock.t, relative, 2.0).action == "ignored"
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):
