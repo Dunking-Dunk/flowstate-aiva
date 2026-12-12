@@ -68,6 +68,14 @@ def is_yes_or_no(text: str) -> bool:
     return _YES_NO_FIRST.search((text or "").strip()) is not None
 
 
+# "Here are all the stations, shown on your screen": only true when a tool has just put them there.
+_SCREEN_CLAIM = re.compile(r"\b(?:shown|showing|displayed|listed|you can see|see (?:them|it|that))\b[^.?!]*\b(?:on|in) (?:your|the|this) (?:screen|display)\b|\bon (?:your|the) screen\b", re.IGNORECASE)
+
+
+def claims_the_screen_changed(said: str) -> bool:
+    return _SCREEN_CLAIM.search(said or "") is not None
+
+
 def is_asking(text: str) -> bool:
     """A question by its words, or by its question mark (unless it opens with a yes: "yes, go ahead?")."""
     x = (text or "").strip()
@@ -84,6 +92,20 @@ _LEAVES_STEP = re.compile(
     r"|(?:सारी|सभी|दूसरी) ?(?:फिल्म|फ़िल्म|मूवी)|(?:फिल्म|फ़िल्म|मूवी)[ें]* ?(?:बदल|दिखा)|(?:வேறு|எல்லா|மற்ற) ?(?:படம்|படங்கள்)",
     re.IGNORECASE,
 )
+
+
+# "Can you list me all the metro stations first?", "show the other stations", "change the station": at the metro counter that is a request to see the
+# list again (the order is dropped, nothing is paid), however far the ticket has got. The words of the model are never enough for it: only a tool changes the screen.
+_WANTS_STATIONS = re.compile(
+    r"\b(?:list|show|see|display|give)\b[^.?!]*\b(?:stations?|stops?|destinations?)\b|\b(?:all|other|another|different|more)(?: the| of the)?(?: metro)? (?:stations?|stops?|destinations?)\b"
+    r"|\bchange (?:the |my )?(?:station|stop|destination)\b|(?:सारे|सभी|दूसरे|और) ?(?:स्टेशन|स्टेशनों)|(?:स्टेशन|स्टेशनों) ?(?:दिखा|बदल)"
+    r"|(?:எல்லா|மற்ற|வேறு) ?(?:ஸ்டேஷன்|நிலையங்கள்|நிலையம்)|(?:ஸ்டேஷன்|நிலையங்கள்) ?(?:காட்டு|மாத்து)",
+    re.IGNORECASE,
+)
+
+
+def wants_stations(text: str) -> bool:
+    return _WANTS_STATIONS.search(text or "") is not None
 
 
 def leaves_the_step(text: str, labels: list[str], held: list[str]) -> bool:
@@ -190,7 +212,7 @@ METRO_LIMITS = (260, 2)
 VISIT_RULE = (
     "\n\n`visit` is your memory of this visit: what was said, what you know about each person, what they looked at and what they turned down. People are marked "
     "A, B, C for you only: never say a letter or call anyone by it. Use what you know: fit your advice to their needs, do not ask for something already told, "
-    "and do not offer again what was declined. If someone asks what they, or the others, said or wanted, answer from `visit` for the person speaking now."
+    "and do not offer again what was declined. `overheard_not_for_you` is what other people nearby were heard saying: it was not said to you and nothing was done about it; use it only to understand the room. If someone asks what they, or the others, said or wanted, answer from `visit` for the person speaking now."
 )
 
 RULES = """- If the customer asks to see something, call the matching tool instead of describing it: show it, then talk about it.
@@ -901,6 +923,8 @@ async def run_tools(
                     ok, why = False, "claims_an_add_that_did_not_happen"
                 elif claims_a_removal_that_did_not_happen(said, worked):
                     ok, why = False, "claims_a_removal_that_did_not_happen"
+            if ok and last is None and claims_the_screen_changed(said):
+                ok, why = False, "claims_a_screen_change_that_did_not_happen"
             if ok and last is not None and last.result is not None and (result or {}).get("view", {}).get("state") == "UPSELL" and not phrasing._QUESTION.search(said):
                 ok, why = False, "dropped_offer"  # the add-on the store just offered must still be asked
             if not ok and not refused_why and said:

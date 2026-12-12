@@ -331,7 +331,7 @@ class BrainAgent(Agent):
                 return None
         # Several products: "a coke too" or "show me fridges" while a yes or no is awaited changes the order, with every tool. A plain yes or no stays with the rules.
         adding_more = state in ("CONFIRM", "UPSELL") and role.kind == "sales" and tools.several and shopper.changes_the_order(text, tools.shop)
-        if state == "UPSELL" and len(text.split()) < 4 and not shopper.is_asking(text) and not adding_more:
+        if state == "UPSELL" and len(text.split()) < 4 and not shopper.is_asking(text) and not adding_more and not shopper.wants_stations(text):
             return None  # "yes", "no thanks": the add-on offer is answered by the rules
         # The store is waiting for a yes or no (or the customer asked something about its offer): the rules read an answer,
         # and a question is answered without touching the screen, so nothing chosen is lost.
@@ -341,7 +341,10 @@ class BrainAgent(Agent):
             if shopper.is_yes_or_no(text) and not shopper.is_asking(text):
                 return None
             open_question = False
-        waiting = state in ("SEATS", "CONFIRM") or open_question  # on the seat map a question is answered and the seats stay as they are
+        asks_for_list = role.kind != "sales" and state in ("UPSELL", "CONFIRM") and shopper.wants_stations(text)  # a wish to see the stations again: the model's tool does it
+        if asks_for_list:
+            open_question = False
+        waiting = (state in ("SEATS", "CONFIRM") or open_question) and not asks_for_list  # on the seat map a question is answered and the seats stay as they are
         # "Okay, I will take the Zest one" while an extra is on offer is about the product, not a yes to the extra.
         about_product = state == "UPSELL" and role.kind == "sales" and any(str(i["attrs"].get("brand") or "").lower() in text.lower() for i in tools.shop.items.values() if i["attrs"].get("brand"))
         if waiting and not (adding_more or about_product or shopper.is_asking(text) or shopper.is_adding(text)):
@@ -502,6 +505,7 @@ class BrainAgent(Agent):
         self.speaking_now = visit_mod.who_label(verdict.who, verdict.role) if verdict else "customer"
         if verdict and verdict.action == "ignored":
             log.info("turn left unanswered (%s): %s", verdict.why, text[:80])
+            self.visit.overheard(text)  # the model is told somebody else was talking nearby, not what to do about it
             return
         if verdict and verdict.action in ("repeat", "confirm"):
             lines = speaker_mod.REPEAT_LINE if verdict.action == "repeat" else speaker_mod.CONFIRM_LINE
