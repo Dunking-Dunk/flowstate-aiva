@@ -76,6 +76,8 @@ class Person:
     facing: bool = False
     talking: bool = False
     side: str = "centre"
+    moves: int = 0  # how many mouth movements the camera counted lately (the evidence behind `talking`; logged so the lip rule can be tuned on real faces)
+    mouth: float = 0.0  # how far the mouth is open, as a share of the face's height
 
 
 @dataclass(frozen=True)
@@ -106,6 +108,8 @@ def parse_presence(raw: str | bytes | dict) -> tuple[str, list[Person]] | None:
                     facing=bool(p.get("facing", False)),
                     talking=bool(p.get("talking", False)),
                     side=str(p.get("side", "centre")),
+                    moves=max(0, min(99, int(p.get("moves", 0) or 0))),
+                    mouth=max(0.0, min(1.0, float(p.get("mouth", 0) or 0))),
                 )
             )
     except (ValueError, TypeError, KeyError, AttributeError):
@@ -248,6 +252,7 @@ class Speaker:
     doubts: dict = field(default_factory=dict)  # a person the camera sees, how many doubtful sentences they have spoken since the orderer left
     orderer_level: float | None = None  # how loud the orderer usually is at this microphone (RMS of the speech itself), from sentences that were surely theirs
     _level: float | None = None  # loudness of the sentence being judged
+    trace: dict = field(default_factory=dict)  # the numbers behind the last decision (see _decide)
     _seen: int = 0  # camera messages during the sentence being judged
     asked: int = 0  # unclear sentences in a row: she asks to repeat once, then stops asking (the screen shows choices to tap)
 
@@ -257,6 +262,7 @@ class Speaker:
         self.asked = 0
         self.sure = False
         self.orderer_level = None
+        self.trace = {}
         self.doubts = {}
         self.prints = Voiceprints()
         self.presence.crowded = 0
@@ -292,6 +298,12 @@ class Speaker:
         here = {p.id for p in people}
         talkers = [p for p in people if p.talking and p.facing]
         company = self.presence.crowded >= COMPANY_FRAMES
+        self.trace = {  # every number this decision rests on, for the calibration log (calibration.py)
+            "mine": None if mine is None else round(mine, 3), "best": best, "best_score": round(best_score, 3), "rival": round(rival, 3),
+            "level": None if self._level is None else round(self._level, 4), "orderer_level": None if self.orderer_level is None else round(self.orderer_level, 4),
+            "orderer": self.orderer, "sure": self.sure, "company": company, "frames": self._seen, "voice_read": voice is not None,
+            "people": [{"id": p.id, "facing": p.facing, "talking": p.talking, "moves": p.moves, "mouth": round(p.mouth, 3), "near": round(p.near, 2)} for p in people],
+        }
         # Much quieter than the orderer always is, and nobody facing the screen has their lips moving: a person further from the microphone, not the one at the counter.
         if self.orderer is not None and self.orderer_level and self._level and self._level < LEVEL_RATIO * self.orderer_level and not talkers and not (mine is not None and mine >= STRONG):
             return Verdict("ignored", why="much quieter than the orderer: somebody further away", voice=mine)

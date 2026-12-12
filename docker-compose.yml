@@ -66,6 +66,9 @@ services:
     depends_on:
       app:
         condition: service_healthy
+    volumes:
+      # The calibration log: every sentence the who-is-talking judge decided on, with its numbers (services/agent/calibration.py). Plain JSON lines, on this machine only.
+      - ./data/calibration:/app/calibration
     environment:
       ENGINE_URL: http://app:3000
       LIVEKIT_URL: ${LIVEKIT_URL:-}

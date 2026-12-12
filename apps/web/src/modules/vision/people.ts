@@ -13,6 +13,9 @@ export interface Person {
   talking: boolean;
   /** Where they stand, as they themselves see the screen. */
   side: "left" | "centre" | "right";
+  /** The evidence behind `talking` (mouth movements counted lately, and how open the mouth is): only for the agent's calibration log. */
+  moves?: number;
+  mouth?: number;
 }
 
 /** A person with their place in the camera picture and the lip numbers, for the judge view only. */
@@ -135,7 +138,7 @@ export interface PresenceMessage {
 
 export const presenceMessage = (people: SeenPerson[], camera: "on" | "off" = "on"): PresenceMessage => ({
   camera,
-  people: people.map(({ id, near, facing, talking, side }) => ({ id, near, facing, talking, side })),
+  people: people.map(({ id, near, facing, talking, side, lips }) => ({ id, near, facing, talking, side, moves: lips.moves, mouth: Math.round(lips.mouth * 1000) / 1000 })),
 });
 
 /** When to send: about five times a second, and at once when someone comes, goes, turns, moves side or starts or stops talking. */

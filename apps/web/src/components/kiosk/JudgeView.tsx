@@ -10,7 +10,8 @@ import type { Heard } from "./liveVoice";
  * A panel for showing how the kiosk decides: the camera picture with a box round each face, who is talking, and what the agent
  * did with the last sentences and why. Opened with the J key or ?judge=1. The picture is drawn here and goes nowhere else.
  */
-export function JudgeView({ presence, heard, onClose }: { presence: Presence; heard: Heard[]; onClose: () => void }) {
+export function JudgeView({ presence, heard, onClose, onLabel }: { presence: Presence; heard: Heard[]; onClose: () => void; onLabel?: (n: number, ok: boolean) => void }) {
+  const [labelled, setLabelled] = useState<Record<number, boolean>>({});
   const video = useRef<HTMLVideoElement>(null);
   const [people, setPeople] = useState<SeenPerson[]>([]);
   const [stats, setStats] = useState<Frame["stats"]>();
@@ -85,6 +86,24 @@ export function JudgeView({ presence, heard, onClose }: { presence: Presence; he
           <p key={i} className="m-0">
             <b>{h.action}</b> · {h.from ?? "no one seen"} ({h.role}) · {h.why}
             {typeof h.voice === "number" && ` · voice ${h.voice.toFixed(2)}`}
+            {onLabel && typeof h.n === "number" && (
+              <span className="ml-2 whitespace-nowrap">
+                {([true, false] as const).map((ok) => (
+                  <button
+                    key={String(ok)}
+                    type="button"
+                    onClick={() => {
+                      onLabel(h.n as number, ok);
+                      setLabelled((l) => ({ ...l, [h.n as number]: ok }));
+                    }}
+                    className={`mx-0.5 rounded border px-1.5 text-xs ${labelled[h.n as number] === ok ? (ok ? "border-emerald-400 bg-emerald-600 text-white" : "border-rose-400 bg-rose-600 text-white") : "border-slate-500 text-slate-300"}`}
+                    aria-label={ok ? `Decision ${h.n} was right` : `Decision ${h.n} was wrong`}
+                  >
+                    {ok ? "right" : "wrong"}
+                  </button>
+                ))}
+              </span>
+            )}
           </p>
         ))}
       </div>
