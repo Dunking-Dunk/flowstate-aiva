@@ -52,6 +52,7 @@ TOPIC_LANGUAGE = "aiva.language"  # agent -> kiosk: { lang } auto mode: the lang
 TOPIC_STATUS = "aiva.status"  # agent -> kiosk: { state: "listening"|"thinking"|"speaking" }
 TOPIC_PRESENCE = "aiva.presence"  # kiosk -> agent: { camera: "on"|"off", people: [{ id, near, facing, talking, side }] } about 5 times a second (docs/EXTENSION-PLAN.md section 6)
 TOPIC_USER = "aiva.user"  # agent -> kiosk: { speaking } the customer's voice started or stopped (Sarvam sends no words until the sentence ends)
+LIPS_SPAN = os.environ.get("AIVA_LIPS_SPAN", "on").strip().lower() not in ("0", "off", "false", "no")  # AIVA_LIPS_SPAN=off reads the whole stretch of sound again
 LIPS_SPAN_EXTRA_S = 1.5  # sound that runs this much longer than the lips did is read only where the lips moved
 PARTS_MIN_S, PART_S, PARTS_MAX = 2.0, 1.5, 4  # a sentence of at least this much speech is also read in up to 4 stretches of 1.5 s when the whole did not match
 TOPIC_HEARD = "aiva.heard"  # agent -> kiosk: { from, role, action, why, voice } once for every spoken sentence, including the ones not acted on
@@ -314,7 +315,7 @@ class BrainAgent(Agent):
         embedding, seconds, level = None, 0.0, None
         if self.ears is not None and self.tail is not None and self.who.presence.watching():  # the voice is only compared when a camera is telling us who is there
             heard_from, heard_to = began, end
-            span = self.who.presence.lips_span(began, end, self.who.orderer)
+            span = self.who.presence.lips_span(began, end, self.who.orderer) if LIPS_SPAN else None
             if span and span[1] - span[0] >= speaker_mod.MIN_SPEECH_S and (end - began) > (span[1] - span[0]) + LIPS_SPAN_EXTRA_S:  # lips seen for a moment only say too little to cut by
                 # Somebody else's voice kept going before or after (a sister behind them): the voice is read from where the lips were moving, not the whole stretch of sound.
                 heard_from, heard_to = max(began, span[0] - 0.5), min(end, span[1] + 0.5)
