@@ -24,8 +24,6 @@ export interface Heard {
   action: "acted" | "confirm" | "repeat" | "ignored" | "new_customer";
   why: string;
   voice: number | null;
-  /** The number of this sentence in the session's calibration log (the judge view's right / wrong buttons refer to it). */
-  n?: number;
 }
 
 export interface LiveHandlers {
@@ -220,12 +218,6 @@ export class LiveVoice {
   sendPresence(message: PresenceMessage): void {
     if (!this.connected || !this.room) return;
     void this.room.localParticipant.sendText(JSON.stringify(message), { topic: "aiva.presence" }).catch(() => {});
-  }
-
-  /** The judge view's "that decision was right / wrong" for sentence n, for the agent's calibration log. A failure is ignored. */
-  sendLabel(n: number, ok: boolean): void {
-    if (!this.connected || !this.room) return;
-    void this.room.localParticipant.sendText(JSON.stringify({ n, ok }), { topic: "aiva.label" }).catch(() => {});
   }
 
   async setMic(on: boolean): Promise<void> {

@@ -62,7 +62,7 @@ describe("who is in view", () => {
 
   it("sends the agreed fields and no picture positions", () => {
     const message = presenceMessage(new People().update([face(0.4)], 0));
-    expect(message).toEqual({ camera: "on", people: [{ id: "p1", near: 0.57, facing: true, talking: false, side: "centre", moves: 0, mouth: 0.02 }] }); // moves and mouth: the evidence behind `talking`, for the agent's calibration log
+    expect(message).toEqual({ camera: "on", people: [{ id: "p1", near: 0.57, facing: true, talking: false, side: "centre" }] });
   });
 
   it("sends five times a second, and at once on a change", () => {

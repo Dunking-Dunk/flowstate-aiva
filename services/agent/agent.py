@@ -25,7 +25,6 @@ except ImportError:
     noise_cancellation = None
 
 import avatar as avatar_worker
-import calibration
 import chat
 import llm as model_layer  # not "llm": LiveKit's own llm module is imported under that name above
 import metro as metro_data
@@ -52,7 +51,6 @@ TOPIC_LANGUAGE = "aiva.language"  # agent -> kiosk: { lang } auto mode: the lang
 TOPIC_STATUS = "aiva.status"  # agent -> kiosk: { state: "listening"|"thinking"|"speaking" }
 TOPIC_PRESENCE = "aiva.presence"  # kiosk -> agent: { camera: "on"|"off", people: [{ id, near, facing, talking, side }] } about 5 times a second (docs/EXTENSION-PLAN.md section 6)
 TOPIC_USER = "aiva.user"  # agent -> kiosk: { speaking } the customer's voice started or stopped (Sarvam sends no words until the sentence ends)
-TOPIC_LABEL = "aiva.label"  # kiosk -> agent: { n, ok } the judge view's "that decision was right / wrong" for sentence n (calibration.py)
 TOPIC_HEARD = "aiva.heard"  # agent -> kiosk: { from, role, action, why, voice } once for every spoken sentence, including the ones not acted on
 
 log = logging.getLogger("aiva.agent")
@@ -119,7 +117,7 @@ def gate_interruptions(session, who: speaker_mod.Speaker, agent: "BrainAgent") -
     async def judged_first(old_task, info, turn_hooks=None):  # noqa: ANN001
         try:
             if getattr(info, "new_transcript", "") and not getattr(info, "skip_reply", False):
-                verdict = await agent.hear_who(info.new_transcript)
+                verdict = await agent.hear_who()
                 agent.prejudged = verdict
                 if verdict is not None and verdict.action == "ignored":
                     log.info("turn left unanswered (%s): %s", verdict.why, info.new_transcript[:80])
@@ -246,7 +244,6 @@ class BrainAgent(Agent):
         self.who: speaker_mod.Speaker | None = None  # who is talking, from the camera (aiva.presence) and the voice; None until the entrypoint sets it up
         self.tail: voiceprint.AudioTail | None = None  # the last seconds of the customer's microphone, to cut one sentence's audio out of
         self.ears: voiceprint.Ears | None = None  # the speaker model, when it is installed
-        self.recorder: calibration.Recorder | None = None  # the calibration log of this room (set in the entrypoint)
         self.prejudged: speaker_mod.Verdict | None = None  # whose sentence it was, decided as the turn ended, before the library could cut her speech off for it
         self.caption_waiting = ""  # the final words of the sentence being judged: shown on the kiosk once it is known to be the customer's
         self.began = 0.0  # when the sentence being answered started (monotonic; 0 = not known)
@@ -261,7 +258,7 @@ class BrainAgent(Agent):
         elif old == "speaking":
             self.ended = now
 
-    async def hear_who(self, text: str = "") -> speaker_mod.Verdict | None:
+    async def hear_who(self) -> speaker_mod.Verdict | None:
         """Whose sentence was it, and what to do with it: the camera and the voice together (speaker.py). Tells the kiosk either way."""
         if self.who is None:
             return None
@@ -286,8 +283,7 @@ class BrainAgent(Agent):
             # Nothing on the screen yet and no voice of ours to say it: the sentence goes to the store as it is heard.
             verdict = speaker_mod.Verdict("acted", verdict.role, verdict.who, "nothing to ask with yet", verdict.voice)
         log.info("who: %s %s from %s (%s)%s", verdict.action, verdict.role, verdict.who, verdict.why, "" if verdict.voice is None else f" voice {verdict.voice:.2f}")
-        n = self.recorder.sentence(verdict, self.who.trace, text, seconds) if self.recorder is not None else 0
-        await self.publish(TOPIC_HEARD, {**verdict.message(), **({"n": n} if n else {})})
+        await self.publish(TOPIC_HEARD, verdict.message())
         return verdict
 
     async def ask(self, line: str) -> str:
@@ -567,7 +563,7 @@ class BrainAgent(Agent):
         text, confidence = last_user_message(chat_ctx)
         if not text:
             return
-        verdict, self.prejudged = (self.prejudged if self.prejudged is not None else await self.hear_who(text)), None
+        verdict, self.prejudged = (self.prejudged if self.prejudged is not None else await self.hear_who()), None
         if not (verdict and verdict.action == "ignored"):
             await self.publish(TOPIC_CAPTION, {"text": self.caption_waiting or text, "final": True})
             self.caption_waiting = ""
@@ -670,16 +666,6 @@ async def entrypoint(ctx: JobContext) -> None:
 
     ctx.room.register_text_stream_handler(TOPIC_PRESENCE, lambda r, _who: keep(read_presence(r)))
 
-    async def read_label(reader: rtc.TextStreamReader) -> None:
-        try:
-            data = json.loads(await reader.read_all())
-            if agent.recorder is not None:
-                agent.recorder.label(data.get("n"), data.get("ok"))
-        except Exception as e:  # noqa: BLE001 - a bad label changes nothing
-            log.warning("could not read a label: %s", type(e).__name__)
-
-    ctx.room.register_text_stream_handler(TOPIC_LABEL, lambda r, _who: keep(read_label(r)))
-
     async def copy_audio(track: rtc.Track) -> None:
         stream = rtc.AudioStream.from_track(track=track, sample_rate=voiceprint.RATE, num_channels=1)
         try:
@@ -732,9 +718,6 @@ async def entrypoint(ctx: JobContext) -> None:
     agent = BrainAgent(ctx.room, brain, lang, mode, http)
     agent.voice_pref = voice_pref
     agent.who, agent.tail, agent.ears = who, tail, ctx.proc.userdata.get("ears")
-    agent.recorder = calibration.Recorder(session_id)
-    if agent.recorder.on:
-        log.info("calibration log on: every judged sentence and its numbers go to %s", agent.recorder.root)
     log.info("who is talking: voice ID %s (the camera's messages are used whenever the kiosk sends them)", "on" if agent.ears else "off")
     agent.here = meta.get("here", "central")
     agent.role = early_role  # fetched at the start of each customer: an edit in the admin reaches the next one
