@@ -478,7 +478,7 @@ def test_a_relatives_voice_that_only_just_matches_is_not_taken_for_the_orderer_w
     for _ in range(9):
         clock.t += 0.2
         speaker.presence.update({"camera": "on", "people": [p("p1", talking=False).__dict__]})
-    assert speaker.judge(start, clock.t, relative, 2.0).action == "ignored"
+    assert speaker.judge(start, clock.t, [0.5, 0.0, 0.866], 2.0).action == "ignored"  # 0.5: like them, but only roughly
 
 
 def test_even_before_the_first_voice_is_proved_a_still_mouth_and_a_different_voice_is_ignored():
