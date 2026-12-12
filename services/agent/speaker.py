@@ -24,7 +24,10 @@ MARGIN_S = 0.4  # camera frames this long before the sentence starts and after i
 
 GONE_S = 2.0  # the orderer not seen by the camera for this long has left (or turned right away): a different face and voice then is somebody new
 STRICT_FRAMES = 5  # a sentence seen in this many camera frames (about a second) with the only person's lips still the whole time was not theirs
-STRICT_LIPS = os.environ.get("AIVA_STRICT_LIPS", "1").strip().lower() not in ("0", "off", "false", "no")
+# Off unless asked for: the camera often misses a real customer's lips (angle, light, a mask), and then their own words were thrown away without a word
+# (seen in the first live test: "Hello, can you hear me?" and "I am going to Nungambakkam" were dropped). A background voice is already caught by
+# its voiceprint; this extra rule is only for the time before the customer has a voiceprint.
+STRICT_LIPS = os.environ.get("AIVA_STRICT_LIPS", "0").strip().lower() in ("1", "on", "true", "yes")
 
 COMPANY_FRAMES = 3  # this many camera messages with two people in them and the visit has more than one person (one or two can be a false face)
 

@@ -374,15 +374,22 @@ def test_a_new_face_beside_the_orderer_is_a_companion_not_a_new_customer():
     assert v.action != "new_customer" and v.role == "companion"
 
 
-def test_a_voice_from_behind_while_the_only_person_keeps_still_is_ignored():
+def test_a_voice_from_behind_while_the_only_person_keeps_still_is_ignored_only_when_asked_for(monkeypatch=None):
+    import speaker as speaker_module
+
     speaker, clock = room()
     start = clock.t + 3
     clock.t = start
     for _ in range(8):  # a long sentence, the person facing the screen with their lips still the whole time
         clock.t += 0.2
         speaker.presence.update({"camera": "on", "people": [p("p1", talking=False).__dict__]})
-    v = speaker.judge(start, clock.t, B, 2.0)
-    assert v.action == "ignored"
+    assert speaker.judge(start, clock.t, B, 2.0).action == "acted"  # by default a still mouth alone throws nothing away
+    speaker_module.STRICT_LIPS = True
+    try:
+        speaker.reset()
+        assert speaker.judge(start, clock.t, B, 2.0).action == "ignored"
+    finally:
+        speaker_module.STRICT_LIPS = False
 
 
 def test_sound_only_interrupts_her_when_somebody_facing_is_speaking():
