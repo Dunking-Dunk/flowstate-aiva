@@ -92,7 +92,20 @@ export class LiveVoice {
 
     try {
       const { Room, RoomEvent, Track } = await import("livekit-client");
-      const room = new Room({ audioCaptureDefaults: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, ...(this.micId ? { deviceId: this.micId } : {}) } });
+      // Automatic gain control is off: it lifts every quiet sound toward the level of the nearest one, so a relative talking behind the customer arrives as
+      // loud as the customer and is heard, written down and answered. Without it the person at the counter stays the loud one (the agent measures that), and
+      // a voice from further away stays quiet. Echo cancellation stays (the kiosk's own speaker), noise suppression too, and Chrome's voice isolation is
+      // asked for where it exists. ?agc=1 in the page's address brings the old behaviour back for a microphone that is too quiet.
+      const agc = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("agc") === "1";
+      const room = new Room({
+        audioCaptureDefaults: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: agc,
+          voiceIsolation: true,
+          ...(this.micId ? { deviceId: this.micId } : {}),
+        } as Record<string, unknown>,
+      });
       this.room = room;
 
       let agentSeen: () => void = () => {};

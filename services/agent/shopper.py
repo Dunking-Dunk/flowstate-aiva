@@ -877,6 +877,7 @@ async def run_tools(
     web_s = 0.0  # time spent asking the web does not count against the model's budget
     refused_why = ""  # the guard refused the first wording: the model gets one more try
     worked: set[str] = set()  # the tools that did something this turn
+    added: dict[tuple[str, str], Outcome] = {}  # what each add did, so the same add asked again in this turn is not done again
 
     def nothing_to_say() -> Led | None:
         """While the store waits for a yes, its question is simply asked again. The rules must not get this sentence: they read "1000 watts" as a budget
@@ -967,8 +968,12 @@ async def run_tools(
                 out = _refused("they said how many, not that they want the extra: use set_quantity")
             elif name == "show_extras" and "add_to_cart" in worked and (result or {}).get("view", {}).get("state") == "UPSELL":
                 out = _refused("the store is already offering the add-on on the screen: ask about it")
+            elif name in ("add_to_cart", "add_extra") and (name, str(args.get("id"))) in added:
+                out = added[(name, str(args.get("id")))]  # the model asked for the same add again in this turn (after its wording was refused, or twice at once): one add, not two
             else:
                 out = await tools.call(name, args, ctx)
+                if name in ("add_to_cart", "add_extra") and out.result is not None:
+                    added[(name, str(args.get("id")))] = out
             if name == "look_up":
                 web_s += time.monotonic() - asked_at
             if out.result is not None:

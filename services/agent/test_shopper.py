@@ -162,6 +162,14 @@ def test_at_most_three_tool_calls_per_sentence():
     assert len(brain.sent) == 3 and led is not None
 
 
+def test_the_same_add_asked_twice_in_one_turn_is_added_once():
+    add = {"functionCall": {"name": "add_to_cart", "args": {"id": "nova55"}}}
+    model = _Model([[add], [add], [{"text": "Done."}]])
+    led, brain = _go(model, "add the Nova 55")
+    adds = [s for s in brain.sent if s.get("ui", {}).get("action") == "add"]
+    assert len(adds) == 1, brain.sent  # a second call (after refused wording, or twice at once) must not put a second TV in the order
+
+
 def test_a_long_answer_is_cut_at_a_sentence_end_not_thrown_away():
     long = "One. Two. Three. Four. Five."
     assert shopper._trim(long) == "One. Two. Three."
