@@ -5,6 +5,7 @@ import { allowedHostsFrom } from "@/core/safeFetch";
 import { composeConfig } from "@/core/shops";
 import { emailConfig, whatsappConfig } from "@/modules/notify/providers";
 import DataConsole from "@/modules/admin/DataConsole";
+import { ShopChanges, ShopHistory, working } from "@/modules/admin/ShopChanges";
 import { Empty, PageHeader } from "@/modules/admin/ui";
 import { getShop } from "@/modules/postgres/data.mjs";
 import { getPool, readOrNull } from "@/modules/postgres/pool";
@@ -21,7 +22,7 @@ export default async function DataPage() {
   if (!shop) return <Empty>That shop could not be read.</Empty>;
   let effective;
   try {
-    effective = composeConfig(currentConfig().config, shop);
+    effective = composeConfig(currentConfig().config, working(shop));
   } catch (err) {
     return <Empty>This shop&apos;s settings do not make a valid configuration: {(err as Error).message}</Empty>;
   }
@@ -30,6 +31,7 @@ export default async function DataPage() {
   return (
     <>
       <PageHeader scope="shop" title="Data" subtitle={`${shop.name}. What is kept of conversations, for how long, what customers are told, and where finished orders go.`} />
+      <ShopChanges shop={shop} />
       <DataConsole
         shop={{ id: shop.id, name: shop.name }}
         initial={data.success ? data.data : {}}
@@ -38,6 +40,7 @@ export default async function DataPage() {
         secretSet={!!(secret && process.env[secret])}
         ready={{ whatsapp: !!whatsappConfig(), email: !!emailConfig() }}
       />
+      <ShopHistory shop={shop} />
     </>
   );
 }

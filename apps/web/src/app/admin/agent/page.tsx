@@ -5,6 +5,7 @@ import { effectiveRole, readManifest } from "@/core/packManifest";
 import { shopPacks } from "@/core/shopCatalog";
 import { composeConfig, composeForPack } from "@/core/shops";
 import AgentConsole from "@/modules/admin/AgentConsole";
+import { ShopChanges, ShopHistory, working } from "@/modules/admin/ShopChanges";
 import { Empty, PageHeader } from "@/modules/admin/ui";
 import { getShop } from "@/modules/postgres/data.mjs";
 import { getPool, readOrNull } from "@/modules/postgres/pool";
@@ -22,16 +23,18 @@ export default async function AgentPage() {
   const packs = await shopPacks(ctx.shop);
   let effective;
   try {
-    effective = composeConfig(currentConfig().config, shop);
+    effective = composeConfig(currentConfig().config, working(shop));
   } catch (err) {
     return <Empty>This shop's settings do not make a valid configuration: {(err as Error).message}</Empty>;
   }
   // The standard manner of each kind of counter the shop runs, without the shop's own sections: the preview lays them over it.
-  const kinds = packs.map((id) => ({ id, name: readManifest(id).name, standard: effectiveRole(id, { ...composeForPack(currentConfig().config, shop, id), agent: undefined }).prompt }));
+  const kinds = packs.map((id) => ({ id, name: readManifest(id).name, standard: effectiveRole(id, { ...composeForPack(currentConfig().config, working(shop), id), agent: undefined }).prompt }));
   return (
     <>
       <PageHeader scope="shop" title="Agent" subtitle={`${shop.name}. How the assistant talks and what the counter says on its own. Wording only: prices, stock and every safety rule stay in code and cannot be changed here.`} />
+      <ShopChanges shop={shop} />
       <AgentConsole shop={{ id: shop.id, name: shop.name }} initial={effective.agent ?? {}} kinds={kinds} defaults={phraseDefaults(packs)} />
+      <ShopHistory shop={shop} />
     </>
   );
 }

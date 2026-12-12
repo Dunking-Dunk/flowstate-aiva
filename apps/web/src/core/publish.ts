@@ -1,10 +1,11 @@
+import { checkShop } from "./doctor";
 import { keepPreset } from "./presetUpdates";
 import { z } from "zod";
 import { loadConfig, deepMerge, ConfigError } from "./config";
 import { createRegistry } from "./builtins";
 import { managerMay, settingsSchemaFor, type SettingsActor } from "./shopSettings";
 import { composeConfig, forgetShop } from "./shops";
-import { addVersion, getKiosk, getShop, getVersion, listVersions, setDraft, setKioskSettings, setShopSettings, type KioskRow, type ShopRow, type VersionRow } from "@/modules/postgres/data.mjs";
+import { addVersion, getKiosk, getShop, getVersion, listKiosks, listVersions, setDraft, setKioskSettings, setShopSettings, type KioskRow, type ShopRow, type VersionRow } from "@/modules/postgres/data.mjs";
 import { mirrorAudit } from "@/modules/postgres/mirror";
 import { getPool } from "@/modules/postgres/pool";
 
@@ -102,7 +103,19 @@ export async function publishDraft(target: Target, by?: string): Promise<void> {
   const { shop, kiosk } = await load(target);
   const draft = (kiosk ?? shop).draft;
   if (!draft) throw new ConfigError("There is nothing to publish.");
+  await refuseNewProblems(target, draft);
   await goLive(target, draft, "settings.published", by);
+}
+
+/** A draft is not published when it would break something that works now. What is already broken is shown on the pages, and does not stop other changes. */
+async function refuseNewProblems(target: Target, draft: Settings): Promise<void> {
+  const { pool, shop, kiosk } = await load(target);
+  const kiosks = kiosk ? [kiosk] : await listKiosks(pool, shop.id);
+  const reds = async (s: ShopRow, k: KioskRow[]) => (await checkShop(s, k)).filter((f) => f.level === "red").map((f) => f.text);
+  const now = new Set(await reds(shop, kiosks));
+  const next = kiosk ? await reds(shop, [{ ...kiosk, settings: draft }]) : await reds({ ...shop, settings: draft }, kiosks);
+  const broken = next.filter((t) => !now.has(t));
+  if (broken.length) throw new ConfigError(`Not published. Fix this first: ${broken.join(" ")}`);
 }
 
 export async function discardDraft(target: Target): Promise<void> {

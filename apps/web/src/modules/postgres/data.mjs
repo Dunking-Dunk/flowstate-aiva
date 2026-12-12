@@ -237,6 +237,11 @@ export async function recordOrder(db, o) {
   }
 }
 
+/** The newest sign of whether this shop's orders reach it: a send, a failed send or a test. */
+export async function lastDelivery(db, shop) {
+  return (await db.query("select what, detail from audit_log where shop_id = $1 and what in ('order.sent', 'order.send_failed', 'order.test') order by ts desc, id desc limit 1", [shopOf(shop)])).rows[0] ?? null;
+}
+
 /** The order of one visit, for the screen step that takes a name and number: it must be this shop's and this visit's. */
 export async function findOrder(db, shop, orderId, sessionId) {
   const o = (await db.query("select order_id, pack, total from orders where shop_id = $1 and order_id = $2 and session_id = $3", [shopOf(shop), orderId, sessionId])).rows[0];

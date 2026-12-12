@@ -35,6 +35,7 @@ class Role:
     notes: dict = field(default_factory=dict)  # wording for one point of the sale: "finding", "offering"
     voice: dict = field(default_factory=dict)  # the voice this shop chose (admin > Persona): sarvam, deepgram, gemini speaker ids and a pace; empty is the standard voice
     custom_tools: list = field(default_factory=list)  # the shop's own tools, as declared by the app: name, description, params (never an address or a secret)
+    live: list = field(default_factory=list)  # the counter's settings and where each came from, one line each, for the log
 
     def has(self, tool: str) -> bool:
         return tool in self.tools
@@ -84,17 +85,18 @@ def from_json(data: dict) -> Role | None:
             upsell=data.get("upsell") is not False,
             custom_tools=_custom_tools(data.get("customTools")),
             voice=data.get("voice") if isinstance(data.get("voice"), dict) else {},
+            live=[str(line)[:200] for line in data.get("live", []) if isinstance(line, str)][:60],
         )
     except Exception:  # noqa: BLE001 - a reply of the wrong shape
         return None
 
 
-async def fetch(http: aiohttp.ClientSession, pack: str, shop: str = "", kiosk: str = "") -> Role | None:
+async def fetch(http: aiohttp.ClientSession, pack: str, shop: str = "", kiosk: str = "", preview: bool = False) -> Role | None:
     """Read at the start of each room, so an admin's edit reaches the next customer. None on any failure."""
     engine = os.environ.get("ENGINE_URL", "http://localhost:3000").rstrip("/")
     secret = os.environ.get("LIVEKIT_API_SECRET", "").strip()
     try:
-        async with http.get(f"{engine}/api/agent/pack", params={"pack": pack, **({"shop": shop} if shop else {}), **({"kiosk": kiosk} if kiosk else {})}, headers={"Authorization": f"Bearer {secret}"}, timeout=aiohttp.ClientTimeout(total=4)) as r:
+        async with http.get(f"{engine}/api/agent/pack", params={"pack": pack, **({"shop": shop} if shop else {}), **({"kiosk": kiosk} if kiosk else {}), **({"preview": "1"} if preview else {})}, headers={"Authorization": f"Bearer {secret}"}, timeout=aiohttp.ClientTimeout(total=4)) as r:
             if r.status != 200:
                 log.warning("role answered %s", r.status)
                 return None

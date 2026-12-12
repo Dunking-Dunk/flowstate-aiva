@@ -8,6 +8,7 @@ import { shopPacks } from "@/core/shopCatalog";
 import { readRecords } from "@/modules/analytics/logger";
 import { checklist } from "@/core/onboarding";
 import OnboardingChecklist from "@/modules/admin/OnboardingChecklist";
+import { ShopHealth } from "@/modules/admin/ShopChanges";
 
 export default async function OverviewPage({ searchParams }: { searchParams: Promise<{ pack?: string | string[] }> }) {
   const ctx = await adminContext("conversations.read");
@@ -30,6 +31,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
   return (
     <>
       {ready && !ready.complete && <OnboardingChecklist list={ready} />}
+      {ctx.actor.role === "platform_admin" && ctx.shop !== "demo" && <ShopHealth shopId={ctx.shop} />}
       <Overview stats={stats} pack={pack} recent={recent} savingConversations={saving} packs={ctx.shop === "demo" ? undefined : await shopPacks(ctx.shop)} />
     </>
   );

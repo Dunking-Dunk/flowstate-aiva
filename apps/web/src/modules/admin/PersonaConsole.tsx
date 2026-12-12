@@ -70,16 +70,16 @@ export default function PersonaConsole({ shop, initial, face: initialFace, brand
     }
   }
 
-  async function save(e: React.FormEvent) {
-    e.preventDefault();
+  async function save(e?: React.FormEvent, draft = false) {
+    e?.preventDefault();
     if (!check.success || !checkedBrand.success) return;
     setBusy(true);
     setNote(null);
     const voiceChanged = onlyChanged(persona.voice, opened.voice);
     const changed = { ...onlyChanged(persona, opened), ...(Object.keys(voiceChanged).length ? { voice: voiceChanged } : {}) };
-    const r = await api("/api/admin/persona", "PATCH", { persona: changed, ...(face !== initialFace ? { face } : {}), ...(brandChanged ? { brand: checkedBrand.data } : {}) });
+    const r = await api("/api/admin/persona", "PATCH", { ...(draft ? { draft } : {}), persona: changed, ...(face !== initialFace ? { face } : {}), ...(brandChanged ? { brand: checkedBrand.data } : {}) });
     setBusy(false);
-    setNote(r.ok ? { ok: true, text: "Saved. The next customer gets it." } : { ok: false, text: r.message });
+    setNote(r.ok ? { ok: true, text: draft ? "Saved as a draft. Try it, then publish it." : "Saved. The next customer gets it." } : { ok: false, text: r.message });
     if (r.ok) router.refresh();
   }
 
@@ -150,6 +150,7 @@ export default function PersonaConsole({ shop, initial, face: initialFace, brand
 
       <SaveBar>
         <Button type="submit" disabled={busy || uploading || !check.success || !checkedBrand.success}>{busy ? "Saving..." : "Save"}</Button>
+        <Button type="button" variant="outline" disabled={busy || uploading || !check.success || !checkedBrand.success} onClick={() => void save(undefined, true)}>Save as draft</Button>
         <div className="min-w-0 flex-1 empty:hidden"><Notice note={note} /></div>
       </SaveBar>
     </form>

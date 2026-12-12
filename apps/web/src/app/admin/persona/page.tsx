@@ -6,6 +6,7 @@ import { PersonaSchema, type Face } from "@/core/persona";
 import { shopPacks } from "@/core/shopCatalog";
 import { composeConfig, composeForPack } from "@/core/shops";
 import PersonaConsole from "@/modules/admin/PersonaConsole";
+import { ShopChanges, ShopHistory, working } from "@/modules/admin/ShopChanges";
 import { Empty, PageHeader } from "@/modules/admin/ui";
 import { getShop } from "@/modules/postgres/data.mjs";
 import { getPool, readOrNull } from "@/modules/postgres/pool";
@@ -23,7 +24,7 @@ export default async function PersonaPage() {
   const packs = await shopPacks(ctx.shop);
   let effective, starts;
   try {
-    effective = composeConfig(currentConfig().config, shop);
+    effective = composeConfig(currentConfig().config, working(shop));
     // What each type of counter the shop runs would sound like with nothing chosen for the shop.
     starts = packs.map((id) => ({ name: readManifest(id).name, warmth: composeForPack(currentConfig().config, { ...shop, settings: {} }, id).persona?.warmth ?? "" }));
   } catch (err) {
@@ -35,7 +36,9 @@ export default async function PersonaPage() {
   return (
     <>
       <PageHeader scope="shop" title="Persona" subtitle={`${shop.name}. Who the assistant is: its name, how it sounds and how it looks, and the shop's colour and logo. Reaches the next customer.`} />
-      <PersonaConsole shop={{ id: shop.id, name: shop.name }} initial={parsed.success ? parsed.data : {}} face={face} brand={brand.success ? brand.data : {}} starts={starts} warmthChosen={(shop.settings.persona as { warmth?: string } | undefined)?.warmth !== undefined} />
+      <ShopChanges shop={shop} />
+      <PersonaConsole shop={{ id: shop.id, name: shop.name }} initial={parsed.success ? parsed.data : {}} face={face} brand={brand.success ? brand.data : {}} starts={starts} warmthChosen={(working(shop).settings.persona as { warmth?: string } | undefined)?.warmth !== undefined} />
+      <ShopHistory shop={shop} />
     </>
   );
 }

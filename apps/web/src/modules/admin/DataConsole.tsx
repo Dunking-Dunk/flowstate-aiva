@@ -60,14 +60,14 @@ export default function DataConsole({ shop, initial, managerSaves, allowedHosts,
     }
   })();
 
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
+  async function submit(e?: React.FormEvent, draft = false) {
+    e?.preventDefault();
     if (!check.success) return;
     setBusy(true);
     setNote(null);
-    const r = await api<{ removed?: number; warnings?: string[] }>("/api/admin/data", "PATCH", { data: onlyChanged<Record<string, unknown>>(check.data, opened) });
+    const r = await api<{ removed?: number; warnings?: string[] }>("/api/admin/data", "PATCH", { data: onlyChanged<Record<string, unknown>>(check.data, opened), ...(draft ? { draft } : {}) });
     setBusy(false);
-    const parts = ["Saved. The next customer gets it.", ...(r.data.removed ? [`${r.data.removed} older conversation turns were deleted.`] : []), ...(r.data.warnings ?? [])];
+    const parts = [draft ? "Saved as a draft. Try it, then publish it." : "Saved. The next customer gets it.", ...(r.data.removed ? [`${r.data.removed} older conversation turns were deleted.`] : []), ...(r.data.warnings ?? [])];
     setNote(r.ok ? { ok: true, text: parts.join("\n") } : { ok: false, text: r.message });
     if (r.ok) router.refresh();
   }
@@ -167,6 +167,7 @@ export default function DataConsole({ shop, initial, managerSaves, allowedHosts,
 
       <SaveBar>
         <Button type="submit" disabled={busy || !check.success}>{busy ? "Saving..." : "Save"}</Button>
+        <Button type="button" variant="outline" disabled={busy || !check.success} onClick={() => void submit(undefined, true)}>Save as draft</Button>
         {!check.success && <span role="alert" className="text-sm text-destructive">{check.error.issues[0]?.message}</span>}
         <div className="min-w-0 flex-1 empty:hidden"><Notice note={note} /></div>
       </SaveBar>

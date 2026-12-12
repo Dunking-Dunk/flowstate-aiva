@@ -6,13 +6,14 @@ import { DataSettingsSchema } from "@/core/dataPolicy";
 import { purgeShop } from "@/core/retention";
 import { allowedHostsFrom } from "@/core/safeFetch";
 import { emailConfig, whatsappConfig } from "@/modules/notify/providers";
+import { saveDraft } from "@/core/publish";
 import { saveSettings } from "@/core/shops";
 import { getShop } from "@/modules/postgres/data.mjs";
 import { getPool } from "@/modules/postgres/pool";
 
 export const dynamic = "force-dynamic";
 
-const Body = z.strictObject({ data: DataSettingsSchema });
+const Body = z.strictObject({ data: DataSettingsSchema, draft: z.boolean().optional() });
 
 /** GET: this shop's data settings, the approved hosts, and whether the webhook's secret is set (never its value). */
 export async function GET(req: Request) {
@@ -39,6 +40,11 @@ export async function PATCH(req: Request) {
   const parsed = Body.safeParse(read.body);
   if (!parsed.success) return NextResponse.json({ error: "invalid", message: z.prettifyError(parsed.error) }, { status: 400 });
   try {
+    // A draft changes nothing yet, so nothing is deleted and nothing is warned about until it is published (the draft bar shows the check).
+    if (parsed.data.draft) {
+      await saveDraft({ shopId: access.shop }, { data: parsed.data.data }, [], "platform_admin");
+      return NextResponse.json({ ok: true, appliesFrom: "when published", removed: 0, warnings: [] });
+    }
     const effective = await saveSettings({ shopId: access.shop }, { data: parsed.data.data }, "platform_admin", access.who);
     const data = effective.data ?? {}; // the whole of it: a save carries only what was changed
     const removed = await purgeShop(access.shop, data.retentionDays, access.who);

@@ -1,5 +1,6 @@
 "use client";
 
+import { builtInWords } from "@/core/toolNames";
 import { Plus, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -79,15 +80,6 @@ const labelFor = (path: string) => {
  * answer, and ticks the fields the assistant may use. Only those fields ever reach the assistant. The secret itself is never typed here: only the NAME of a
  * setting on the server, which the platform team fills in there.
  */
-/** The built-in tools (core/packManifest TOOLS) in plain words. */
-const BUILT_IN: Record<string, string> = {
-  guide: "Routes, fares and places to visit",
-  nearest: "The nearest station to a place",
-  screen: "Shows choices and takes the order",
-  advise: "Recommends and compares the shop's products",
-  explain: "Looks a term up on trusted websites",
-};
-
 export default function ToolsConsole({ shop, initial, allowedHosts, secrets, kinds = [] }: { shop: { id: string; name: string }; initial: ToolsSettings; allowedHosts: string[]; secrets: Record<string, boolean>; kinds?: { id: string; name: string; tools: string[] }[] }) {
   const router = useRouter();
   const [custom, setCustom] = useState(initial.custom ?? false);
@@ -144,8 +136,8 @@ export default function ToolsConsole({ shop, initial, allowedHosts, secrets, kin
     update({ returns: on ? [...tool.returns, { path, label: labelFor(path) }].slice(0, 12) : tool.returns.filter((r) => r.path !== path) });
   }
 
-  async function save(e: React.FormEvent) {
-    e.preventDefault();
+  async function save(e?: React.FormEvent, draft = false) {
+    e?.preventDefault();
     setBusy(true);
     setNote(null);
     const tools = { custom, list: list.map(toStored), off: explainOff ? ["explain"] : [] };
@@ -156,9 +148,9 @@ export default function ToolsConsole({ shop, initial, allowedHosts, secrets, kin
       const where = typeof issue.path[1] === "number" ? `Tool ${Number(issue.path[1]) + 1} (${list[Number(issue.path[1])].name || "no name yet"}): ` : "";
       return setNote({ ok: false, text: `${where}${issue.message}` });
     }
-    const r = await api("/api/admin/tools", "PATCH", { tools });
+    const r = await api("/api/admin/tools", "PATCH", { tools, ...(draft ? { draft } : {}) });
     setBusy(false);
-    setNote(r.ok ? { ok: true, text: "Saved. The next customer gets it." } : { ok: false, text: r.message });
+    setNote(r.ok ? { ok: true, text: draft ? "Saved as a draft. Try it, then publish it." : "Saved. The next customer gets it." } : { ok: false, text: r.message });
     if (r.ok) router.refresh();
   }
 
@@ -171,7 +163,7 @@ export default function ToolsConsole({ shop, initial, allowedHosts, secrets, kin
           {kinds.map((k) => (
             <div key={k.id} className="mt-3 first:mt-0">
               <p className={look.label}>{k.name}</p>
-              <p className={`${look.hint} mt-0`}>{k.tools.map((t) => BUILT_IN[t] ?? t).join(" · ") || "Nothing"}</p>
+              <p className={`${look.hint} mt-0`}>{builtInWords(k.tools) || "Nothing"}</p>
             </div>
           ))}
         </Section>
@@ -321,6 +313,7 @@ export default function ToolsConsole({ shop, initial, allowedHosts, secrets, kin
 
       <SaveBar>
         <Button type="submit" disabled={busy}>{busy ? "Saving..." : "Save"}</Button>
+        <Button type="button" variant="outline" disabled={busy} onClick={() => void save(undefined, true)}>Save as draft</Button>
         <div className="min-w-0 flex-1 empty:hidden"><Notice note={note} /></div>
       </SaveBar>
     </form>

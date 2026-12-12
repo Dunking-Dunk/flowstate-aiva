@@ -64,6 +64,8 @@ class Brain:
             body["shopId"] = self.shop
             if self.kiosk:
                 body["kioskId"] = self.kiosk
+            if self.preview:
+                body["preview"] = True
         try:
             async with self.http.post(f"{ENGINE_URL}/api/agent/tool", json=body, headers={"Authorization": f"Bearer {_secret()}"}, timeout=aiohttp.ClientTimeout(total=6)) as r:
                 return await r.json() if r.status == 200 else None

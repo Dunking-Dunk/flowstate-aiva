@@ -561,4 +561,47 @@ describe.skipIf(!URL)("agent and tools routes", () => {
     expect((await stored()).data).toMatchObject({ retentionDays: 90, consentText: "Hello" });
     expect(await save(data$, "/api/admin/data", { data: {} })).toBe(200);
   });
+
+  it("a draft changes nothing until published, is tried by the preview and the assistant, and is refused when it would break something", async () => {
+    const agent = await import("@/app/api/admin/agent/route");
+    const tools = await import("@/app/api/admin/tools/route");
+    const versions = await import("@/app/api/admin/shop-versions/route");
+    const pack = await import("@/app/api/agent/pack/route");
+    const { liveRows } = await import("@/core/liveSettings");
+    const { history } = await import("@/core/publish");
+    const { versionViews } = await import("@/modules/admin/versions");
+    const { loadConfig } = await import("@/core/config");
+    await db.query("insert into shops (id, name, vertical) values ('agt-draft', 'Draft', 'tv-retail') on conflict do nothing");
+    await db.query("insert into kiosks (id, shop_id, name, pack) values ('agt-draft-1', 'agt-draft', 'Front', 'tv-retail') on conflict do nothing");
+    const shopNow = async () => (await data.getShop(db, "agt-draft"))!;
+    const patch = async (route: { PATCH: (r: Request) => Promise<Response> }, path: string, body: unknown) => (await route.PATCH(req(`${path}?shop=agt-draft`, { method: "PATCH", cookie: platform, body }))).status;
+    const post = async (body: unknown, cookie = platform) => versions.POST(req("/api/admin/shop-versions?shop=agt-draft", { method: "POST", cookie, body }));
+    const role = async (preview: boolean) => (await pack.GET(req(`/api/agent/pack?pack=tv-retail&shop=agt-draft&kiosk=agt-draft-1${preview ? "&preview=1" : ""}`, { bearer: "agent-secret-for-tests" }))).json();
+
+    expect(await patch(agent, "/api/admin/agent", { agent: { sections: { talk: "Speak like an old friend." } }, draft: true })).toBe(200);
+    expect((await shopNow()).settings).toEqual({});
+    expect((await shopNow()).draft).toMatchObject({ agent: { sections: { talk: "Speak like an old friend." } } });
+    expect((await role(false)).prompt).not.toContain("old friend");
+    const tried = await role(true);
+    expect(tried.prompt).toContain("old friend");
+    expect(tried.live.join("\n")).toContain("How it talks / How it talks: Speak like an old friend. (Shop)");
+    expect(tried.live.join("\n")).toContain("Persona / Manner: Formal (Counter type)");
+
+    expect((await post({ publish: true })).status).toBe(200);
+    expect((await shopNow()).draft).toBeNull();
+    expect((await role(false)).prompt).toContain("old friend");
+    expect(versionViews(await history({ shopId: "agt-draft" }))[0].changed).toContain('Instructions "How it talks"');
+    const rows = liveRows(loadConfig(), await shopNow(), (await data.getKiosk(db, "agt-draft-1"))!);
+    expect(rows.find((r) => r.label === "Name")).toMatchObject({ value: "AIVA", from: "Standard" });
+
+    // A tool that cannot be called stops the draft from going live.
+    const broken = { custom: true, list: [{ name: "stock_level", description: "How many are in stock right now.", method: "GET", url: "https://nowhere.example.com/s", params: [], headers: [], returns: [{ path: "n", label: "in stock" }], enabled: true }] };
+    expect(await patch(tools, "/api/admin/tools", { tools: broken, draft: true })).toBe(200);
+    const refused = await post({ publish: true });
+    expect(refused.status).toBeGreaterThanOrEqual(400);
+    expect(await refused.text()).toContain("not an approved host");
+    expect((await shopNow()).settings).not.toHaveProperty("tools");
+    expect((await post({ discard: true })).status).toBe(200);
+    expect((await shopNow()).draft).toBeNull();
+  });
 });

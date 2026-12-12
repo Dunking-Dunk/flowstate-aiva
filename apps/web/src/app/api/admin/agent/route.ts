@@ -5,12 +5,14 @@ import { failure, readBody } from "@/core/adminGuard";
 import { phraseDefaults, phrasesProblem } from "@/core/agentDefaults";
 import { AgentSettingsSchema, checkSections } from "@/core/agentPrompt";
 import { shopPacks } from "@/core/shopCatalog";
+import { saveDraft } from "@/core/publish";
 import { saveSettings } from "@/core/shops";
 import { getPool } from "@/modules/postgres/pool";
 
 export const dynamic = "force-dynamic";
 
-const Body = z.strictObject({ agent: AgentSettingsSchema });
+/** `draft`: keep it as the shop's draft, to try and publish later. */
+const Body = z.strictObject({ agent: AgentSettingsSchema, draft: z.boolean().optional() });
 
 /**
  * PATCH { agent: { sections?, phrases? } }: saves how this shop's assistant is worded. Platform admin only. Beyond the schema, each reworded line is held to the
@@ -27,7 +29,8 @@ export async function PATCH(req: Request) {
   try {
     const why = phrasesProblem(parsed.data.agent.phrases, phraseDefaults(await shopPacks(access.shop)));
     if (why) return NextResponse.json({ error: "invalid", message: why }, { status: 400 });
-    await saveSettings({ shopId: access.shop }, { agent: parsed.data.agent }, "platform_admin", access.who);
+    if (parsed.data.draft) await saveDraft({ shopId: access.shop }, { agent: parsed.data.agent }, [], "platform_admin");
+    else await saveSettings({ shopId: access.shop }, { agent: parsed.data.agent }, "platform_admin", access.who);
     return NextResponse.json({ ok: true, appliesFrom: "the next customer", warnings: checkSections(parsed.data.agent.sections).warnings.map((w) => w.message) });
   } catch (err) {
     return failure(err);

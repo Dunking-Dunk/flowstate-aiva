@@ -44,8 +44,8 @@ export default function AgentConsole({ shop, initial, kinds, defaults }: { shop:
   }, [phrases, defaults]);
   const blocked = check.errors.length > 0 || Object.keys(problems).length > 0;
 
-  async function save(e: React.FormEvent) {
-    e.preventDefault();
+  async function save(e?: React.FormEvent, draft = false) {
+    e?.preventDefault();
     setBusy(true);
     setNote(null);
     // A cleared section or line is sent empty, which means "the standard one": a stored value cannot be removed by leaving it out.
@@ -63,9 +63,9 @@ export default function AgentConsole({ shop, initial, kinds, defaults }: { shop:
         if (text || initial.screen?.[lang]?.[key]) (shown[lang] ??= {})[key] = text;
       }
     }
-    const r = await api<{ warnings?: string[] }>("/api/admin/agent", "PATCH", { agent: { sections: Object.fromEntries(SECTIONS.map((s) => [s.key, sections[s.key].trim()])), phrases: sent, screen: shown } });
+    const r = await api<{ warnings?: string[] }>("/api/admin/agent", "PATCH", { agent: { sections: Object.fromEntries(SECTIONS.map((s) => [s.key, sections[s.key].trim()])), phrases: sent, screen: shown }, ...(draft ? { draft } : {}) });
     setBusy(false);
-    setNote(r.ok ? { ok: true, text: ["Saved. The next customer gets it.", ...(r.data.warnings ?? [])].join("\n") } : { ok: false, text: r.message });
+    setNote(r.ok ? { ok: true, text: [draft ? "Saved as a draft. Try it, then publish it." : "Saved. The next customer gets it.", ...(r.data.warnings ?? [])].join("\n") } : { ok: false, text: r.message });
     if (r.ok) router.refresh();
   }
 
@@ -143,6 +143,7 @@ export default function AgentConsole({ shop, initial, kinds, defaults }: { shop:
 
       <SaveBar>
         <Button type="submit" disabled={busy || blocked}>{busy ? "Saving..." : "Save"}</Button>
+        <Button type="button" variant="outline" disabled={busy || blocked} onClick={() => void save(undefined, true)}>Save as draft</Button>
         {blocked && <span className="text-sm text-destructive">Fix the lines marked above first.</span>}
         <div className="min-w-0 flex-1 empty:hidden"><Notice note={note} /></div>
       </SaveBar>
