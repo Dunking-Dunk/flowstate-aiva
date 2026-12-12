@@ -28,6 +28,7 @@ MARGIN_S = 0.4  # camera frames this long before the sentence starts and after i
 
 LONG_GONE_S = 5.0  # gone this long, any voice that is not clearly theirs is somebody else's (families sound alike: a looser rule would keep the wrong order)
 GONE_S = 2.0  # the orderer not seen by the camera for this long has left (or turned right away): a different face and voice then is somebody new
+PART_MATCH = 0.42  # a stretch of 1.5 s inside the sentence that sounds this much like the orderer: they were speaking in it, whoever else was too
 MIXED_MATCH = 0.33  # a voice this much like the orderer, as loud as they are, is them with somebody else talking over
 LOUD_RATIO = 0.75
 LEVEL_RATIO = 0.45  # a sentence this much quieter than the orderer usually is (about 7 dB) came from further away: somebody behind them, a voice on a phone
@@ -173,6 +174,11 @@ class Presence:
                 return at
         return None
 
+    def lips_span(self, start: float, end: float, only: str | None = None) -> tuple[float, float] | None:
+        """The first and last moments between `start` and `end` when somebody facing the screen (or only this person) had their lips moving; None when nobody did."""
+        times = [at for at, kind, people in self.frames if kind == "on" and start <= at <= end and any(p.talking and p.facing and (only is None or p.id == only) for p in people)]
+        return (min(times), max(times)) if times else None
+
     def together(self, a: str, b: str) -> bool:
         """Were these two seen side by side lately? Then they are two people, not one person the camera lost and found again."""
         return any({a, b} <= {p.id for p in people} for _, _, people in self.frames)
@@ -261,15 +267,15 @@ class Speaker:
         self.prints = Voiceprints()
         self.presence.crowded = 0
 
-    def judge(self, start: float, end: float, embedding: list[float] | None = None, seconds: float = 0.0, money: bool = False, level: float | None = None) -> Verdict:
+    def judge(self, start: float, end: float, embedding: list[float] | None = None, seconds: float = 0.0, money: bool = False, level: float | None = None, parts: list[list[float]] | None = None) -> Verdict:
         """`start` and `end` are when the sentence began and ended on the presence's clock. `embedding` is the voice's signature for it (None when there was no audio),
-        `seconds` how much speech it was made from, `money` whether the screen is at a step a companion may not decide (confirming, paying)."""
+        `seconds` how much speech it was made from, `parts` the signatures of stretches inside it (read only when the whole did not match: two people talking at once blur into one signal, but a stretch of it often has the orderer alone or clearly louder), `money` whether the screen is at a step a companion may not decide (confirming, paying)."""
         if not self.presence.watching():
             return Verdict("acted", why="no camera")  # exactly as before the camera existed
         self._seen = self.presence.frames_between(start, end)
         self._level = level if seconds >= 0.3 else None
-        verdict = self._decide(self.presence.window(start, end), embedding if seconds >= MIN_SPEECH_S else None, money)
-        if verdict.action == "acted" and verdict.role == "orderer" and self._level and ("lips and voice agree" in verdict.why or "first to speak" in verdict.why):
+        verdict = self._decide(self.presence.window(start, end), embedding if seconds >= MIN_SPEECH_S else None, money, parts if seconds >= MIN_SPEECH_S else None)
+        if verdict.action == "acted" and verdict.role == "orderer" and self._level and ("lips and voice agree" in verdict.why or "first to speak" in verdict.why or "only person here" in verdict.why or (verdict.voice or 0.0) >= MATCH):
             old = self.orderer_level
             self.orderer_level = self._level if old is None else LEVEL_KEEP * old + (1 - LEVEL_KEEP) * self._level
         if verdict.action == "repeat":
@@ -280,9 +286,11 @@ class Speaker:
             self.asked = 0
         return verdict
 
-    def _decide(self, people: list[Person], voice: list[float] | None, money: bool) -> Verdict:
+    def _decide(self, people: list[Person], voice: list[float] | None, money: bool, parts: list[list[float]] | None = None) -> Verdict:
         prints = self.prints
         mine = None if voice is None or self.orderer is None else prints.score(self.orderer, voice)  # how like the orderer
+        if mine is not None and mine < MATCH and parts and max(prints.score(self.orderer, v) or 0.0 for v in parts) >= PART_MATCH:
+            mine = MATCH  # somewhere in the sentence the orderer's voice is clearly there (the rest was somebody talking over or behind them): as good as a match
         best, best_score = prints.best(voice) if voice is not None else (None, 0.0)
         rival = max([prints.score(w, voice) or 0.0 for w in prints.prints if w != self.orderer] or [0.0]) if voice is not None else 0.0
         # With another voice known (a family at the screen) it is not how alike, it is who is more alike: a clear lead over the other voice counts as the orderer's.

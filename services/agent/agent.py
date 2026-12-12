@@ -16,6 +16,7 @@ import aiohttp
 import numpy as np
 from livekit import rtc
 from livekit.agents import Agent, AgentServer, AgentSession, FlushSentinel, JobContext, JobProcess, cli, llm
+from livekit.agents.voice import io as voice_io
 from livekit.agents.voice import room_io
 from livekit.plugins import silero
 
@@ -51,6 +52,8 @@ TOPIC_LANGUAGE = "aiva.language"  # agent -> kiosk: { lang } auto mode: the lang
 TOPIC_STATUS = "aiva.status"  # agent -> kiosk: { state: "listening"|"thinking"|"speaking" }
 TOPIC_PRESENCE = "aiva.presence"  # kiosk -> agent: { camera: "on"|"off", people: [{ id, near, facing, talking, side }] } about 5 times a second (docs/EXTENSION-PLAN.md section 6)
 TOPIC_USER = "aiva.user"  # agent -> kiosk: { speaking } the customer's voice started or stopped (Sarvam sends no words until the sentence ends)
+LIPS_SPAN_EXTRA_S = 1.5  # sound that runs this much longer than the lips did is read only where the lips moved
+PARTS_MIN_S, PART_S, PARTS_MAX = 2.0, 1.5, 4  # a sentence of at least this much speech is also read in up to 4 stretches of 1.5 s when the whole did not match
 TOPIC_HEARD = "aiva.heard"  # agent -> kiosk: { from, role, action, why, voice } once for every spoken sentence, including the ones not acted on
 
 log = logging.getLogger("aiva.agent")
@@ -94,6 +97,49 @@ def lips_say_done(turn: dict, presence: "speaker_mod.Presence", now: float) -> b
         return False
     began = max(turn["since"], turn["committed_at"])
     return moved > began and now - moved >= LIPS_QUIET_S
+
+
+HUSH_S = 1.5  # silence given to the recogniser so it finishes the customer's sentence
+
+
+HUSH_LOOK_S = 1.0  # the sound of this last stretch decides whether it is somebody else still talking
+
+
+def not_the_customers_sound(tail: "voiceprint.AudioTail", orderer_level: float | None, now: float) -> bool:
+    """Is what the microphone hears now clearly not the customer at the screen? Their lips read as still, but cameras miss lips: sound about as loud as they usually
+    are may well be them still talking, and must never be silenced. Unknown until their loudness has been learned."""
+    if orderer_level is None:
+        return False
+    audio, seconds = tail.take(now - HUSH_LOOK_S, now)
+    return seconds < 0.3 or float(np.sqrt(np.mean(np.square(audio)))) < speaker_mod.LOUD_RATIO * orderer_level
+
+
+class LipsGate(voice_io.AudioInput):
+    """The microphone as the recogniser hears it: untouched, except for a moment after the customer's mouth stopped while another voice kept going. Sarvam's recogniser
+    ends a sentence only when it hears silence (it has no flush, so commit_user_turn alone does nothing), and a relative talking behind the customer never gives it
+    any: the customer's words were held back and then judged as one long blur with the other voice, and ignored. The voice match reads its own copy of the microphone."""
+
+    def __init__(self, source: voice_io.AudioInput, presence: "speaker_mod.Presence") -> None:
+        super().__init__(label="lips gate", source=source)
+        self.presence, self.since, self.until = presence, 0.0, 0.0
+
+    def hush(self, now: float) -> None:
+        self.since, self.until = now, now + HUSH_S
+
+    def lift(self) -> None:  # the sentence has come through: the microphone is heard again at once
+        self.until = 0.0
+
+    def hushed(self, now: float) -> bool:
+        if now >= self.until:
+            return False
+        moved = self.presence.lips_last_moved()
+        return moved is None or moved <= self.since  # they have started to speak again: not a word of it may be lost
+
+    async def __anext__(self) -> rtc.AudioFrame:
+        frame = await self.source.__anext__()
+        if not self.hushed(time.monotonic()):
+            return frame
+        return rtc.AudioFrame(bytes(frame.samples_per_channel * frame.num_channels * 2), frame.sample_rate, frame.num_channels, frame.samples_per_channel)
 
 
 def gate_interruptions(session, who: speaker_mod.Speaker, agent: "BrainAgent") -> None:  # noqa: ANN001
@@ -267,7 +313,15 @@ class BrainAgent(Agent):
         end = self.ended if self.ended > began else now  # where the sound stopped, not where the answer starts
         embedding, seconds, level = None, 0.0, None
         if self.ears is not None and self.tail is not None and self.who.presence.watching():  # the voice is only compared when a camera is telling us who is there
-            audio, seconds = self.tail.take(began, end)
+            heard_from, heard_to = began, end
+            span = self.who.presence.lips_span(began, end, self.who.orderer)
+            if span and span[1] - span[0] >= speaker_mod.MIN_SPEECH_S and (end - began) > (span[1] - span[0]) + LIPS_SPAN_EXTRA_S:  # lips seen for a moment only say too little to cut by
+                # Somebody else's voice kept going before or after (a sister behind them): the voice is read from where the lips were moving, not the whole stretch of sound.
+                heard_from, heard_to = max(began, span[0] - 0.5), min(end, span[1] + 0.5)
+                log.info("voice: read from where the lips moved (%.1f s of the %.1f s of sound)", heard_to - heard_from, end - began)
+            audio, seconds = self.tail.take(heard_from, heard_to)
+            if seconds < speaker_mod.MIN_SPEECH_S and (heard_from, heard_to) != (began, end):
+                audio, seconds = self.tail.take(began, end)  # too little left to read a voice from: a voice that goes unread is taken on trust, so read it all
             if seconds > 0:
                 level = float(np.sqrt(np.mean(np.square(audio)))) if len(audio) else None
             if seconds >= speaker_mod.MIN_SPEECH_S:
@@ -277,14 +331,39 @@ class BrainAgent(Agent):
                 except Exception as e:  # noqa: BLE001 - a voice that cannot be read must not stop the answer
                     log.warning("could not read the voice: %s", type(e).__name__)
             log.info("voice: %.1f s of speech, level %s, %s", seconds, "?" if level is None else f"{level:.3f}", "read" if embedding is not None else "not read (too little speech or no audio)")
+        parts = None
+        if embedding is not None and seconds >= PARTS_MIN_S and self.who.orderer is not None:
+            whole = self.who.prints.score(self.who.orderer, embedding)
+            if whole is not None and whole < speaker_mod.MATCH:  # not clearly the orderer: is the orderer in a stretch of it? (somebody talking at the same time blurs the whole)
+                try:
+                    parts = await asyncio.get_running_loop().run_in_executor(None, self.read_parts, audio)
+                    log.info("voice parts: whole %.2f, stretches %s", whole, [round(self.who.prints.score(self.who.orderer, v) or 0.0, 2) for v in parts])
+                except Exception as e:  # noqa: BLE001
+                    log.warning("could not read parts of the voice: %s", type(e).__name__)
         state = (self.last_result or {}).get("view", {}).get("state")
-        verdict = self.who.judge(began, end, embedding, seconds, money=state in ("CONFIRM", "PAY"), level=level)
+        verdict = self.who.judge(began, end, embedding, seconds, money=state in ("CONFIRM", "PAY"), level=level, parts=parts)
         if verdict.action in ("repeat", "confirm") and self.last_result is None and not self.spoken():
             # Nothing on the screen yet and no voice of ours to say it: the sentence goes to the store as it is heard.
             verdict = speaker_mod.Verdict("acted", verdict.role, verdict.who, "nothing to ask with yet", verdict.voice)
         log.info("who: %s %s from %s (%s)%s", verdict.action, verdict.role, verdict.who, verdict.why, "" if verdict.voice is None else f" voice {verdict.voice:.2f}")
         await self.publish(TOPIC_HEARD, verdict.message())
         return verdict
+
+    def read_parts(self, audio: np.ndarray) -> list[list[float]]:
+        """Signatures of up to four 1.5 s stretches spread over the sentence's speech (never silence), each as loud as it is: a quiet stretch is not boosted past the sentence's own level."""
+        size = int(PART_S * voiceprint.RATE)
+        if len(audio) < size + 1:
+            return []
+        starts = np.linspace(0, len(audio) - size, num=min(PARTS_MAX, max(2, int((len(audio) - size) / (0.75 * voiceprint.RATE)) + 1))).astype(int)
+        out = []
+        for i in starts:
+            piece = audio[i : i + size]
+            level = float(np.sqrt(np.mean(np.square(piece))))
+            if level < 0.01:
+                continue
+            piece = piece * min(20.0, 0.08 / max(level, 1e-4))
+            out.append(self.ears.embed(np.clip(piece, -1.0, 1.0).astype(np.float32)))
+        return out
 
     async def ask(self, line: str) -> str:
         """Say something of her own (ask to repeat, ask the orderer) without bothering the store: the screen keeps what it shows, only the words change."""
@@ -749,6 +828,8 @@ async def entrypoint(ctx: JobContext) -> None:
             heard_words["n"] += 1
         turn["interim"] = "" if ev.is_final else ev.transcript
         turn["text_at"] = time.monotonic()
+        if ev.is_final and turn.get("gate"):
+            turn["gate"].lift()
         # What the microphone hears is not always the customer: a voice from behind, a phone call. It is shown only when it can be theirs. Live words appear
         # only while somebody facing the screen has their lips moving (always, with no camera); the final sentence waits for the verdict on whose it was
         # (BrainAgent.llm_node), so an ignored sentence is never shown as if the customer had said it.
@@ -784,6 +865,8 @@ async def entrypoint(ctx: JobContext) -> None:
             elif lips_say_done(turn, who.presence, now):
                 log.info("turn closed on the lips: the customer's mouth stopped %.1f s ago, but a voice behind them kept the sound going", now - (who.presence.lips_last_moved() or now))
                 turn["committed_at"] = now
+                if turn.get("gate") and not_the_customers_sound(tail, who.orderer_level, now):
+                    turn["gate"].hush(now)
                 try:
                     await session.commit_user_turn()
                 except Exception as e:  # noqa: BLE001 - never let the safety net end the conversation
@@ -860,6 +943,8 @@ async def entrypoint(ctx: JobContext) -> None:
 
     await session.start(agent=agent, room=ctx.room, **room_start_options())
     gate_interruptions(session, who, agent)
+    if session.input.audio is not None:
+        turn["gate"] = session.input.audio = LipsGate(session.input.audio, who.presence)
     if want_avatar:
         # The face: a second participant plays the agent's voice with moving video. If it cannot start, the agent simply keeps
         # speaking directly and the kiosk keeps its drawn face.

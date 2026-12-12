@@ -574,6 +574,45 @@ def test_two_voices_at_once_where_the_loud_one_is_the_orderer_is_still_the_order
     assert quiet_sentence(blend, 0.03).action == "ignored"  # much quieter: somebody further away
 
 
+def test_a_stretch_inside_the_sentence_that_is_clearly_the_orderer_is_enough_even_over_a_voice_behind_them():
+    speaker, clock = room()
+    for _ in range(3):
+        start = clock.t + 3
+        clock.t = start
+        for _ in range(6):
+            clock.t += 0.2
+            speaker.presence.update({"camera": "on", "people": [p("p1", talking=True).__dict__]})
+        assert speaker.judge(start, clock.t, A, 2.0, level=0.10).action == "acted"
+
+    def sentence(vec, parts):  # their lips were not seen; the whole sentence only roughly matches (somebody talking at the same time), and it is not louder than usual
+        start = clock.t + 3
+        clock.t = start
+        for _ in range(9):
+            clock.t += 0.2
+            speaker.presence.update({"camera": "on", "people": [p("p1", talking=False).__dict__]})
+        return speaker.judge(start, clock.t, vec, 2.5, level=0.06, parts=parts)
+
+    blend = [0.3, 0.0, 0.954]  # 0.30 against the orderer
+    assert sentence(blend, None).action == "ignored"  # nothing more to go on
+    assert sentence(blend, [[0.2, 0.0, 0.98], [0.62, 0.0, 0.78]]).action == "acted"  # one stretch is clearly them
+    assert sentence(blend, [[0.2, 0.0, 0.98], [0.3, 0.0, 0.954]]).action == "ignored"  # the other voice alone never reaches that
+
+
+def test_the_span_where_the_lips_moved_is_known():
+    speaker, clock = room()
+    assert speaker.presence.lips_span(0, 100) is None
+    clock.t += 1
+    first = clock.t
+    for talking in (False, True, True, False, False):
+        clock.t += 0.2
+        speaker.presence.update({"camera": "on", "people": [p("p1", talking=talking).__dict__]})
+        if talking:
+            last = clock.t
+    span = speaker.presence.lips_span(first, clock.t)
+    assert span is not None and abs(span[1] - last) < 1e-9 and span[0] < span[1]
+    assert speaker.presence.lips_span(first, clock.t, "p2") is None  # nobody else's lips moved
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

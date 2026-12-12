@@ -8,6 +8,7 @@ os.environ.setdefault("DEEPGRAM_API_KEY", "test-deepgram")
 
 import time
 
+from livekit import rtc
 from livekit.agents import llm
 
 import agent as agent_mod
@@ -294,6 +295,57 @@ def test_an_agent_with_no_speaker_set_up_behaves_as_before():
         assert heard(room) == []
 
     asyncio.run(go())
+
+
+def test_the_recogniser_gets_silence_after_the_customers_lips_stop_until_they_move_again():
+    clock = [time.monotonic() - 1.0]
+    presence = Presence(clock=lambda: clock[0])
+
+    def lips(talking):
+        clock[0] += 0.2
+        presence.update({"camera": "on", "people": [{"id": "p1", "facing": True, "talking": talking}]})
+
+    class Mic:
+        async def __anext__(self):
+            return rtc.AudioFrame(b"\x10\x00" * 160, 16000, 1, 160)
+
+    gate = agent_mod.LipsGate(Mic(), presence)
+
+    def heard():
+        return any(bytes(asyncio.run(gate.__anext__()).data))
+
+    lips(True)
+    lips(True)
+    assert heard()  # nothing asked for: the microphone as it is
+    now = time.monotonic()
+    clock[0] = now - 0.3  # the camera's messages are timed on the same clock as the gate
+    gate.hush(now)
+    assert not heard()
+    gate.lift()
+    assert heard()  # the sentence came through
+    gate.hush(now - 0.1)
+    clock[0] = now
+    lips(True)
+    assert heard()  # they started to speak again
+
+
+def test_sound_as_loud_as_the_customer_is_never_silenced():
+    from voiceprint import RATE, AudioTail
+    import numpy as np
+
+    now = time.monotonic()
+
+    def tail(amplitude):
+        t = AudioTail()
+        wave = (amplitude * np.sin(np.arange(RATE) * 0.2) * 32767).astype(np.int16)
+        t.push(wave, at=now - 0.01)
+        return t
+
+    loud, quiet = tail(0.3), tail(0.05)
+    level = 0.2  # what the customer's sentences have measured
+    assert not agent_mod.not_the_customers_sound(loud, level, now)  # may be them, with lips the camera missed
+    assert agent_mod.not_the_customers_sound(quiet, level, now)
+    assert not agent_mod.not_the_customers_sound(quiet, None, now)  # nothing learned yet
 
 
 if __name__ == "__main__":

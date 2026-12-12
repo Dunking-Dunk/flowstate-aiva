@@ -102,12 +102,15 @@ export function SimRoom() {
         state[who] = on;
         setShown((s) => ({ ...s, [who]: on }));
       },
-      async say(who: Who | "out", name: string) {
+      async say(who: Who | "out", name: string, gain = 1) {
         await ctx.resume();
         const buffer = await ctx.decodeAudioData(await (await fetch(`/sim/${name}.wav`)).arrayBuffer());
         const source = ctx.createBufferSource();
         source.buffer = buffer;
-        source.connect(mic);
+        const level = ctx.createGain(); // how loud it reaches the microphone: somebody further back is quieter
+        level.gain.value = gain;
+        source.connect(level);
+        level.connect(mic);
         if (who !== "out") {
           source.connect(mouths[who]);
           setTalking((t) => ({ ...t, [who]: true }));
