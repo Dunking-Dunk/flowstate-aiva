@@ -124,6 +124,7 @@ def leaves_the_step(text: str, labels: list[str], held: list[str]) -> bool:
 # Asking for advice or a fact ("which one would you pick for us", "should I take the 750?") is not choosing, whatever the model makes of it.
 _ONLY_ASKING = re.compile(
     r"^\W*(?:(?:and|so|but|okay|ok)\W+)?(?:what|why|which|how|is|are|does|should|tell me|explain)\b|\bwould you (?:pick|choose|take|suggest|recommend)\b|\bshould (?:i|we)\b"
+    r"|\bdo (?:you|i|we) (?:think|need|really|reckon|feel|believe)\b|\b(?:will|would|could|can) (?:it|this|that) (?:fit|work|be|go)\b|\b(?:right|good|best|wrong|bad) (?:choice|pick|one|idea|decision)\b|\bworth it\b"
     r"|\b(?:kaun ?sa|konsa|kyun)\b|कौन|क्यों|कैसे|எது|ஏன்|எப்படி",
     re.IGNORECASE,
 )
@@ -987,6 +988,8 @@ async def run_tools(
                 out = _refused("they said how many, not that they want the extra: use set_quantity")
             elif name == "add_extra" and selling and not _asked_for_extra(text, str(args.get("id")), tools):
                 out = _refused("the customer has not asked for this extra: only add it when they name it or say yes to your offer of it")
+            elif name in ("checkout", "add_extra") and only_asking(text):
+                out = _refused("they asked a question: answer it in words and change nothing; the store asks again whether to go ahead")
             elif name == "checkout" and "add_to_cart" in worked and not _DONE_ADDING.search(text):
                 out = _refused("they only asked for a product: let the store offer its add-on first; checkout only when they say they are done")
             elif name == "show_extras" and "add_to_cart" in worked and (result or {}).get("view", {}).get("state") == "UPSELL":

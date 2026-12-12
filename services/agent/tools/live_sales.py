@@ -2,6 +2,7 @@
 Run inside the agent container (it has the keys and reaches the app):  python tools/live_sales.py [runs=3] [name-filter]
 Nothing is mocked, so a failure here is a failure a customer could meet. The model is not deterministic: every scenario runs several times."""
 import asyncio
+import contextvars
 import logging
 import os
 import re
@@ -17,15 +18,15 @@ from brain import Brain  # noqa: E402
 PACK, SHOP = "tv-retail", os.environ.get("LIVE_SHOP", "sales-demo")
 
 
-class Calls(logging.Handler):
-    def __init__(self) -> None:
-        super().__init__()
-        self.names: list[str] = []
+_CURRENT: contextvars.ContextVar[list | None] = contextvars.ContextVar("current_calls", default=None)  # each run is its own task, so its tool calls land in its own list
 
+
+class Calls(logging.Handler):
     def emit(self, record: logging.LogRecord) -> None:
+        names = _CURRENT.get()
         m = re.match(r"shopper tool: (\w+) ->", record.getMessage())
-        if m:
-            self.names.append(m.group(1))
+        if m and names is not None:
+            names.append(m.group(1))
 
 
 def cart_of(view: dict) -> dict[str, int]:
@@ -59,9 +60,8 @@ class Session:
         if not self.started:
             self.started = True
             await self.agent.respond(source="tap", system="greet")
-        calls = Calls()
-        shopper_log = logging.getLogger("aiva.shopper")
-        shopper_log.addHandler(calls)
+        names: list[str] = []
+        token = _CURRENT.set(names)
         try:
             said = await self.agent.try_chat(text, None, spoken=True)
             if said is None or said == "":
@@ -70,9 +70,9 @@ class Session:
             else:
                 reply, route = said, "model"
         finally:
-            shopper_log.removeHandler(calls)
+            _CURRENT.reset(token)
         v = (self.agent.last_result or {}).get("view", {})
-        step = {"said": text, "tools": calls.names, "route": route, "state": v.get("state"), "cart": cart_of(v), "reply": reply, "cards": [c.get("title") for c in v.get("cards") or []][:6]}
+        step = {"said": text, "tools": names, "route": route, "state": v.get("state"), "cart": cart_of(v), "reply": reply, "cards": [c.get("title") for c in v.get("cards") or []][:6]}
         self.log.append(step)
         return step
 
@@ -116,6 +116,15 @@ def cart_is(**items):  # noqa: ANN003
     return lambda steps: None if {k.lower(): v for k, v in steps[-1]["cart"].items()} == {k.lower(): v for k, v in want.items()} else f"cart {steps[-1]['cart']}, wanted exactly {want}"
 
 
+def answers_in_words(steps):  # noqa: ANN001
+    last = steps[-1]
+    if "checkout" in last["tools"] or "add_extra" in last["tools"]:
+        return f"a question was met with a tool: {last['tools']}"
+    if re.match(r"^[\w ]+, total ₹?[\d,]+\. Shall I go ahead", last["reply"]):
+        return f"the question was ignored, only the store's total was read out: {last['reply']!r}"
+    return None
+
+
 def state_is(*states):  # noqa: ANN001
     return lambda steps: None if steps[-1]["state"] in states else f"final state {steps[-1]['state']}, wanted one of {states}"
 
@@ -143,6 +152,8 @@ SCENARIOS = [
     ("hinglish buy", ["Show me TVs", "Lumen 55 le lo"], all_of(cart_has("Lumen 55"), qty_is("Lumen 55", 1))),
     ("TV and soundbar in one sentence", ["Show me TVs", "Add the Lumen 55 and a soundbar"], all_of(cart_has("Lumen 55"), cart_has("soundbar"), qty_is("Lumen 55", 1))),
     ("that is all, no extras", ["Show me TVs", "Add the Lumen 55", "No extras, that is all"], all_of(cart_has("Lumen 55"), qty_is("Lumen 55", 1), state_is("CONFIRM"))),
+    ("an opinion question at the review step is answered", ["Show me TVs", "Add the Lumen 75", "No thanks", "Do you think I'm gonna have it in my hall? Do you think this is the right choice?"], all_of(cart_is(Lumen_75=1), answers_in_words)),
+    ("advice question right after browsing", ["Show me TVs", "Do you think the Lumen 75 is too big for a hall?"], all_of(no_cart, answers_in_words)),
     ("vague wish is not an add", ["I want to buy a TV"], no_cart),
 ]
 
@@ -158,6 +169,7 @@ async def main() -> None:
     only = sys.argv[2].lower() if len(sys.argv) > 2 else ""
     logging.basicConfig(level=logging.WARNING)
     logging.getLogger("aiva.shopper").setLevel(logging.INFO)
+    logging.getLogger("aiva.shopper").addHandler(Calls())
     async with aiohttp.ClientSession() as http:
         role = await role_mod.fetch(http, PACK, SHOP, "")
         if role is None:

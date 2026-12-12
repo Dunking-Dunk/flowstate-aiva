@@ -187,6 +187,13 @@ def test_checkout_in_the_turn_that_added_the_product_waits_for_the_customer_to_s
     assert shopper._DONE_ADDING.search("Add the Nova 55, that's all") and shopper._DONE_ADDING.search("no extras, go ahead")
 
 
+def test_asking_for_an_opinion_is_a_question_not_a_purchase_or_a_checkout():
+    for said in ("Do you think I'm gonna have it in my hall? Do you think this is the right choice?", "Do I need a soundbar with this?", "Will it fit in my hall?", "Is this a good choice?", "Is it worth it?"):
+        assert shopper.only_asking(said), said
+    for said in ("That's all, checkout please", "Add the Nova 55", "Which one is best? Add it", "okay go ahead"):
+        assert not shopper.only_asking(said), said
+
+
 def test_a_long_answer_is_cut_at_a_sentence_end_not_thrown_away():
     long = "One. Two. Three. Four. Five."
     assert shopper._trim(long) == "One. Two. Three."
