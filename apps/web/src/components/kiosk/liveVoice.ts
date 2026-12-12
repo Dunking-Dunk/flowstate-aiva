@@ -222,10 +222,10 @@ export class LiveVoice {
     void this.room.localParticipant.sendText(JSON.stringify(message), { topic: "aiva.presence" }).catch(() => {});
   }
 
-  /** The judge view's "that was me / not me" for sentence n (who really spoke), for the agent's calibration log. A failure is ignored. */
-  sendLabel(n: number, customer: boolean): void {
+  /** The judge view's "that decision was right / wrong" for sentence n, for the agent's calibration log. A failure is ignored. */
+  sendLabel(n: number, ok: boolean): void {
     if (!this.connected || !this.room) return;
-    void this.room.localParticipant.sendText(JSON.stringify({ n, customer }), { topic: "aiva.label" }).catch(() => {});
+    void this.room.localParticipant.sendText(JSON.stringify({ n, ok }), { topic: "aiva.label" }).catch(() => {});
   }
 
   async setMic(on: boolean): Promise<void> {

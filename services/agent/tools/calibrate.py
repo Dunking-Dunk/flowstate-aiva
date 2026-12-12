@@ -1,7 +1,7 @@
 """What the calibration log says: how often the judge was right (by the labels you gave in the kiosk's judge view), where it was wrong, and which voice and
 loudness limits would have been best on those sentences.   python tools/calibrate.py [folder=data/calibration]
 
-The kiosk's buttons say who it really was ("me" / "not me"). Older labels said "right" / "wrong" about the judge: a sentence then was the customer's when the judge acted and you said right, or ignored it and you said wrong. Only labelled sentences count."""
+A sentence "was the customer's" when the judge acted on it and you said right, or the judge ignored it and you said wrong. Only labelled sentences count."""
 import glob
 import json
 import os
@@ -21,16 +21,13 @@ def load(folder: str) -> list[dict]:
             if r.get("type") == "sentence":
                 sentences[key] = r
             elif r.get("type") == "label":
-                labels[key] = ("customer", bool(r["customer"])) if "customer" in r else ("ok", bool(r.get("ok")))
+                labels[key] = bool(r.get("ok"))
     out = []
     for key, r in sentences.items():
         if key in labels:
             acted = r["action"] in ("acted", "new_customer")
-            kind, value = labels[key]
-            if kind == "customer":  # who it really was
-                r["was_customer"], r["right"] = value, value == acted
-            else:  # "the judge was right / wrong"
-                r["was_customer"], r["right"] = (acted if value else not acted), value
+            r["was_customer"] = acted if labels[key] else not acted
+            r["right"] = labels[key]
             out.append(r)
     return out
 

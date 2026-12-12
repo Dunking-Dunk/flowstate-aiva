@@ -753,7 +753,7 @@ export default function Kiosk({ faceSource = { kind: "drawn" } }: { faceSource?:
     // Newest first, so this is whom the voice agent last called the customer. Null until it says.
     <PresenceStrip presence={presence} customerId={verdicts.find((h) => h.role === "orderer" && h.from)?.from ?? null} listening={listening} t={t} />
   );
-  const judgeView = judge && <JudgeView presence={presence} heard={verdicts} onClose={() => setJudge(false)} onLabel={(n, customer) => live.sendLabel(n, customer)} />;
+  const judgeView = judge && <JudgeView presence={presence} heard={verdicts} onClose={() => setJudge(false)} onLabel={(n, ok) => live.sendLabel(n, ok)} />;
   const stopPreview = () => void fetch("/api/kiosk/preview", { method: "DELETE" }).finally(() => window.location.reload());
   const header = (
     <>
