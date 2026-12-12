@@ -52,6 +52,8 @@ START_FRAMES = 6  # drawn before the drawing speed is judged
 HEADROOM = 1.25  # the drawing must be this much further ahead than strictly needed
 # The sound takes longer through WebRTC than the picture (measured: the lips ran 130 ms ahead), so the picture is held back.
 PICTURE_DELAY = int(float(os.environ.get("DITTO_PICTURE_DELAY_MS", "100")) / 1000 * RATE)
+IDLE_S = float(os.environ.get("DITTO_IDLE_S", "6"))  # seconds of silence drawn once at start-up and looped while nobody is being spoken to (blinks, a little head sway); 0 = one still picture
+IDLE_DEBUG = os.environ.get("DITTO_IDLE_DEBUG", "/tmp/idle_sheet.png")  # a file name: the idle pictures are saved there as one contact sheet, to check the mouth stays shut
 POLL_LIMIT_S = 10.0  # the agent asks ten times a second while it is there; a silent session is dropped, so it stops costing CPU
 
 
@@ -117,6 +119,7 @@ class Renderer:
     def __init__(self) -> None:
         self.ready = False
         self.idle: np.ndarray | None = None
+        self.idle_frames: list = []  # the looped silence (see _run)
         self.jobs: queue.Queue = queue.Queue()
         threading.Thread(target=self._run, daemon=True).start()
 
@@ -124,9 +127,14 @@ class Renderer:
         began = time.time()
         sdk = Ditto(f"{CKPT}/ditto_cfg/v0.4_hubert_cfg_trt.pkl", f"{CKPT}/ditto_trt_Ampere_Plus")
         # Between replies the face is a still picture: movement with no voice looks like talking to itself.
-        quiet = Utterance(bytes(RATE * 2))
+        quiet = Utterance(bytes(int(RATE * max(IDLE_S, 2.0)) * 2))
         self._draw(sdk, quiet)
         self.idle = quiet.frames[0]
+        # Silence drawn by Ditto still blinks and sways a little: looped back and forth it is a face that is simply there. (With IDLE_S 0 it is one still picture.)
+        self.idle_frames = quiet.frames if IDLE_S > 0 and len(quiet.frames) > 3 else [self.idle]
+        if IDLE_DEBUG:
+            step = max(1, len(quiet.frames) // 12)
+            cv2.imwrite(IDLE_DEBUG, cv2.cvtColor(np.concatenate([cv2.resize(f, (256, 256)) for f in quiet.frames[::step][:12]], axis=1), cv2.COLOR_RGB2BGR))
         self.ready = True
         log.info("ready after %.0f s, size %s", time.time() - began, self.idle.shape)
         while True:
@@ -167,6 +175,7 @@ class Session:
         self.playlist: deque[Utterance] = deque()
         self.last: np.ndarray | None = None  # the picture on screen when a reply ended, faded into the still one
         self.fade = 0
+        self.idle_tick = 0
         self.polled = time.monotonic()
         self.builder = asyncio.ensure_future(self._build())
 
@@ -243,10 +252,21 @@ class Session:
             return self.last
         if u is not None and self.last is not None and self.fade == FADE:
             return self.last  # the next piece of the same reply is being drawn: keep the face as it was for those few milliseconds
-        if self.fade and self.last is not None:  # no snap from the last word back to the still picture
+        idle = self.idle_now()
+        if self.fade and self.last is not None:  # no snap from the last word back to the idle face
             self.fade -= 1
-            return cv2.addWeighted(self.last, self.fade / FADE, self.renderer.idle, 1 - self.fade / FADE, 0)
-        return self.renderer.idle
+            return cv2.addWeighted(self.last, self.fade / FADE, idle, 1 - self.fade / FADE, 0)
+        return idle
+
+    def idle_now(self) -> np.ndarray:
+        """The face while nobody is being spoken to: the drawn silence played forwards and then backwards, so it never jumps, one picture per two ticks like speech."""
+        frames = self.renderer.idle_frames
+        n = len(frames)
+        if n < 2:
+            return self.renderer.idle
+        self.idle_tick += 1
+        k = (self.idle_tick // 2) % (2 * n - 2)
+        return frames[k if k < n else 2 * n - 2 - k]
 
 
 class Paced(MediaStreamTrack):

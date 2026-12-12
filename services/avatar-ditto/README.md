@@ -57,7 +57,9 @@ docker compose --profile voice up -d agent
   an interruption stops it at once. Not yet watched in the kiosk screen itself.
 - **What the customer waits.** In the same test, with the voice arriving at about twice speaking speed, the face began talking
   2.6 s after the first sound of a 2 s sentence reached it, and 7.0 s for a 7.8 s one. That is slow for a live conversation.
-- **Still when silent.** Between replies the face is one still picture, so it never seems to talk to itself.
+- **Alive when silent.** At start-up Ditto draws 6 s of silence once (`DITTO_IDLE_S`, 0 = one still picture) and that is looped back and
+  forth while nobody is being spoken to: a closed mouth, a little head sway and blinking, not a frozen photo. A contact sheet of those
+  pictures is saved to `/tmp/idle_sheet.png` in the container (`DITTO_IDLE_DEBUG`) so you can check the mouth stays shut.
 - **One sentence at a time** on one GPU. A second kiosk waits its turn.
 
 Settings (environment of the `ditto` service): `DITTO_STEPS` (default 10), `DITTO_FACE`, `DITTO_CHECKPOINTS`.
